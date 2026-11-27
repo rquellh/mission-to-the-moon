@@ -21,17 +21,29 @@
  * The Agena target vehicle was launched first, at 20:39:46.131 G.m.t.
  * (Table 4-III). Its time on the mission clock, -001:40:40.517, is our
  * subtraction of the two lift-off times; section 4.1 states the same gap,
- * "One hour, 40 minutes, and 40.517 seconds".
+ * "One hour, 40 minutes, and 40.517 seconds". Table 4-III prints the
+ * Agena's other launch times in seconds from its own lift-off; on the
+ * mission clock they are those seconds minus 6040.517, our arithmetic (its
+ * engine's cutoff at 558.05 seconds is -001:31:22.467). Table 4-I prints
+ * Gemini X's launch times in seconds from lift-off (stage separation at
+ * 153.10 seconds is 000:02:33.1); writing them as hours, minutes and
+ * seconds is ours.
  *
  * Universal times are given only where a source states them.
  *
  * Unit conversions in the text (nautical miles to miles and kilometers,
  * feet to meters, feet per second to meters per second, pounds to
- * kilograms) are our arithmetic on the cited values.
+ * kilograms) are our arithmetic on the cited values: for example, 1,000
+ * nautical miles is about 1,150 miles (1,850 kilometers), 400,000 feet
+ * about 76 miles (122 kilometers), 3,000 feet about 900 meters, and 26 and
+ * 1.3 feet per second about 8 and 0.4 meters per second.
  *
  * Durations of a minute or more are written in the text as minutes and
  * seconds, with the source's full precision kept: the 80.0-second burn in
- * the source is "1 minute 20.0 seconds" here. That is our arithmetic too.
+ * the source is "1 minute 20.0 seconds" here. That is our arithmetic too,
+ * as are "about nine minutes" for the Agena's 9 minutes 18.05 seconds to
+ * orbit and the four minutes the hatch was open to throw out equipment
+ * (50 hours 30 minutes to 50 hours 34 minutes).
  *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
@@ -67,8 +79,10 @@ const PDF_PAGE = {
   '4-21': 100,
   '4-22': 101,
   '4-25': 104,
+  '5-28': 172,
   '5-48': 192,
   '5-101': 253,
+  '5-102': 254,
   '5-103': 255,
   '5-104': 256,
   '5-107': 259,
@@ -83,6 +97,8 @@ const PDF_PAGE = {
   '7-4': 385,
   '7-5': 386,
   '7-6': 387,
+  '7-7': 388,
+  '7-8': 389,
   '7-9': 390,
   '7-10': 391,
   '7-27': 409,
@@ -113,6 +129,14 @@ function launchSequence(row: string): Citation {
   return {
     source: 'gemini-10-mission-report',
     locator: `Table 4-I, "Sequence of Events for Gemini Space Vehicle Launch Phase" (${pages('4-12')}), row "${row}", actual time`,
+  };
+}
+
+/** A row of Table 4-III, the Agena's launch phase, quoted as printed (seconds from the Agena's own lift-off). */
+function agenaSequence(row: string): Citation {
+  return {
+    source: 'gemini-10-mission-report',
+    locator: `Table 4-III, "Sequence of Events for GAATV Launch Phase" (${pages('4-14')}), row "${row}", actual time from lift-off`,
   };
 }
 
@@ -358,7 +382,7 @@ export const story: Mission = {
       text: {
         short:
           'An Atlas rocket launches an uncrewed target rocket called an Agena. Gemini 10 will chase it, dock with it, and then use its engine.',
-        more: 'The Atlas-Agena lifted off from Launch Complex 14 at Cape Kennedy at 3:39 p.m. Eastern Standard Time on July 18, 1966, after a countdown with no holds. The Agena reached a nearly circular orbit 156.6 to 162.0 nautical miles up (about 180 to 186 miles, or 290 to 300 kilometers). A second target was already up there: the Agena launched for Gemini 8 in March, no longer working.',
+        more: 'The Atlas-Agena lifted off from Launch Complex 14 at Cape Kennedy at 3:39 p.m. Eastern Standard Time on July 18, 1966, after a countdown with no holds. A second target was already up there: the Agena launched for Gemini 8 in March, no longer working.',
       },
       citations: [
         {
@@ -383,6 +407,26 @@ export const story: Mission = {
       view: 'earth',
     },
     {
+      id: 'agena-in-orbit',
+      title: 'The Agena reaches orbit',
+      chapter: 'launch',
+      elapsed: '-001:31:22.467',
+      text: {
+        short:
+          'The Atlas drops away, and the Agena fires its own engine to climb the rest of the way. About nine minutes after launch, it is circling Earth, waiting for Gemini 10.',
+        more: 'The Agena separated from its Atlas 5 minutes 0.70 seconds after liftoff. Its own main engine lit at 6 minutes 10.37 seconds, and at 6 minutes 20.17 seconds it threw off its nose shroud, the cover over its front end. The engine shut down at 9 minutes 18.05 seconds, leaving the Agena in a nearly circular orbit 156.6 to 162.0 nautical miles up (about 180 to 186 miles, or 290 to 300 kilometers).',
+      },
+      citations: [
+        agenaSequence('TLV/GATV separation'),
+        agenaSequence('PPS ignition'),
+        agenaSequence('Jettison nose shroud'),
+        agenaSequence('Velocity meter cutoff'),
+        SUMMARY('1-1'),
+        ACTUAL_MISSION('4-1'),
+      ],
+      view: 'earth',
+    },
+    {
       id: 'liftoff',
       handsOn: 'orbit',
       title: 'Liftoff',
@@ -392,13 +436,64 @@ export const story: Mission = {
       text: {
         short:
           'A Titan II rocket launches John Young and Michael Collins in Gemini 10. Their plan: catch two different Agena rockets, one after the other.',
-        more: 'Gemini 10 lifted off from Launch Complex 19 at 5:20 p.m. Eastern Standard Time, 1 hour 40 minutes 40.517 seconds after the Agena, at the start of a launch window only 35 seconds long. It separated from its rocket 6 minutes 11.44 seconds after liftoff, in an orbit 86.3 to 145.1 nautical miles up (about 99 to 167 miles, or 160 to 269 kilometers). The Agena was about 1,000 nautical miles (1,150 miles) ahead.',
+        more: 'Gemini 10 lifted off from Launch Complex 19 at 5:20 p.m. Eastern Standard Time, 1 hour 40 minutes 40.517 seconds after the Agena, at the start of a launch window only 35 seconds long.',
       },
       citations: [
         launchSequence('Lift-off (pad disconnect separation) (22:20:26.648 G.m.t.)'),
-        launchSequence('Spacecraft separation (shaped charge fired)'),
         ACTUAL_MISSION('4-1'),
         SUMMARY('1-1'),
+        nasaMission('Mission Facts: Launch Date and Launch Site'),
+      ],
+      view: 'earth',
+      keyMoment: true,
+    },
+    {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:33.1',
+      text: {
+        short:
+          "The rocket's first stage shuts down and drops away. The second stage lights up and keeps pushing Gemini 10 toward orbit.",
+        more: 'The first stage shut down 2 minutes 32.38 seconds after liftoff, and the signal to start the second-stage engine went out at the same moment. The two stages began to separate at 2 minutes 33.10 seconds, and the second stage burned until 5 minutes 40.57 seconds. The first-stage shutdown, the staging and the second stage all went normally. Apart from a slight shaking and a buzzing in their ears, Young and Collins had a nice ride.',
+      },
+      citations: [
+        launchSequence('BECO (stage I engine cutoff) (87FS2)'),
+        launchSequence('Stage II engine ignition signal (91FS1)'),
+        launchSequence('Stage separation begin'),
+        launchSequence('SECO (stage II engine cutoff) (91FS2)'),
+        report(
+          'Section 7.1.1.1, "Prelaunch through insertion": "First stage engine cutoff (BECO), staging, and second stage operations were normal."',
+          '7-1',
+        ),
+        titans(
+          344,
+          '"Except for a slight shaking and a buzzing in their ears, Young and Collins had a nice ride to start chasing their first target."',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'in-orbit',
+      title: 'In orbit',
+      chapter: 'launch',
+      elapsed: '000:06:11.44',
+      text: {
+        short:
+          'Six minutes after liftoff, Gemini 10 separates from its rocket and is in orbit. The Agena is far ahead, about 1,150 miles (1,850 kilometers) away.',
+        more: "The spacecraft separated from the rocket's second stage 6 minutes 11.44 seconds after liftoff, about 30 seconds after the second stage shut down. The onboard computer worked out how much speed to add to reach the planned orbit, and the crew fired the thrusters to add it: 26 feet per second (about 8 meters per second). That left Gemini 10 in an orbit 86.3 to 145.1 nautical miles up (about 99 to 167 miles, or 160 to 269 kilometers), very close to the plan, with the Agena very close to the planned 1,000 nautical miles ahead.",
+      },
+      citations: [
+        launchSequence('Spacecraft separation (shaped charge fired)'),
+        SUMMARY('1-1'),
+        report(
+          'Section 7.1.1.1, "Prelaunch through insertion": "The crew separated the spacecraft from the launch vehicle at SECO plus 30 seconds" and "the command pilot executed the Insertion Velocity Adjust Routine (IVAR) maneuver to adjust the orbit"',
+          '7-1',
+        ),
+        report(
+          'Table 4-I, "Sequence of Events for Gemini Space Vehicle Launch Phase", rows "OAMS on" and "OAMS off (final)", footnote a: "Over a 71.7-second time interval two maneuvers were made, a separation maneuver of 0.7 seconds and an Insertion Velocity Adjust Routine (IVAR) maneuver of 34.6 seconds."',
+          '4-12',
+        ),
         report(
           'Table 4-VII, "Spacecraft Orbital Elements Before and After Maneuvers", first rendezvous phase adjust (NC1), before the maneuver, actual column',
           '4-20',
@@ -406,12 +501,10 @@ export const story: Mission = {
         chronology(
           '"Spacecraft No. 10 was inserted into a 145- by 86-nautical-mile elliptical orbit. Slant range between the two vehicles was very close to the nominal 1000 miles."',
         ),
-        nasaMission('Mission Facts: Launch Date and Launch Site'),
       ],
       discrepancy:
         "NASA's Gemini X page says Gemini X was about 1,600 kilometers behind its Agena at insertion, and On the Shoulders of Titans (page 344) says 1,800 kilometers. We follow the mission report's summary, a slant range very close to the nominal 1,000 nautical miles.",
       view: 'earth',
-      keyMoment: true,
     },
 
     /* ------------------------- Catching the Agena ------------------------ */
@@ -507,7 +600,7 @@ export const story: Mission = {
       text: {
         short:
           'Collins opens his hatch and stands up in his seat to photograph stars with a camera that sees ultraviolet light.',
-        more: "Earlier that day, two more firings of the Agena's engine had brought the pair down into a nearly round orbit 203.9 to 208.7 nautical miles up, about nine miles below the old Agena's. The hatch opened at sunset, 23 hours 24 minutes after liftoff, and through the night Collins photographed stars of the southern Milky Way. After sunrise, both astronauts' eyes began to sting and water so badly that they could hardly see, and Young ordered Collins back in. The hatch closed at 24 hours 13 minutes, about six minutes early.",
+        more: "Earlier that day, two more firings of the Agena's engine had brought the pair down into a nearly round orbit 203.9 to 208.7 nautical miles up, about nine miles below the old Agena's. The hatch opened at sunset, 23 hours 24 minutes after liftoff, and through the night Collins photographed stars of the southern Milky Way.",
       },
       citations: [
         report(
@@ -525,6 +618,41 @@ export const story: Mission = {
         titans(
           347,
           '"At sunset, Collins stood in his seat" and "Collins aimed the camera at the southern Milky Way"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'standup-ends',
+      title: 'Stinging eyes',
+      chapter: 'riding-agena',
+      elapsed: '024:13:00',
+      text: {
+        short:
+          "After sunrise, both astronauts' eyes sting and fill with tears until they can hardly see. Collins sits back down in his seat, and the hatch closes a few minutes early.",
+        more: "With daylight, Collins had started taking color photographs to see whether film could show colors in space accurately, but his eyes began to fill with tears, and Young's did too. Collins could no longer see well enough to set his camera, so only three of the nine planned photographs were taken, and he could not even see to unhook a color plate from its rod before throwing the rod away. Young ordered the spacewalk ended, and the hatch closed at 24 hours 13 minutes, about six minutes early, after 49 minutes open. Engineers on the ground later concluded that the stinging came from running both suit fans at once.",
+      },
+      citations: [
+        report(
+          'Section 7.1.1.5.1, "Standup EVA": "The crew reported that eye irritation hampered vision to the extent that they could not see to make the required camera f-stop adjustment to complete Experiment M410; consequently, they terminated the EVA six minutes early at 24:13:00 g.e.t."',
+          '7-5',
+        ),
+        report(
+          'Section 7.1.1.5.1, "Standup EVA": "the color plate for Experiment M410 was discarded because the pilot could not see to disconnect it from the rod before throwing the rod away"',
+          '7-6',
+        ),
+        report(
+          'Section 7.1.1.7.14, "Experiment M410, Color Patch Photography": "only three of the desired nine photographs were obtained for this experiment"',
+          '7-8',
+        ),
+        SUMMARY('1-2'),
+        report(
+          'Section 4.1, "Actual Mission": "the duration of the EVA was reduced approximately six minutes due to eye irritation and subsequent watering which severely blurred the vision of both crewmembers"',
+          '4-2',
+        ),
+        titans(
+          348,
+          '"Collins began MSC-8, color patch photography, to see if film could accurately reproduce colors in space"; "his eyes began to fill with tears. Young had the same problem."; "They closed the hatch at 24:13 hours, about 6 minutes early."; "ground engineers finally concluded that their smarting eyes were caused by having both suit fans on at once"',
         ),
         nasaMission(
           'Mission overview: "Young and Collins began to experience severe eye irritation from an unidentified source and Young ordered termination of the EVA"',
@@ -620,7 +748,7 @@ export const story: Mission = {
       text: {
         short:
           'Collins floats across to the old Agena on a 50-foot hose and brings back a box that had been catching tiny specks of space dust.',
-        more: "The hatch opened at sunrise, 48 hours 42 minutes after liftoff. Collins took a similar package off Gemini 10's own side, then pushed off and grabbed the Agena's docking cone. Its smooth edge gave him nothing to hold, and he slipped away, tumbling slightly. He used a hand-held gas gun, which pushed him along with squirts of nitrogen, to fly back to the spacecraft, then went across again, held on to wires and struts, and took the package. With Gemini 10's fuel running low, Mission Control called him in, and he was back inside at 49 hours 20 minutes, after 38 minutes. The package from Gemini 10's side later floated out of the cabin and was lost.",
+        more: "The hatch opened at sunrise, 48 hours 42 minutes after liftoff. Collins took a similar package off Gemini 10's own side, then pushed off and grabbed the Agena's docking cone. Its smooth edge gave him nothing to hold, and he slipped away, tumbling slightly. He used a hand-held gas gun, which pushed him along with squirts of nitrogen, to fly back to the spacecraft, then went across again, held on to wires and struts, and took the package.",
       },
       citations: [
         report(
@@ -640,19 +768,119 @@ export const story: Mission = {
           '5-104',
         ),
         SUMMARY('1-3'),
-        report(
-          'Section 6.1, "Flight Control": "the crew was advised to terminate the EVA and discontinue station keeping with the Gemini VIII GATV"',
-          '6-13',
-        ),
         titans(
           349,
           '"Collins pushed off from the spacecraft, floated freely in space, and grasped the outer lip of the docking cone" and "he propelled himself first to the spacecraft and then back to the Agena, using a series of squirts"',
         ),
       ],
       discrepancy:
-        "NASA's Gemini X page, NASA's 55-years article, and the Gemini chronology give the spacewalk as 39 minutes; we follow the mission report's 48 hours 42 minutes to 49 hours 20 minutes (38 minutes). On the Shoulders of Titans gives the umbilical as 15 meters and NASA's 55-years article as 45 feet; we follow the mission report's 50 feet.",
+        "On the Shoulders of Titans gives the umbilical as 15 meters and NASA's 55-years article as 45 feet; we follow the mission report's 50 feet.",
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'back-inside',
+      title: 'Back inside, tangled up',
+      chapter: 'old-agena',
+      elapsed: '049:20:00',
+      text: {
+        short:
+          'Gemini 10 is running low on fuel, so Collins is called back in. Loops of his long hose are wrapped around him, and Young helps untangle him so the hatch can close.',
+        more: 'Holding the spacecraft where Young could see both Collins and the Agena had used a lot of fuel. When Mission Control told the crew not to use any more of it to stay beside the old Agena, Young answered, "Well, then, he\'d better get back in." Collins was back in at 49 hours 20 minutes, 38 minutes after the hatch opened. Several turns of the 50-foot hose were wrapped around his body and legs, so he could not get low enough in his seat to close the hatch until the two of them had unwound most of it. The package Collins had taken off Gemini 10\'s own side and passed into the cabin later drifted out and was lost, although Young thought he had tucked it safely under his leg.',
+      },
+      citations: [
+        report(
+          'Section 7.1.1.5.2, "Umbilical EVA": "After the pilot returned to the spacecraft, the EVA was terminated because of a shortage of spacecraft propellant. The pilot ingressed at 49 hours 20 minutes g.e.t, but had some difficulties getting himself low enough into the cabin so that the hatch could be closed, because he was entangled in the umbilical. The command pilot assisted the pilot in removing enough of the entangled umbilical to allow complete closure of the hatch" (given to the minute; seconds written as 00)',
+          '7-6',
+        ),
+        report(
+          'Section 5.1.10.5.2, "Fifty-foot umbilical": "several turns of the umbilical were wrapped around his body and legs. This condition impeded the pilot in that he could not get low enough in the seat to close the hatch. The crew, acting jointly, were able to unsnarl the umbilical except for one loop around the pilot\'s lower body."',
+          '5-102',
+        ),
+        report(
+          'Section 5.1.10.5, "Extravehicular equipment": "umbilical EVA from 48 hours 42 minutes to 49 hours 20 minutes g.e.t"',
+          '5-101',
+        ),
+        SUMMARY('1-3'),
+        report(
+          'Section 6.1, "Flight Control": "the crew was advised to terminate the EVA and discontinue station keeping with the Gemini VIII GATV"',
+          '6-13',
+        ),
+        titans(
+          349,
+          "\"The Hawaii CapCom told Young, 'We don't want you to use any more fuel [for stationkeeping].' Young replied, 'Well, then, he'd better get back in.'\" and \"Collins had gotten himself tangled in the umbilical\"",
+        ),
+        report(
+          'Section 7.1.1.5.2, "Umbilical EVA": the S012 package was placed "inside the cabin, but it was lost later when it floated out of the cabin"',
+          '7-6',
+        ),
+        report(
+          'Section 7.1.1.7.7, "Experiment S012, Micrometeorite Collection": "the collector apparently drifted out of the cabin and was lost, although the command pilot thought he had sufficiently secured it under his leg"',
+          '7-8',
+        ),
+      ],
+      discrepancy:
+        "NASA's Gemini X page, NASA's 55-years article, and the Gemini chronology give the spacewalk as 39 minutes; we follow the mission report's 48 hours 42 minutes to 49 hours 20 minutes (38 minutes).",
+      view: 'spacecraft',
+    },
+    {
+      id: 'jettison',
+      title: 'Throwing out the spacewalk gear',
+      chapter: 'old-agena',
+      elapsed: '050:30:00',
+      text: {
+        short:
+          'The crew opens the hatch once more, for just four minutes, and throws out the used spacewalk gear, long hose and all.',
+        more: 'After the spacewalk, the hose was coiling all over the cabin; Young thought it made "the snakehouse at the zoo look like a Sunday school picnic." It took both crewmen to pack the gear away, stuffing the hose into a bag with the other spacewalk equipment. With the hatch open again from 50 hours 30 minutes to 50 hours 34 minutes, they threw it all out in two bundles: first the life-support chest pack Collins had worn outside, then the bag.',
+      },
+      citations: [
+        report(
+          'Section 5.1.10.5, "Extravehicular equipment": "a hatch-open period to jettison used equipment from 50 hours 30 minutes to 50 hours 34 minutes g.e.t." (given to the minute; seconds written as 00)',
+          '5-101',
+        ),
+        report(
+          'Section 7.1.1.5.2, "Umbilical EVA": "The equipment was jettisoned at 50 hours 30 minutes g.e.t, in two bundles--first, the ELSS, and then a bag containing the remaining equipment."',
+          '7-7',
+        ),
+        report(
+          'Section 5.1.10.5.2, "Fifty-foot umbilical": "The crew station was very cluttered after hatch closing and required the effort of both crewmen to organize the EVA equipment. The crew first placed the umbilical into the right-hand footwell and then stuffed it into the jettison bag along with the other miscellaneous EVA equipment. The bag was then successfully jettisoned along with the ELSS."',
+          '5-102',
+        ),
+        SUMMARY('1-3'),
+        titans(
+          350,
+          '"With the long lifeline coiling all over the cabin, Young thought it made \'the snakehouse at the zoo look like a Sunday school picnic.\'"',
+        ),
+      ],
+      discrepancy:
+        'Section 5.1.10.5.1 of the mission report (page 5-102, PDF page 254) gives 50 hours 32 minutes for throwing out the chest pack, and On the Shoulders of Titans (page 350) says the whole operation took three minutes. We follow sections 5.1.10.5 and 7.1.1.5.2: the hatch open from 50 hours 30 minutes to 50 hours 34 minutes, and the equipment thrown out at 50 hours 30 minutes.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'leaving-old-agena',
+      title: 'Leaving the old Agena',
+      chapter: 'old-agena',
+      elapsed: '051:16:00',
+      text: {
+        short:
+          'Its visit over, Gemini 10 gives itself a small sideways push with its thrusters, so it cannot bump into the old Agena later.',
+        more: 'To save fuel, Mission Control had told the crew at the end of the spacewalk to stop flying in formation with the old Agena. Over Hawaii they reported it about 3,000 feet (900 meters) behind them and a little above. A much bigger firing, to slow Gemini 10 down, was coming next, so at 51 hours 16 minutes they made a push of 1.3 feet per second (about 0.4 meters per second) toward the south, to make sure the two would not meet again.',
+      },
+      citations: [
+        sequence('Spacecraft separation maneuver'),
+        report(
+          'Section 6.1, "Flight Control": "the crew was advised to terminate the EVA and discontinue station keeping with the Gemini VIII GATV"',
+          '6-13',
+        ),
+        report(
+          'Section 6.1, "Flight Control": "the crew reported that the Gemini VIII GATV was approximately 3000 feet behind and slightly above the spacecraft. To ensure that the spacecraft would not recontact the Gemini VIII GATV after the 100 ft/sec retrograde maneuver, a one ft/sec plane-change thrust was scheduled to be performed over the RKV at 51:16:00 g.e.t. The crew confirmed that this maneuver was executed at 1.3 ft/sec south."',
+          '6-13',
+        ),
+        ACTUAL_MISSION('4-2'),
+      ],
+      discrepancy:
+        'Section 4.1 of the mission report (page 4-2, PDF page 81) says "a height adjustment was performed to separate the spacecraft from the Gemini VIII GATV". We follow section 6.1 (page 6-13, PDF page 349), which gives this firing as a plane change of 1.3 feet per second south.',
+      view: 'spacecraft',
     },
 
     /* ---------------------------- Coming home --------------------------- */
@@ -699,6 +927,60 @@ export const story: Mission = {
       view: 'spacecraft',
     },
     {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'home',
+      elapsed: '070:32:46.7',
+      text: {
+        short:
+          "Gemini 10 reaches the top of Earth's atmosphere, about 76 miles (122 kilometers) up, and the air starts to slow it down. Young steers toward the landing area by following the computer's directions.",
+        more: "By its onboard computer's reckoning, Gemini 10 passed 400,000 feet at 70 hours 32 minutes 46.7 seconds. From 70 hours 35 minutes 36 seconds to 70 hours 40 minutes 39 seconds, Young rolled the spacecraft to the bank angles the computer worked out to guide it to its target, and he followed them accurately. NASA's history of Gemini says the reentry went remarkably well. With a 16-millimeter sequence camera, the crew photographed the patterns of ionized air and the shock wave during reentry.",
+      },
+      citations: [
+        report(
+          'Section 5.1.5.2.5, "Reentry phase": "At 70:32:46.7 g.e.t., the computer commanded a zero-degree bank angle. This indicated proper spacecraft navigation to the 400K-foot level"; "the computer began to calculate the bank-angle commands necessary to guide the spacecraft to the desired target"; "At 70:35:36 g.e.t., the command pilot started to fly the bank angles commanded by the onboard computer. From this time until guidance termination at 70:40:39 g.e.t., the commands from the computer were accurately followed."',
+          '5-28',
+        ),
+        report(
+          'Section 7.1.1.8, "Retrofire and reentry": "the crew started to follow the commanded bank angle as displayed by the roll indication on the FDI" and "Photographs of the reentry ionization and shock wave patterns were obtained with the 16-mm sequence camera."',
+          '7-10',
+        ),
+        titans(
+          350,
+          '"Reentry went remarkably well, with Young steering bank angles by computer solutions."',
+        ),
+      ],
+      discrepancy:
+        "Table 5.1.5-XVII of the mission report (page 5-53, PDF page 197) puts the 400K-foot point of the best estimated trajectory 1325.7 seconds (22 minutes 5.7 seconds) after retrofire, about 70:32:30. We follow the onboard computer's time in section 5.1.5.2.5, as the flight path does.",
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'home',
+      elapsed: '070:41:34',
+      text: {
+        short:
+          'The small drogue parachute opens late, and Gemini 10 rocks hard beneath it. Then the big main parachute opens to lower it toward the sea.',
+        more: 'The drogue came out 70 hours 41 minutes 34 seconds after liftoff, at about 40,000 feet (12,200 meters), lower than the 50,000 feet it was designed for, and the spacecraft swung hard beneath it. The main parachute followed at 70 hours 42 minutes 51 seconds. Under it, the crew noticed the spacecraft winding up in one direction and then unwinding the other way.',
+      },
+      citations: [
+        sequence('Drogue parachute deployment'),
+        sequence('Pilot parachute deployment, main parachute initiation'),
+        report(
+          'Section 5.1.11, "Landing System": "The drogue parachute was deployed at approximately 40 000 feet instead of the design altitude of 50 000 feet. The delayed deployment contributed to the subsequent large oscillations"',
+          '5-107',
+        ),
+        report(
+          'Section 7.1.1.8, "Retrofire and reentry": "subsequent to drogue deployment the crew experienced severe spacecraft oscillations" and "Main-parachute deployment was normal with the exception of the apparent spinning of the spacecraft during descent. The crew noted that the spacecraft appeared to wind up in one direction and then unwind in the opposite direction."',
+          '7-10',
+        ),
+      ],
+      discrepancy:
+        "The crew's report (section 7.1.1.8, page 7-10, PDF page 391) gives the drogue as 38,000 feet; we follow the landing system analysis, section 5.1.11, about 40,000 feet, as the flight path does.",
+      view: 'earth',
+    },
+    {
       id: 'splashdown',
       title: 'Splashdown',
       chapter: 'home',
@@ -707,15 +989,10 @@ export const story: Mission = {
       text: {
         short:
           'Gemini 10 splashes down in the Atlantic Ocean within sight of the ship waiting for it. A helicopter carries Young and Collins to the USS Guadalcanal.',
-        more: "The drogue parachute opened late, at about 40,000 feet (12,200 meters) instead of 50,000, and the spacecraft swung hard beneath it before the main parachute opened. Gemini 10 landed 3.4 nautical miles (6.3 kilometers) from its aiming point, 70 hours 46 minutes 39 seconds after liftoff. Swimmers fixed a flotation collar around it, the astronauts climbed out into a raft, and the helicopter landed them on the ship's deck 71 hours 14 minutes after liftoff. By 71 hours 41 minutes the spacecraft was resting in its cradle aboard the ship.",
+        more: "Gemini 10 landed 3.4 nautical miles (6.3 kilometers) from its aiming point, 70 hours 46 minutes 39 seconds after liftoff. Swimmers fixed a flotation collar around it, the astronauts climbed out into a raft, and the helicopter landed them on the ship's deck 71 hours 14 minutes after liftoff. By 71 hours 41 minutes the spacecraft was resting in its cradle aboard the ship.",
       },
       citations: [
         sequence('Landing'),
-        sequence('Drogue parachute deployment'),
-        report(
-          'Section 5.1.11, "Landing System": "The drogue parachute was deployed at approximately 40 000 feet instead of the design altitude of 50 000 feet. The delayed deployment contributed to the subsequent large oscillations"',
-          '5-107',
-        ),
         report(
           'Section 6.3.2, "Location and Retrieval": landed "3.4 nautical miles from the aiming point"',
           '6-30',
@@ -738,7 +1015,7 @@ export const story: Mission = {
         nasaMission('Mission Facts: "Landing Date: Jul. 21, 1966, 4:07:05 p.m. EST (21:07:05 UT)"'),
       ],
       discrepancy:
-        "The crew's report (section 7.1.1.8) gives the drogue as 38,000 feet; we follow section 5.1.11, about 40,000 feet. For the miss distance, sections 4.1 and 4.3.1.3 of the mission report say within three nautical miles, and On the Shoulders of Titans (page 350) says 5.4 kilometers; we follow section 6.3.2 (pages 6-30 and 6-31, PDF pages 366 and 367), 3.4 nautical miles, which NASA's Gemini X page gives as 6.3 kilometers.",
+        "For the miss distance, sections 4.1 and 4.3.1.3 of the mission report say within three nautical miles, and On the Shoulders of Titans (page 350) says 5.4 kilometers; we follow section 6.3.2 (pages 6-30 and 6-31, PDF pages 366 and 367), 3.4 nautical miles, which NASA's Gemini X page gives as 6.3 kilometers.",
       photo: nasaPhoto(
         's66-42795',
         1039,
