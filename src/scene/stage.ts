@@ -1005,8 +1005,9 @@ export class Stage implements Director {
   private readonly modelPlaces: Vector3[];
   /** A pair's anchor and mover riding along with the other's stand-in (see pairPose). */
   private readonly pairPoses: readonly [ShipPose, ShipPose] = [shipPose(), shipPose()];
-  /** A craft standing on its pad before its path begins (see drawOnPad). */
+  /** A craft standing on its pad before its path begins (see drawOnPad), and scratch for its turn. */
   private readonly padPose: ShipPose = shipPose();
+  private readonly padUp = new Vector3();
 
   /* Views and camera. */
   private viewNow: EventView;
@@ -5224,11 +5225,12 @@ export class Stage implements Director {
   /**
    * Draw a craft waiting on its pad for the ship view handed to it (see
    * waitsOnPad): standing where updateShips keeps it, on the turning Earth,
-   * upright, in the shape its path begins with, and posed by the model's
-   * clock held at its liftoff, so nothing the model plays by time (a part
-   * falling away, a turn) starts early, and nothing moves or changes size
-   * when its path begins. The rest of the context (its size on screen) is
-   * as updateFleet set it for that craft; its time is put back after.
+   * in the shape its path begins with, turned as its path will have it at
+   * liftoff, and posed by the model's clock held at its liftoff, so nothing
+   * the model plays by time (a part falling away, a turn) starts early, and
+   * nothing moves, turns or changes size when its path begins. The rest of
+   * the context (its size on screen) is as updateFleet set it for that craft;
+   * its time is put back after.
    */
   private drawOnPad(ship: ShipState, model: ShipModel, tanHalf: number): void {
     if (!ship.launch) return;
@@ -5238,6 +5240,16 @@ export class Stage implements Director {
     pose.position.copy(ship.position);
     pose.forward.copy(ship.forward);
     pose.up.copy(ship.up);
+    // Its travel and up as updateShips will give them at liftoff. Its path's first step leans 8 to
+    // 20 degrees downrange at readable scale (Gemini 8 to 12), and the model takes its turn about
+    // its long axis from that lean (see ShipModel.update). Stood straight up, the rocket rolled
+    // about half a turn as its path took over on Gemini 8, and tipped over by its lean on Gemini 11,
+    // after the clock had stopped at the stop.
+    const launch = ship.launch.time;
+    if (this.path.direction(ship.id, launch, this.mix, this.scratch))
+      pose.forward.fromArray(this.scratch);
+    if (this.path.position(ship.id, launch, this.mix, this.scratch))
+      this.radialUp(this.padUp.fromArray(this.scratch), pose.up);
     const [time, storyTime] = [context.time, context.storyTime];
     context.time = ship.launch.time;
     context.storyTime = this.player.story.toStory(ship.launch.time);
