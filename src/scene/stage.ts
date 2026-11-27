@@ -126,6 +126,7 @@ import {
 import type { SceneBox, SceneReport } from './report';
 import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
 import { createStarfield, type Starfield } from './stars';
+import { pairFace } from './station-pair';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
 import {
@@ -849,6 +850,12 @@ interface PairNow {
    * docked pair stays where and as large as the two were drawn meeting.
    */
   readonly shapesAt: number;
+  /**
+   * Station keeping: the mission time the pair began to form. A craft that
+   * turns end for end after it keeps the side its partner sits on (see
+   * pairFace). Infinity for a docking or undocking, whose side is the dock.
+   */
+  readonly since: number;
 }
 
 /** A docking or an undocking of a target ship with the main ship. */
@@ -4848,6 +4855,7 @@ export class Stage implements Director {
             moment,
             opening: 1,
             shapesAt: t,
+            since: Infinity,
           },
           meters,
         );
@@ -4917,6 +4925,7 @@ export class Stage implements Director {
           opening,
           // Once docked, the one that docked into the other's model has no parts of its own.
           shapesAt: span.closes ? Math.min(t, span.to - 1e-3) : t,
+          since: this.player.story.toElapsed(from - PAIR_ARRANGE_STORY_SECONDS),
         },
         meters,
       );
@@ -5364,12 +5373,16 @@ export class Stage implements Director {
     let stationReach = 0;
     // Just docked into the mover's model (Eagle into Columbia's), the anchor has no parts of its own.
     let anchorMerged = false;
+    // The end of each that meets the other: a craft that has turned end for end since the pair
+    // formed keeps the side it had, so the other stays where it is (see pairFace).
+    let anchorFace: ShipFace | null = null;
     if (pair && !pair.moment && anchorModel && moverModel) {
       const a = anchorModel.shapeAt(pair.shapesAt);
       const m = moverModel.shapeAt(pair.shapesAt);
+      anchorFace = pairFace(anchorModel, a, pair.since);
       stationGap =
         STATION_GAP_LENGTHS * Math.min(anchorModel.shapeLength(a), moverModel.shapeLength(m));
-      stationReach = anchorModel.faceOf(a).distance + stationGap + moverModel.shapeLength(m);
+      stationReach = anchorFace.distance + stationGap + moverModel.shapeLength(m);
       anchorMerged =
         pair.shapesAt < t && anchorModel.shapeParts(anchorModel.shapeAt(t)).length === 0;
     }
@@ -5458,14 +5471,15 @@ export class Stage implements Director {
           drawn.up.lerpVectors(itself.up, anchor.up, w).normalize();
         } else {
           // Off the anchor's nose, face to face.
-          const anchorFace = anchorModel.faceOf(anchorModel.shapeAt(pair.shapesAt));
-          const moverFace = model.faceOf(model.shapeAt(t));
-          this.faceDirection(anchor, anchorFace, this.dockDirection);
+          const anchorSide =
+            anchorFace ?? pairFace(anchorModel, anchorModel.shapeAt(pair.shapesAt), pair.since);
+          const moverFace = pairFace(model, model.shapeAt(t), pair.since);
+          this.faceDirection(anchor, anchorSide, this.dockDirection);
           // Docked into this one's model, the anchor is now its facing end: that end stays where
           // the anchor stood (a lunar module stands on its base) until the two let go.
           const minPixels = anchorMerged
             ? (moverFace.distance / anchorScale) * w
-            : (anchorFace.distance + moverFace.distance) / anchorScale +
+            : (anchorSide.distance + moverFace.distance) / anchorScale +
               Math.max(pair.gapPixels, stationGap / anchorScale) * pair.opening;
           this.besideAnchor(
             anchor,
