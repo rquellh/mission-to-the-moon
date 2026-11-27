@@ -643,6 +643,44 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'terminal-phase',
+      title: 'Closing in on Charlie Brown',
+      chapter: 'lunar-orbit',
+      elapsed: '105:22:55.58',
+      utc: '1969-05-23T02:11:55Z',
+      text: {
+        short:
+          'Snoopy fires its small thrusters to start the last part of its chase. The push puts it on a path that climbs up to meet Charlie Brown.',
+        more: "This firing, called terminal phase initiation, came at 105 hours 22 minutes 55.58 seconds on the mission clock, about 2 minutes later than the time worked out before the rendezvous. It lasted 16.50 seconds and raised Snoopy's orbit to 58.3 by 46.8 nautical miles (about 67 by 54 miles, or 108 by 87 kilometers). It was so accurate that the two small corrections after it were each less than 2 feet per second. Snoopy then braked behind the Moon, out of contact with Earth.",
+      },
+      citations: [
+        timeline('Terminal phase initiation ignition.'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('Midcourse correction (lunar orbit).'),
+        timeline('Braking maneuver.'),
+        sequence('Terminal phase initiation'),
+        table(
+          'Apollo 10 Lunar Orbit Phase',
+          '"LM terminal phase initiation ignition" and "LM terminal phase initiation cutoff" rows',
+          ABTN_LUNAR_ORBIT,
+        ),
+        summary('Lunar Orbit Phase'),
+        {
+          source: 'apollo-10-mission-report',
+          locator:
+            'Table 6-IV, "Lunar Orbit Maneuver Summary" (page 6-11, PDF page 52), "Terminal phase initiation" row: lunar module reaction control, 105:22:55.6, 16.5 seconds, 24.1 ft/sec, 58.3 by 46.8 miles',
+          url: MISSION_REPORT,
+        },
+        report(
+          '4.1, Trajectory',
+          '4-2',
+          25,
+          '"The lunar module initiated the terminal phase at 105:22:55.6, or about 2 minutes later than the targeted value calculated before the rendezvous", "The terminal phase initiation solution and execution were very accurate, as evidenced by the two midcourse maneuvers of less than 2 ft/sec for each", and "The braking maneuvers were performed behind the moon"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'redocking',
       title: 'Back together',
       chapter: 'lunar-orbit',
