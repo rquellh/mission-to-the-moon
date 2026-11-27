@@ -1,8 +1,10 @@
 /**
  * Two craft drawn side by side in the ship view (see Stage.pairNow and
- * Stage.updateFleet): which side of a craft the other one sits on.
+ * Stage.updateFleet): which side of a craft the other one sits on, and how a
+ * craft that arrives to keep station beside the one the ship view follows
+ * comes into the picture.
  *
- * Keeping station without docking, the other craft is drawn off the end of
+ * The side. Keeping station without docking, the other craft is drawn off the end of
  * the followed one that its shape says meets a partner (its nose, see
  * ShipModel.faceOf), facing it. On Gemini 6A's tour, at "Apart for the
  * night", Gemini VI-A turned blunt end forward while Gemini VII was beside
@@ -13,10 +15,23 @@
  * only by having turned end for end, taken while the pair is together, does
  * not move the other craft: it stays on the side it was on, and only the
  * turning craft's model turns (see pairFace).
+ *
+ * An arrival. A craft that closes in on the followed one with no pair to
+ * draw it (Gemini VI-A's terminal phase is a `burn` straight into `station`)
+ * is a companion at its true place until the pair forms, and that place is
+ * a few pixels from the followed craft: its small model was drawn on top of
+ * the followed one, then leapt a couple of hundred pixels out as the pair
+ * began to form, along a direction that means nothing at that distance. Now
+ * it is not drawn while its place on screen lies within the followed craft's
+ * outline (see hiddenByOutline), and as the pair forms it fades in at the
+ * place it will rest, easing a short way in (see arrivalStep), rather than
+ * being carried out from under the other craft. A craft already seen coming
+ * in from farther out than where it will rest keeps its way in (see
+ * appearsBeside).
  */
 import type { ShipFace } from './vehicles';
 
-/** What pairFace reads of a craft's shapes (ShipModel has them all). */
+/** What pairFace and outlineMeters read of a craft's shapes (ShipModel has them all). */
 export interface ShapeHistory {
   /** Mission time a shape begins. */
   shapeTime(index: number): number;
@@ -58,4 +73,61 @@ export function pairFace(model: ShapeHistory, index: number, since: number): Shi
   const middle = model.shapeMiddle(index);
   const half = model.shapeLength(index) / 2;
   return { axis: 'forward', sign, distance: Math.max(0, sign > 0 ? middle + half : half - middle) };
+}
+
+/** How far a craft's body reaches from its point on the path along its long axis, in meters: the radius of its outline. */
+export function outlineMeters(model: ShapeHistory, index: number): number {
+  return Math.abs(model.shapeMiddle(index)) + model.shapeLength(index) / 2;
+}
+
+/**
+ * Pixels beyond the followed craft's outline over which a companion comes
+ * into sight: about the size of a small companion model, so one whose place
+ * is just outside the outline does not overlap it at full strength.
+ */
+export const OUTLINE_CLEAR_PX = 18;
+
+/**
+ * How much of a companion is hidden because its place on screen lies within
+ * the followed craft's outline, 0 to 1: all of it within `outlinePixels` of
+ * the followed craft's place (`apartPixels` is how far it is), none beyond
+ * OUTLINE_CLEAR_PX more, eased between, so one that crosses the edge fades
+ * rather than pops.
+ */
+export function hiddenByOutline(apartPixels: number, outlinePixels: number): number {
+  const s = Math.min(1, Math.max(0, (apartPixels - outlinePixels) / OUTLINE_CLEAR_PX));
+  return 1 - s * s * (3 - 2 * s);
+}
+
+/**
+ * Whether a craft arriving to keep station appears at its place beside the
+ * followed one, fading in there as the pair forms, rather than being seen
+ * coming in: true when, as the pair began to form, it was nearer the
+ * followed craft on screen (`realPixels`) than the place it will rest
+ * (`restPixels`). Carried out from its true place, it would leap out from
+ * under the followed craft.
+ */
+export function appearsBeside(realPixels: number, restPixels: number): boolean {
+  return realPixels < restPixels;
+}
+
+/** How much farther out than its resting place an appearing craft begins, as a share of that distance. */
+export const ARRIVAL_EASE_SHARE = 0.2;
+
+/** Where and how an appearing craft is drawn as its pair forms (see arrivalStep). */
+export interface ArrivalStep {
+  /** Its distance from the followed craft, as a share of the resting distance. */
+  readonly reach: number;
+  /** How opaque its model is, 0 to 1. */
+  readonly opacity: number;
+}
+
+/**
+ * Where and how an appearing craft is drawn as its pair forms (`arranged`, 0
+ * to 1, already eased): its reach eases in from 1 + ARRIVAL_EASE_SHARE, and
+ * it fades in from nothing. At 1 it is where and as the pair then keeps it.
+ */
+export function arrivalStep(arranged: number): ArrivalStep {
+  const a = Math.min(1, Math.max(0, arranged));
+  return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: a };
 }

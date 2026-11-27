@@ -126,7 +126,13 @@ import {
 import type { SceneBox, SceneReport } from './report';
 import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
 import { createStarfield, type Starfield } from './stars';
-import { pairFace } from './station-pair';
+import {
+  appearsBeside,
+  arrivalStep,
+  hiddenByOutline,
+  outlineMeters,
+  pairFace,
+} from './station-pair';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
 import {
@@ -831,6 +837,18 @@ interface StationSpan {
   readonly closes: boolean;
   /** Parting from docked: the mission time by which the gap is open at the latest (the first event after `from`, or `to`). */
   readonly openBy: number;
+  /**
+   * The mover arrives on its own: the two were not docked before, do not dock
+   * after, are both drawn as craft of their own as it begins, and are not
+   * already side by side in another span. As the pair forms, a mover still
+   * nearer than its resting place appears there (see appearsBeside).
+   */
+  readonly arrives: boolean;
+}
+
+/** One key for two ships, whichever order they come in. */
+function pairKey(a: { readonly id: string }, b: { readonly id: string }): string {
+  return a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
 }
 
 /** The pair of ships drawn apart this frame, if any. */
@@ -856,6 +874,8 @@ interface PairNow {
    * pairFace). Infinity for a docking or undocking, whose side is the dock.
    */
   readonly since: number;
+  /** Station keeping that the mover arrives at on its own (see StationSpan.arrives), still forming. */
+  readonly arriving: boolean;
 }
 
 /** A docking or an undocking of a target ship with the main ship. */
@@ -944,6 +964,13 @@ export class Stage implements Director {
   private pairings: Pairing[] = [];
   /** Ships keeping station with each other without docking, and when. */
   private stations: StationSpan[] = [];
+  /**
+   * The two ships of each span one arrives at on its own (see
+   * StationSpan.arrives, pairKey). Away from their pair, neither is drawn
+   * while its place on screen lies within the other's outline when that
+   * other is the one followed (see hiddenByOutline).
+   */
+  private readonly arrivalPairs = new Set<string>();
   /**
    * The ship view's steady view while the followed craft is in fast forward
    * (see FAST_FORWARD_ON): `on` while the camera rests there or is on its way
@@ -1234,6 +1261,9 @@ export class Stage implements Director {
   private readonly f6 = new Vector3();
   private readonly f7 = new Vector3();
   private readonly dockDirection = new Vector3();
+  /** Scratch for apartAt and outlineHides. */
+  private readonly apartHere = new Vector3();
+  private readonly apartThere = new Vector3();
   /** The farthest the followed craft's ring reaches from its body's center (scene units). */
   private ringRadius = 0;
   /** The Moon's and Earth's centers at true scale, for telling a closed lap (see closedLap). */
@@ -2024,6 +2054,7 @@ export class Stage implements Director {
    */
   private findStations(): StationSpan[] {
     const spans: StationSpan[] = [];
+    this.arrivalPairs.clear();
     const approaches = approachesAtEvents(this.path, this.eventSeconds);
     for (const chaser of this.ships) {
       const phases = chaser.track.phases;
@@ -2070,10 +2101,36 @@ export class Stage implements Director {
           opens: partsFromDocked(phases, k),
           closes: closesToDocked(phases, k),
           openBy: Math.min(to, ...this.eventSeconds.filter((time) => time > from + 1e-6)),
+          arrives: false,
         });
       });
     }
-    return spans;
+    // Arriving on its own: not from or to a docking, both drawn as craft of their own just before
+    // (Apollo 7's spent stage was part of the stack until it parted), and not already side by side
+    // (Gemini 11's second span beside the Agena on its tether follows the first).
+    const own = (ship: ShipState, time: number): boolean => {
+      const model = this.fleet?.ships[this.ships.indexOf(ship)];
+      return model !== undefined && model.shapeParts(model.shapeAt(time)).length > 0;
+    };
+    const together = (a: StationSpan, b: StationSpan): boolean =>
+      (a.anchor === b.anchor && a.mover === b.mover) ||
+      (a.anchor === b.mover && a.mover === b.anchor);
+    return spans.map((span) => {
+      const arrives =
+        !span.opens &&
+        !span.closes &&
+        own(span.anchor, span.from - 1e-3) &&
+        own(span.mover, span.from - 1e-3) &&
+        !spans.some(
+          (other) =>
+            other !== span &&
+            together(other, span) &&
+            other.from < span.from &&
+            other.to >= span.from - 1,
+        );
+      if (arrives) this.arrivalPairs.add(pairKey(span.anchor, span.mover));
+      return { ...span, arrives };
+    });
   }
 
   /**
@@ -4782,6 +4839,39 @@ export class Stage implements Director {
     return this.v3.distanceTo(this.v2.fromArray(this.scratch)) * METERS_PER_UNIT;
   }
 
+  /** How far apart two ships were at mission time `time`, in scene units at the scale drawn now; NaN when one did not exist. */
+  private apartAt(a: ShipState, b: ShipState, time: number): number {
+    if (!this.path.position(a.id, time, this.mix, this.scratch)) return Number.NaN;
+    this.apartHere.fromArray(this.scratch);
+    if (!this.path.position(b.id, time, this.mix, this.scratch)) return Number.NaN;
+    return this.apartHere.distanceTo(this.apartThere.fromArray(this.scratch));
+  }
+
+  /**
+   * How much of `ship`, drawn at its own place in the ship view, lies within
+   * the followed craft's outline on screen, 0 to 1 (see hiddenByOutline): a
+   * craft that arrives to keep station beside the followed one is a few
+   * pixels from it until their pair forms, and was drawn on top of it. Only
+   * for two craft that keep station together at some time (arrivalPairs);
+   * 0 for any other.
+   */
+  private outlineHides(ship: ShipState, tanHalf: number): number {
+    const followed = this.followed;
+    if (!this.arrivalPairs.has(pairKey(ship, followed))) return 0;
+    const index = this.ships.indexOf(followed);
+    const model = this.fleet?.ships[index];
+    const at = this.modelPlaces[index];
+    const metersPerPixel = model?.drawnMetersPerPixel ?? 0;
+    if (!model || !at || !(metersPerPixel > 0)) return 0;
+    const units = this.depthUnitsPerPixel(at, tanHalf);
+    if (!(units > 0)) return 0;
+    // Across the screen: the part of the offset along the line of sight does not show.
+    const offset = this.apartHere.subVectors(this.drawnOf(ship).position, at);
+    offset.addScaledVector(this.cameraForward, -offset.dot(this.cameraForward));
+    const outline = outlineMeters(model, model.shapeAt(this.player.time)) / metersPerPixel;
+    return hiddenByOutline(offset.length() / units, outline);
+  }
+
   /** Room drawn between two ships this many meters apart, in CSS pixels (see PAIR_GAP_MIN_PX). */
   private roomFor(meters: number): number {
     return (
@@ -4856,6 +4946,7 @@ export class Stage implements Director {
             opening: 1,
             shapesAt: t,
             since: Infinity,
+            arriving: false,
           },
           meters,
         );
@@ -4926,6 +5017,7 @@ export class Stage implements Director {
           // Once docked, the one that docked into the other's model has no parts of its own.
           shapesAt: span.closes ? Math.min(t, span.to - 1e-3) : t,
           since: this.player.story.toElapsed(from - PAIR_ARRANGE_STORY_SECONDS),
+          arriving: span.arrives && story < from,
         },
         meters,
       );
@@ -5340,8 +5432,10 @@ export class Stage implements Director {
       return walk;
     };
     const pair = this.pairNow();
-    // In the ship view, how far each ship is a dot rather than a model (see COMPANION_MODEL_M).
-    const companion = (ship: ShipState): number => {
+    // In the ship view, how much of each ship other than the followed one is drawn at its own
+    // place rather than in its pair with another. One of a pair is a model. Two keeping station
+    // fade between the two as the pair forms or lets go, so the model does not turn into a dot at once.
+    const ownShare = (ship: ShipState): number => {
       if (
         this.viewNow !== 'spacecraft' ||
         ship === this.followed ||
@@ -5349,16 +5443,31 @@ export class Stage implements Director {
         !this.followed.exists
       )
         return 0;
-      // One of the pair is a model. Two keeping station fade between the two as
-      // the pair forms or lets go, so the model does not turn into a dot at once.
       const inPair = pair !== null && (pair.anchor === ship || pair.mover === ship);
-      const paired = inPair ? (pair.moment ? 1 : pair.arranged) : 0;
-      if (paired >= 1) return 0;
+      return 1 - (inPair ? (pair.moment ? 1 : pair.arranged) : 0);
+    };
+    // In the ship view, how far each ship is a dot rather than a model (see COMPANION_MODEL_M).
+    const companion = (ship: ShipState): number => {
+      const own = ownShare(ship);
+      if (own <= 0) return 0;
       const meters = this.metersApart(ship, this.followed, t);
       return Number.isFinite(meters)
-        ? (1 - paired) * smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
+        ? own * smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
         : 0;
     };
+    // At its own place, how much is hidden within the followed craft's outline (see outlineHides).
+    const hidden = (ship: ShipState): number =>
+      ownShare(ship) > 0 ? this.outlineHides(ship, tanHalf) : 0;
+    // How opaque each model is drawn for all that: its share in a pair, and as a model at its own place.
+    const modelShare = (ship: ShipState): number => {
+      const own = ownShare(ship);
+      if (own <= 0) return 1;
+      const dot = companion(ship);
+      return 1 - dot - (own - dot) * hidden(ship);
+    };
+    // A mover appearing at its place beside the followed craft as their pair forms (see
+    // appearsBeside): how visible it is there, or -1 when none is. Its dot stays at its own place.
+    let appearing = -1;
     // Where each model is drawn this frame (its stand-in's place, or beside its partner), for its dot.
     this.ships.forEach((ship, i) => this.modelPlaces[i]?.copy(this.drawnOf(ship).position));
     // The ship that stays put (the main ship, or one of a pair) first, so the one drawn beside it can share its scale.
@@ -5411,7 +5520,7 @@ export class Stage implements Director {
         snap,
       );
       context.metersPerPixel = 0;
-      context.opacity = this.opacityOf(ship, pair?.mover) * (1 - companion(ship));
+      context.opacity = this.opacityOf(ship, pair?.mover) * modelShare(ship);
       if (pair && moverModel) {
         // Grow or shrink toward the size the two share: the docked pair's, or the larger of their
         // own, but large enough to show the smaller one (see PAIR_SMALL_SHARE).
@@ -5481,30 +5590,51 @@ export class Stage implements Director {
             ? (moverFace.distance / anchorScale) * w
             : (anchorSide.distance + moverFace.distance) / anchorScale +
               Math.max(pair.gapPixels, stationGap / anchorScale) * pair.opening;
-          this.besideAnchor(
-            anchor,
-            itself,
-            this.dockDirection,
-            minPixels,
-            w,
-            anchorUnits,
-            this.sitePosition,
-          );
-          this.facingPose(anchor, itself, this.dockDirection, moverFace, w, drawn);
+          if (
+            pair.arriving &&
+            !anchorMerged &&
+            appearsBeside(
+              this.apartAt(pair.anchor, pair.mover, pair.since) / anchorUnits,
+              minPixels,
+            )
+          ) {
+            // Arriving from nearer than its place beside the anchor: it fades in there, easing a
+            // short way in, already turned and sized as it will rest (see arrivalStep).
+            const step = arrivalStep(w);
+            this.sitePosition
+              .copy(anchor.position)
+              .addScaledVector(this.dockDirection, minPixels * step.reach * anchorUnits);
+            this.facingPose(anchor, itself, this.dockDirection, moverFace, 1, drawn);
+            appearing = step.opacity;
+          } else {
+            this.besideAnchor(
+              anchor,
+              itself,
+              this.dockDirection,
+              minPixels,
+              w,
+              anchorUnits,
+              this.sitePosition,
+            );
+            this.facingPose(anchor, itself, this.dockDirection, moverFace, w, drawn);
+          }
         }
         drawn.exists = true;
         drawn.position.copy(this.sitePosition);
         pose = drawn;
+        // Appearing, it is drawn at the pair's size and scale from the start.
+        const k = appearing >= 0 ? 1 : w;
         const units = this.shipUnitsPerPixel(ship, drawn.position, tanHalf, dt, snap);
-        context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, w) : 0;
-        context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, w);
+        context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, k) : 0;
+        context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, k);
         const own = model.metersPerPixelOf(model.shapeAt(t), context);
-        if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, w);
+        if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, k);
       } else {
         context.unitsPerPixel = this.shipUnitsPerPixel(ship, itself.position, tanHalf, dt, snap);
       }
       context.opacity =
-        this.opacityOf(ship, i === moverIndex ? pair?.anchor : undefined) * (1 - companion(ship));
+        this.opacityOf(ship, i === moverIndex ? pair?.anchor : undefined) *
+        (i === moverIndex && appearing >= 0 ? appearing : modelShare(ship));
       if (context.metersPerPixel <= 0) context.metersPerPixel = this.liftoffScale(ship, model, t);
       model.update(closeUp(ship, model, pose), context);
       this.modelPlaces[i]?.copy(pose.position);
@@ -5515,12 +5645,18 @@ export class Stage implements Director {
     const dotScale = (2 * COMPANION_MARKER_PX * tanHalf) / this.cssHeight;
     this.ships.forEach((ship, i) => {
       const marker = this.companionMarkers[i];
-      const at = this.modelPlaces[i];
+      // Where its model is drawn; for a mover appearing beside the followed craft, its own place.
+      const arriving = i === moverIndex && appearing >= 0;
+      const at = arriving ? this.drawnOf(ship).position : this.modelPlaces[i];
       if (!marker || !at) return;
-      // Where its model is drawn, fading behind a body and dipping as it hands back with it (see opacityOf).
+      // Fading behind a body and dipping as it hands back with its partner (see opacityOf), and
+      // not within the followed craft's outline. Appearing, what is left at its own place is a dot.
       const partner =
         pair?.anchor === ship ? pair.mover : pair?.mover === ship ? pair.anchor : undefined;
-      const level = companion(ship) * this.opacityOf(ship, partner);
+      const level =
+        (arriving ? ownShare(ship) : companion(ship)) *
+        (1 - hidden(ship)) *
+        this.opacityOf(ship, partner);
       const units = level > 0.01 ? this.depthUnitsPerPixel(at, tanHalf) : 0;
       marker.visible = units > 0;
       if (!marker.visible) return;

@@ -1,17 +1,30 @@
 /**
- * Two craft side by side in the ship view: which side of a craft the other
- * sits on. On Gemini 6A's tour, at "Apart for the night", Gemini VI-A turns
+ * Two craft side by side in the ship view. Which side of a craft the other
+ * sits on: on Gemini 6A's tour, at "Apart for the night", Gemini VI-A turns
  * blunt end forward with Gemini VII beside it; the side Gemini VII sits on
  * used to be read afresh from VI-A's turned shape, so it jumped from ahead
  * of the craft to behind it in one frame. Read from the real vehicle files
- * of Gemini 6A and Gemini 7.
+ * of Gemini 6A and Gemini 7. And how a craft arriving to keep station comes
+ * into the picture: on the trip into Gemini 6A's "Rendezvous", Gemini VII
+ * was drawn on top of VI-A, about 9 pixels from it, then leapt some 200
+ * pixels out as the pair began to form.
  */
 import { describe, expect, it } from 'vitest';
 import { vehicle as gemini6aVehicle } from '../content/missions/gemini-6a/vehicle.ts';
 import { vehicle as gemini7Vehicle } from '../content/missions/gemini-7/vehicle.ts';
 import { elapsedToSeconds } from '../content/types.ts';
 import type { VehicleChange } from '../content/vehicle-types.ts';
-import { pairFace, turnedOnly, type ShapeHistory } from './station-pair.ts';
+import {
+  appearsBeside,
+  ARRIVAL_EASE_SHARE,
+  arrivalStep,
+  hiddenByOutline,
+  OUTLINE_CLEAR_PX,
+  outlineMeters,
+  pairFace,
+  turnedOnly,
+  type ShapeHistory,
+} from './station-pair.ts';
 
 /** A Gemini's body length in the model, meters (any length does: the side is what is tested). */
 const GEMINI_LENGTH = 5.8;
@@ -110,5 +123,75 @@ describe('pairFace', () => {
 
     expect(face.sign).toBe(1);
     expect(face.distance).toBeCloseTo(1 + GEMINI_LENGTH / 2, 9);
+  });
+});
+
+/**
+ * What the desktop recording of Gemini 6A's trip into "Rendezvous" measured:
+ * Gemini VI-A drawn about 120 pixels across, Gemini VII's true place about
+ * 9 pixels from it as the pair began to form, and its place beside VI-A
+ * about 150 pixels out.
+ */
+const FOLLOWED_OUTLINE_PX = 60;
+const ARRIVING_APART_PX = 9;
+const RESTING_PX = 150;
+
+describe('outlineMeters', () => {
+  it('reaches to the far end of a body whose middle is off its point on the path', () => {
+    const offCenter = shapesOf(gemini6aVehicle, 'gemini', -1);
+
+    expect(outlineMeters(offCenter, turnIndex)).toBeCloseTo(1 + GEMINI_LENGTH / 2, 9);
+  });
+});
+
+describe('hiddenByOutline', () => {
+  it('hides a companion whose place lies within the followed craft on screen (Gemini VII closing in)', () => {
+    expect(hiddenByOutline(ARRIVING_APART_PX, FOLLOWED_OUTLINE_PX)).toBe(1);
+  });
+
+  it('shows a companion clear of the outline in full', () => {
+    expect(hiddenByOutline(FOLLOWED_OUTLINE_PX + OUTLINE_CLEAR_PX, FOLLOWED_OUTLINE_PX)).toBe(0);
+  });
+
+  it('fades it across the edge rather than at once', () => {
+    const steps = [0, 0.25, 0.5, 0.75, 1].map((share) =>
+      hiddenByOutline(FOLLOWED_OUTLINE_PX + share * OUTLINE_CLEAR_PX, FOLLOWED_OUTLINE_PX),
+    );
+
+    expect(steps[2]).toBeCloseTo(0.5, 9);
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]!).toBeLessThan(steps[i - 1]!);
+      expect(steps[i - 1]! - steps[i]!).toBeLessThan(0.4);
+    }
+  });
+});
+
+describe('appearsBeside', () => {
+  it('has a craft arriving from nearer than its resting place appear there (Gemini VII beside VI-A)', () => {
+    expect(appearsBeside(ARRIVING_APART_PX, RESTING_PX)).toBe(true);
+  });
+
+  it('keeps the way in of a craft already seen coming in from farther out', () => {
+    expect(appearsBeside(RESTING_PX + 40, RESTING_PX)).toBe(false);
+  });
+});
+
+describe('arrivalStep', () => {
+  it('starts unseen a short way beyond its resting place', () => {
+    expect(arrivalStep(0)).toEqual({ reach: 1 + ARRIVAL_EASE_SHARE, opacity: 0 });
+  });
+
+  it('ends where and as the pair keeps it', () => {
+    expect(arrivalStep(1)).toEqual({ reach: 1, opacity: 1 });
+  });
+
+  it('moves no more than its short way in, a little each step, as it fades in', () => {
+    const steps = Array.from({ length: 21 }, (_, i) => arrivalStep(i / 20));
+    for (let i = 1; i < steps.length; i += 1) {
+      const travel = (steps[i - 1]!.reach - steps[i]!.reach) * RESTING_PX;
+      expect(travel).toBeGreaterThan(0);
+      expect(travel).toBeLessThan(3);
+      expect(steps[i]!.opacity).toBeGreaterThan(steps[i - 1]!.opacity);
+    }
   });
 });
