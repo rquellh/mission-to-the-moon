@@ -323,7 +323,7 @@ describe('the mission interface', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const { user, frames } = await mountMission('gemini-3', { start: 'tour' });
       settle(frames);
-      expect(screen.getByText('Stop 1 of 6: Liftoff.')).toBeInTheDocument();
+      expect(screen.getByText('Stop 1 of 12: Liftoff.')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Exit tour' }));
       settle(frames);
@@ -340,13 +340,15 @@ describe('the mission interface', () => {
       settle(frames);
 
       expect(
-        screen.getByText('On the way to stop 2 of 6: The first orbit change.'),
+        screen.getByText('On the way to stop 2 of 12: First stage falls away.'),
       ).toHaveAttribute('aria-live', 'polite');
 
+      // The second stop's card appears as the clock reaches its event, and the clock plays on
+      // a moment more while the stage falls away.
       frames.advance(16);
       settle(frames);
 
-      expect(screen.getByText('Stop 2 of 6: The first orbit change.')).toHaveAttribute(
+      expect(screen.getByText('Stop 2 of 12: First stage falls away.')).toHaveAttribute(
         'aria-live',
         'polite',
       );
@@ -396,10 +398,16 @@ describe('the mission interface', () => {
     it('on a tour trip too, says why once and never reads out the count', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const { user, director, frames } = await mountMission('gemini-3', { start: 'tour' });
+      // Through the climb to orbit, the clock never runs fast: on to the third stop, "In orbit",
+      // and off from there on nearly a whole orbit to the first orbit change.
+      for (let stop = 2; stop <= 3; stop += 1) {
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        frames.advance(16);
+      }
       await user.click(screen.getByRole('button', { name: 'Next' }));
       settle(frames);
       expect(
-        screen.getByText('On the way to stop 2 of 6: The first orbit change.'),
+        screen.getByText('On the way to stop 4 of 12: The first orbit change.'),
       ).toHaveAttribute('aria-live', 'polite');
 
       director.setFastForward(true);

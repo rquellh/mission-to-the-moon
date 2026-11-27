@@ -52,7 +52,7 @@ describe('the welcome', () => {
 
     it.each([
       ['apollo-11', 'Apollo 11', '25 stops, from liftoff to splashdown'],
-      ['gemini-3', 'Gemini 3', '6 stops, from liftoff to splashdown'],
+      ['gemini-3', 'Gemini 3', '12 stops, from liftoff to splashdown'],
     ])('says how many stops the tour of %s makes', async (id, missionName, stops) => {
       await mountMission(id);
 

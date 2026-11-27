@@ -128,6 +128,7 @@ export const story: Mission = {
   name: 'Apollo 8',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {

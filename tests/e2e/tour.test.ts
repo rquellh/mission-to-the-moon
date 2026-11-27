@@ -16,7 +16,9 @@ test.describe('Guided tour', () => {
   test('a visitor follows the tour from stop to stop, skips to the end, starts again, and leaves', async ({
     sitePage,
   }) => {
-    // A trip takes 5 to 15 seconds, and longer on a busy machine drawing in software.
+    // A trip plays its stretch of the story at Explore's pace, often for many
+    // seconds, and longer on a busy machine drawing in software; and the test
+    // calls at every one of the tour's stops.
     test.slow();
     const missionPage = new MissionPage(sitePage);
     const tourPage = new TourPanelPage(sitePage);
@@ -37,21 +39,25 @@ test.describe('Guided tour', () => {
       await expect(tourPage.back).toBeDisabled();
     });
 
-    await test.step('Next sets off for stop 2', async () => {
+    // The trip to stop 2 (the first stage falling away, and the rest just
+    // after) is long enough for a Skip to be seen to take; the trip on from
+    // there into orbit is the tour's shortest, so it is the one waited out
+    // (see TOUR).
+    await test.step('Next, then Skip, arrives at stop 2 at once', async () => {
       await tourPage.next.click();
-      await expect(tourPage.panel).toHaveAttribute('data-phase', 'traveling');
-      await expect(tourPage.count).toContainText('Stop 2 of');
-    });
-
-    await test.step('The tour arrives at stop 2 by itself', async () => {
-      await expect(tourPage.panel).toHaveAttribute('data-phase', 'stopped', { timeout: 45_000 });
+      await tourPage.skipTrip();
       await expect(tourPage.count).toContainText('Stop 2 of');
       await expect(cardPage.title).toHaveText(second.title);
     });
 
-    await test.step('Next, then Skip, arrives at stop 3 at once', async () => {
+    await test.step('Next sets off for stop 3', async () => {
       await tourPage.next.click();
-      await tourPage.skipTrip();
+      await expect(tourPage.panel).toHaveAttribute('data-phase', 'traveling');
+      await expect(tourPage.count).toContainText('Stop 3 of');
+    });
+
+    await test.step('The tour arrives at stop 3 by itself', async () => {
+      await expect(tourPage.panel).toHaveAttribute('data-phase', 'stopped', { timeout: 45_000 });
       await expect(tourPage.count).toContainText('Stop 3 of');
       await expect(cardPage.title).toHaveText(third.title);
     });

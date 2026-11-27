@@ -32,8 +32,11 @@ export class TourPanelPage {
    * the stop. The tour ignores a Skip in a trip's first 400 ms (so a double
    * tap on Next does not skip the trip it started), so press again until it
    * takes, but only while the tour is still on its way. It must arrive
-   * within 4 seconds: sooner than any trip ends by itself (5 at the least),
-   * so a Skip that did nothing fails here.
+   * within 4 seconds, so on a trip that takes longer than that by itself a
+   * Skip that did nothing fails here. An every-event tour has no shortest
+   * trip (two close events make a short one), so use this only on a trip
+   * known to take longer: TOUR in tests/utils/vars.ts says which of its
+   * tour's do.
    */
   async skipTrip(): Promise<void> {
     await expect(this.panel).toHaveAttribute('data-phase', 'traveling');

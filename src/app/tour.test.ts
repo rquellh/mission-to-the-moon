@@ -11,18 +11,18 @@ import assert from 'node:assert/strict';
  */
 import { describe, expect, it } from 'vitest';
 import { flight as apollo8Flight } from '../content/missions/apollo-8/flight.ts';
-import { story as apollo8 } from '../content/missions/apollo-8/story.ts';
+import { story as apollo8Story } from '../content/missions/apollo-8/story.ts';
 import { flight as apollo11Flight } from '../content/missions/apollo-11/flight.ts';
 import { bundle as apollo11Bundle } from '../content/missions/apollo-11/index.ts';
 import { story as apollo11Story } from '../content/missions/apollo-11/story.ts';
 import { flight as apollo12Flight } from '../content/missions/apollo-12/flight.ts';
-import { story as apollo12 } from '../content/missions/apollo-12/story.ts';
+import { story as apollo12Story } from '../content/missions/apollo-12/story.ts';
 import { flight as apollo15Flight } from '../content/missions/apollo-15/flight.ts';
-import { story as apollo15 } from '../content/missions/apollo-15/story.ts';
+import { story as apollo15Story } from '../content/missions/apollo-15/story.ts';
 import { flight as gemini7Flight } from '../content/missions/gemini-7/flight.ts';
-import { story as gemini7 } from '../content/missions/gemini-7/story.ts';
+import { story as gemini7Story } from '../content/missions/gemini-7/story.ts';
 import { flight as gemini10Flight } from '../content/missions/gemini-10/flight.ts';
-import { story as gemini10 } from '../content/missions/gemini-10/story.ts';
+import { story as gemini10Story } from '../content/missions/gemini-10/story.ts';
 import { elapsedToSeconds, type EventView, type Mission } from '../content/types.ts';
 import {
   buildFlightPath,
@@ -72,12 +72,23 @@ import {
 type Screen = ReturnType<typeof fakeScreen>;
 
 /**
- * Apollo 11 with the key-moments tour it took before it rode along through
+ * A flight with the key-moments tour it took before it rode along through
  * every event (see TourStyle): most of these tests are about that style,
- * which the other flights still take, and Apollo 11's flight has the cases
- * they need. Its every-event tour is tested at the end.
+ * which no flight takes any more but the tour still knows.
  */
-const apollo11: Mission = { ...apollo11Story, tour: 'key-moments' };
+const keyMoments = (mission: Mission): Mission => ({ ...mission, tour: 'key-moments' });
+
+/**
+ * The flights these tests use, each on its key-moments tour, told as it is
+ * now. Apollo 11's flight has the cases most of them need; its every-event
+ * tour is tested at the end.
+ */
+const apollo11 = keyMoments(apollo11Story);
+const apollo8 = keyMoments(apollo8Story);
+const apollo12 = keyMoments(apollo12Story);
+const apollo15 = keyMoments(apollo15Story);
+const gemini7 = keyMoments(gemini7Story);
+const gemini10 = keyMoments(gemini10Story);
 
 /** A screen that draws a frame every `frameMs` milliseconds, on demand. */
 function fakeScreen(frameMs: number) {
@@ -570,7 +581,8 @@ describe('the camera on a trip', () => {
   it("when the ship view's fast-forward view ends on the way, within the hour before the stop, moves to the stop's view then, and still arrives on time", () => {
     const screen = fakeScreen(1000 / 60);
     // On a clock that does not hold its trips back: on the real one this trip's swing round Earth
-    // moves the camera to the Earth view seven seconds in, before the fast-forward view shows.
+    // holds it back, and moves the camera to the Earth view as its final run begins, about eight
+    // seconds in.
     const { player, tour, views, startMs, setFastForward, splashdown } = leavingApollo15Spacewalk(
       screen,
       { limits: false },
@@ -747,24 +759,28 @@ describe("a trip held back by the clock's craft", () => {
     set.tour.next();
     const to = storyOf(set.player, set.tour, at + 1);
     const trip = planTrip(set.player.story, from, to, tripSeconds(to - from));
-    return { ...set, startMs: screen.now(), trip, viewsBefore: views };
+    return { ...set, startMs: screen.now(), trip, to, viewsBefore: views };
   }
 
   /**
-   * Plays a trip to its stop, and returns how long it took and the fastest a
-   * craft on no closed lap went round its body on any frame, in laps per real
-   * second (the scene draws such a craft at its true place).
+   * Plays a trip to its stop, and returns how long it took, when the clock
+   * reached the stop's event (a stop where two craft part goes on to play
+   * them apart), and the fastest a craft on no closed lap went round its body
+   * on any frame, in laps per real second (the scene draws such a craft at
+   * its true place).
    */
   function play(set: ReturnType<typeof leaving>, screen: Screen) {
     let fastest = 0;
+    let reached: number | null = null;
     const startMs = screen.now();
     while (set.tour.phase === 'traveling' && screen.now() - startMs < 40_000) {
       screen.frame();
       const s = set.player.storyTime;
       const pace = (set.clock.toMission(s + 1e-3) - set.clock.toMission(s)) / 1e-3;
       fastest = Math.max(fastest, set.turns.openRate(set.player.time) * pace * set.player.speed);
+      if (reached === null && s >= set.to - 1e-9) reached = (screen.now() - startMs) / 1000;
     }
-    return { took: (screen.now() - startMs) / 1000, fastest };
+    return { took: (screen.now() - startMs) / 1000, reached, fastest };
   }
 
   it.each([
@@ -885,15 +901,24 @@ describe("a trip held back by the clock's craft", () => {
   it('that would take longer than TRIP_LIMITED_MAX_SECONDS takes that long, over the limit by one even factor (Apollo 12, from the lightning to Intrepid undocking)', () => {
     const screen = fakeScreen(1000 / 60);
     const set = leaving(apollo12, apollo12Flight, 'lightning', screen);
-    const { trip } = set;
-    const { took, fastest } = play(set, screen);
+    const { trip, tour, player, to } = set;
+    const { took, reached, fastest } = play(set, screen);
 
     expect(trip.seconds).toBeCloseTo(TRIP_LIMITED_MAX_SECONDS, 6);
     expect(trip.over).toBeGreaterThan(1);
     expect(trip.over).toBeLessThan(1.5);
-    expect(took).toBeLessThanOrEqual(TRIP_LIMITED_MAX_SECONDS + 1 / 60 + 1e-6);
+    expect(reached).toBeLessThanOrEqual(TRIP_LIMITED_MAX_SECONDS + 1 / 60 + 1e-6);
     expect(1 / fastest).toBeGreaterThan(20 / trip.over);
-    assertAtStop(set.tour, set.player, 'Intrepid undocks');
+    // Intrepid undocks beside Yankee Clipper, so the stop is a parting (see "a stop where two
+    // craft part"): with the camera moved to the Ship view before the event, the clock holds
+    // there for the short hold, then plays the two apart and rests just after.
+    const parting = PARTING_HOLD_SECONDS + playSeconds(PARTING_REST_STORY_SECONDS);
+    expect(took - reached!).toBeGreaterThanOrEqual(parting - 1e-6);
+    expect(took - reached!).toBeLessThanOrEqual(parting + 2 / 60 + 1e-6);
+    expect(tour.stop?.id).toBe('undocking');
+    expect(tour.phase).toBe('stopped');
+    expect(player.playing).toBe(false);
+    expect(player.storyTime).toBeCloseTo(to + PARTING_REST_STORY_SECONDS, 9);
   });
 
   it("plans its camera move from the trip's final run only for a stop in the Earth or Moon view", () => {

@@ -222,6 +222,7 @@ export const story: Mission = {
   name: 'Gemini 11',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
