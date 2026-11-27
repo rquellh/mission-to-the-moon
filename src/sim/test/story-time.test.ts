@@ -132,6 +132,28 @@ function eventOf(mission: Mission, id: string): number {
 /** The mission time of an Apollo 11 event, by its id. */
 const apollo11Event = (id: string): number => eventOf(apollo11, id);
 
+/**
+ * Apollo 12 told with only the ten events it had before every drawn change
+ * got a stop: a flight with no event between its liftoff from the Moon and
+ * its splashdown, so none at its burn for home.
+ */
+const APOLLO_12_FIRST_EVENTS: ReadonlySet<string> = new Set([
+  'liftoff',
+  'lightning',
+  'translunar-injection',
+  'lunar-orbit-insertion',
+  'undocking',
+  'landing',
+  'first-moonwalk',
+  'surveyor-3',
+  'lunar-liftoff',
+  'splashdown',
+]);
+const apollo12Sparse: Mission = {
+  ...apollo12,
+  events: apollo12.events.filter((event) => APOLLO_12_FIRST_EVENTS.has(event.id)),
+};
+
 describe('partings at events', () => {
   it('find Eagle undocking from Columbia, with the end of its station keeping beside it (Apollo 11)', () => {
     const { path, events } = keysOf(apollo11Flight, apollo11);
@@ -561,13 +583,13 @@ describe('an eased stretch', () => {
     expect(short.length).toBeGreaterThan(6);
   });
 
-  it('keeps Apollo 12 leaving the Moon, with no event at its burn, to one lap in 22 seconds, and plays the stretch from liftoff to splashdown longer for it', () => {
-    const { path, keys } = keysOf(apollo12Flight, apollo12);
+  it('keeps Apollo 12 leaving the Moon, told with no event at its burn, to one lap in 22 seconds, and plays the stretch from liftoff to splashdown longer for it', () => {
+    const { path, keys } = keysOf(apollo12Flight, apollo12Sparse);
     const story = createStoryTime(keys);
     const csm = path.ships.find((ship) => ship.id === 'csm')!;
     const home = csm.phases.find((phase) => phase.kind === 'transfer' && phase.to === 'earth')!;
     const leaves = elapsedToSeconds(home.start.value);
-    const liftoff = eventOf(apollo12, 'lunar-liftoff');
+    const liftoff = eventOf(apollo12Sparse, 'lunar-liftoff');
     const stretch = story.stretches.find((one) => one.from === liftoff)!;
     const laps = Array.from({ length: 241 }, (_, k) => {
       const t = leaves + k * 60;
