@@ -66,6 +66,7 @@ import {
   heldLap,
   indexAtValue,
   inFastForward,
+  lapsOnItsOwn,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
@@ -5283,17 +5284,16 @@ export class Stage implements Director {
 
   /**
    * Revolutions per mission second a ship makes around its body at mission
-   * time t (from its path): 0 while it is docked to another ship or drawn as
-   * part of one, or stands on a surface.
+   * time t (from its path): 0 while it stands on a surface or is drawn as
+   * part of another ship's model (see lapsOnItsOwn).
    */
   private turnRate(ship: ShipState, index: number, t: number): number {
     const revolutions = ship.revolutions;
     const times = ship.times;
     if (!revolutions || !times || !ship.exists) return 0;
-    const phase = this.path.phaseAt(ship.id, t);
-    if (!phase || phase.kind === 'docked' || phase.kind === 'surface') return 0;
     const model = this.fleet?.ships[index];
-    if (model && model.shapeParts(model.shapeAt(t)).length === 0) return 0;
+    const parts = model ? model.shapeParts(model.shapeAt(t)).length : undefined;
+    if (!lapsOnItsOwn(this.path.phaseAt(ship.id, t)?.kind, parts)) return 0;
     const step = 30;
     const a = valueAtIndex(revolutions, sampleIndexAt(times, t - step));
     const b = valueAtIndex(revolutions, sampleIndexAt(times, t + step));
@@ -5387,18 +5387,24 @@ export class Stage implements Director {
       }
     });
     // The ring and a craft's own lap are not quite one curve (see updateTrail), so the lap gives
-    // way to the ring. A craft docked to another is drawn as part of it, with no ring of its own,
-    // and its line is lit up to its true place, which races round with the other's: its lap gives
-    // way to the other's ring too, rather than racing round under it.
-    for (const ship of this.ships) {
+    // way to the ring. Two craft docked together are drawn as one, with one ring: that of the one
+    // that carries the model (see lapsOnItsOwn), which is the craft the other is docked to (a
+    // command ship with its lander) or the one docked (a Gemini with its Agena). The other's line
+    // is lit up to its true place, which races round with the pair's: its lap gives way to that
+    // ring too, rather than racing round under it.
+    const hosts = this.ships.map((ship) => {
       const phase = ship.exists ? this.path.phaseAt(ship.id, t) : undefined;
-      const host =
-        phase?.kind === 'docked'
-          ? this.ships.find((other) => other.id === phase.target)
-          : undefined;
-      const covered = Math.max(ship.crossFade, host?.crossFade ?? 0);
+      return phase?.kind === 'docked'
+        ? this.ships.find((other) => other.id === phase.target)
+        : undefined;
+    });
+    this.ships.forEach((ship, i) => {
+      let covered = Math.max(ship.crossFade, hosts[i]?.crossFade ?? 0);
+      hosts.forEach((host, k) => {
+        if (host === ship) covered = Math.max(covered, this.ships[k]?.crossFade ?? 0);
+      });
       this.lineOf.get(ship)?.setLapShown(1 - smoothstepBetween(0, 1, covered));
-    }
+    });
     // The steady view frames the followed ship's ring (see updateFastView).
     const followed = this.followed;
     if (followed.crossFade > 0) {

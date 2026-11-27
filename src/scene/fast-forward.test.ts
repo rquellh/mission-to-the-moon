@@ -6,15 +6,26 @@
  * its stand-in: its model glides round the ring at a calm pace of its own,
  * sitting on the ring as drawn, and hands back to its true place with a dip
  * that never shows it in two places. The paths here are drawn around a body
- * at the origin, in the plane y = 0, starting along +x.
+ * at the origin, in the plane y = 0, starting along +x. Last, which craft
+ * are judged by their own laps, and on every flight that docks two craft,
+ * that the docked pair goes round as one with one ring.
  */
+import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { elapsedToSeconds, type Mission } from '../content/types.ts';
+import type { VehicleChange } from '../content/vehicle-types.ts';
+import { buildFlightPath } from '../sim/build.ts';
 import {
   CALM_LAP_STORY_SECONDS,
+  createStoryTime,
   EASE_GENTLE_PACE,
   PLAIN_ORBIT_SECONDS,
+  storyKeyTimes,
   SWING_LAP_STORY_SECONDS,
+  turnsOf,
+  type StoryTime,
 } from '../sim/story-time.ts';
+import type { FlightPath, FlightPlan } from '../sim/types.ts';
 import {
   closedLapStart,
   FAST_FORWARD_GLIDE_EASE_SECONDS,
@@ -29,6 +40,7 @@ import {
   HANDBACK_SWITCH,
   heldLap,
   inFastForward,
+  lapsOnItsOwn,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
@@ -110,6 +122,22 @@ describe('inFastForward', () => {
     const lapAtTheEvents = PLAIN_ORBIT_SECONDS / EASE_GENTLE_PACE;
     expect(inFastForward(lapIn(lapAtTheEvents), true)).toBe(false);
     expect(lapAtTheEvents).toBeGreaterThan(FAST_FORWARD_OFF_LAP_SECONDS);
+  });
+});
+
+describe('lapsOnItsOwn', () => {
+  it.each([
+    ['in orbit, drawn with parts of its own', true, 'orbit', 3],
+    ['in orbit before its model is made', true, 'orbit', undefined],
+    ['keeping station beside another craft', true, 'station', 4],
+    ['docked, carrying the pair as drawn (a Gemini docked to its Agena)', true, 'docked', 4],
+    ['docked, drawn as part of the craft it is docked to (a lander)', false, 'docked', 0],
+    ['docked, with no model', false, 'docked', undefined],
+    ['in orbit, drawn as part of a craft docked to it (an Agena)', false, 'orbit', 0],
+    ['standing on a surface', false, 'surface', 3],
+    ['not flying', false, undefined, 3],
+  ] as const)('judges a craft %s by its own laps: %s', (_name, laps, phase, parts) => {
+    expect(lapsOnItsOwn(phase, parts)).toBe(laps);
   });
 });
 
@@ -399,5 +427,147 @@ describe('the hand-back', () => {
     expect(handBackEases(at(180), at(0), ORIGIN)).toBe(false);
     // Right above it but well off its orbit (a ring left from before a burn) is not close.
     expect(handBackEases(at(0, 1.4), at(0), ORIGIN)).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Docked craft on every flight.                                       */
+/* ------------------------------------------------------------------ */
+
+const MISSIONS = new URL('../content/missions/', import.meta.url);
+
+/** A flight that docks one craft to another, with what the scene draws it from. */
+interface DockedFlight {
+  id: string;
+  path: FlightPath;
+  story: StoryTime;
+  vehicle: readonly VehicleChange[];
+}
+
+/** Every flight whose plan docks one craft to another, read from its own files. */
+const dockedFlights: DockedFlight[] = [];
+for (const entry of readdirSync(MISSIONS, { withFileTypes: true })) {
+  const file = new URL(`${entry.name}/flight.ts`, MISSIONS);
+  if (!entry.isDirectory() || !existsSync(file)) continue;
+  const { flight } = (await import(file.href)) as { flight: FlightPlan };
+  if (!flight.ships.some((ship) => ship.phases.some((phase) => phase.kind === 'docked'))) continue;
+  const { story } = (await import(new URL(`${entry.name}/story.ts`, MISSIONS).href)) as {
+    story: Mission;
+  };
+  const { vehicle } = (await import(new URL(`${entry.name}/vehicle.ts`, MISSIONS).href)) as {
+    vehicle: readonly VehicleChange[];
+  };
+  const path = buildFlightPath(flight);
+  const events = story.events.map((event) => elapsedToSeconds(event.elapsed));
+  const clock = createStoryTime(storyKeyTimes(path, events));
+  dockedFlights.push({ id: entry.name, path, story: clock, vehicle });
+}
+dockedFlights.sort((a, b) => a.id.localeCompare(b.id));
+
+/** How many parts a ship's model is drawn with at mission time t: its vehicle change then, as the scene's model takes it, and none before the first. */
+function partsAt(vehicle: readonly VehicleChange[], shipId: string, t: number): number {
+  let parts = 0;
+  for (const change of vehicle) {
+    if (change.ship === shipId && elapsedToSeconds(change.at.value) <= t + 1e-6)
+      parts = change.parts.length;
+  }
+  return parts;
+}
+
+/** How fast a ship goes round its body, laps a mission second, from its own path whatever its phases say. */
+function ownTurns(path: FlightPath, shipId: string): (t: number) => number {
+  const ships = path.ships
+    .filter((ship) => ship.id === shipId)
+    .map((ship) => ({ ...ship, phases: [] }));
+  const turns = turnsOf({
+    ships,
+    polyline: (id) => path.polyline(id),
+    moonPosition: (mix, out) => path.moonPosition(mix, out),
+  });
+  return (t) => turns.rate(t);
+}
+
+/** Mission seconds a real second at mission time t, as Explore plays the clock at 1x. */
+function paceAt(story: StoryTime, t: number): number {
+  const s = story.toStory(t);
+  return (story.toMission(s + 0.02) - story.toMission(s - 0.02)) / 0.04;
+}
+
+/** A moment inside a docked phase, and how each of the two craft is judged then. */
+interface DockedMoment {
+  flight: string;
+  docked: string;
+  host: string;
+  /** Mission seconds. */
+  t: number;
+  /** Whether each is judged by its own laps (see lapsOnItsOwn). */
+  dockedLaps: boolean;
+  hostLaps: boolean;
+  /** Whether the docked craft carries the pair's model (has parts of its own). */
+  carries: boolean;
+  /** How fast the pair goes round its body on screen at 1x, laps a second. */
+  lapsPerSecond: number;
+}
+
+/** Moments through each docked phase of a flight, its ends left out (a change of model may fall on them). */
+function dockedMoments(flight: DockedFlight, samples = 200): DockedMoment[] {
+  const moments: DockedMoment[] = [];
+  for (const ship of flight.path.ships) {
+    for (const phase of ship.phases) {
+      if (phase.kind !== 'docked') continue;
+      const from = elapsedToSeconds(phase.start.value);
+      const to = elapsedToSeconds(phase.end.value);
+      const turns = ownTurns(flight.path, ship.id);
+      for (let i = 1; i < samples; i += 1) {
+        const t = from + ((to - from) * i) / samples;
+        const parts = partsAt(flight.vehicle, ship.id, t);
+        const hostParts = partsAt(flight.vehicle, phase.target, t);
+        moments.push({
+          flight: flight.id,
+          docked: ship.id,
+          host: phase.target,
+          t,
+          dockedLaps: lapsOnItsOwn(flight.path.phaseAt(ship.id, t)?.kind, parts),
+          hostLaps: lapsOnItsOwn(flight.path.phaseAt(phase.target, t)?.kind, hostParts),
+          carries: parts > 0,
+          lapsPerSecond: turns(t) * paceAt(flight.story, t),
+        });
+      }
+    }
+  }
+  return moments;
+}
+
+describe('docked craft on every flight', () => {
+  const moments = new Map(dockedFlights.map((flight) => [flight.id, dockedMoments(flight)]));
+  const all = [...moments.values()].flat();
+
+  it.each(dockedFlights.map((flight) => flight.id))(
+    '%s: a docked pair is judged by the laps of the craft that carries its model, and only that one',
+    (id) => {
+      const docked = moments.get(id) ?? [];
+
+      expect(docked.length).toBeGreaterThan(0);
+      // Exactly one of the two, so the pair gets one ring and one stand-in, never none or two.
+      expect(docked.filter((moment) => moment.dockedLaps === moment.hostLaps)).toEqual([]);
+      // The docked craft when it carries the model, the craft it is docked to when not.
+      expect(docked.filter((moment) => moment.dockedLaps !== moment.carries)).toEqual([]);
+    },
+  );
+
+  it('puts a docked craft that carries the model into fast forward wherever the clock races it round', () => {
+    const racing = all.filter((moment) => inFastForward(moment.lapsPerSecond, false));
+    const carried = racing.filter((moment) => moment.carries);
+
+    // Each Gemini docked to its Agena is raced round Earth for a while (for hours on Gemini 10,
+    // 11 and 12); a lander docked to the command ship is drawn as part of it.
+    expect([...new Set(carried.map((moment) => moment.flight))]).toEqual([
+      'gemini-10',
+      'gemini-11',
+      'gemini-12',
+      'gemini-8',
+    ]);
+    expect(carried.filter((moment) => !moment.dockedLaps)).toEqual([]);
+    expect(racing.filter((moment) => !moment.carries && !moment.hostLaps)).toEqual([]);
   });
 });

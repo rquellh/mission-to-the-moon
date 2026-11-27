@@ -32,10 +32,13 @@
  * Whether a craft is in fast forward follows the scene's rules
  * (src/scene/fast-forward.ts and Stage.updateFastForward): only while it laps
  * faster than the fast-forward threshold (with its two levels) and its path
- * around now is a closed lap; never while docked, on a surface, or with no
- * parts of its own. A craft in fast forward is still drawn: its stand-in
- * glides round its ring at the glide's own pace (setting off at one lap in
- * FAST_FORWARD_ON_LAP_SECONDS and easing to one in
+ * around now is a closed lap; never on a surface or with no parts of its own
+ * (drawn as part of another ship: a lander docked to the command ship goes
+ * round with it), and a docked craft that carries the pair's model (a Gemini
+ * docked to its Agena) laps like any other (lapsOnItsOwn in
+ * src/scene/fast-forward.ts). A craft in fast forward is still drawn: its
+ * stand-in glides round its ring at the glide's own pace (setting off at one
+ * lap in FAST_FORWARD_ON_LAP_SECONDS and easing to one in
  * FAST_FORWARD_GLIDE_LAP_SECONDS over FAST_FORWARD_GLIDE_EASE_SECONDS of
  * real time), whatever the clock's pace. So "fastest drawn" is what is shown:
  * the true rate for a craft at its true place, the glide's for a stand-in
@@ -138,16 +141,15 @@ async function measure(missionId, near, even, usualTrips) {
   const origin = [0, 0, 0];
   /**
    * Laps per mission second a craft makes around its body at t, as the scene
-   * counts them (Stage.turnRate): 0 while it does not exist, is docked or on
-   * a surface, or has no parts of its own (it is drawn as part of another).
+   * counts them (Stage.turnRate): 0 while it does not exist, is on a surface,
+   * or is drawn as part of another ship (see lapsOnItsOwn).
    */
   const turnRate = (ship, index, t) => {
     if (!ship.revolutions || !ship.times) return 0;
     if (!s.path.position(ship.id, t, 0, where)) return 0;
-    const phase = s.path.phaseAt(ship.id, t);
-    if (!phase || phase.kind === 'docked' || phase.kind === 'surface') return 0;
     const model = models[index];
-    if (model && model.shapeParts(model.shapeAt(t)).length === 0) return 0;
+    const parts = model ? model.shapeParts(model.shapeAt(t)).length : undefined;
+    if (!ff.lapsOnItsOwn(s.path.phaseAt(ship.id, t)?.kind, parts)) return 0;
     return Math.max(0, (lapsAt(ship, t + 30) - lapsAt(ship, t - 30)) / 60);
   };
   /** Whether the craft's path around t is a closed lap of its body (Stage.closedLap). */

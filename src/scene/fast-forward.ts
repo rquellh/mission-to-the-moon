@@ -1,7 +1,8 @@
 /**
  * Fast forward's rules, apart from the scene so they can be tested: when a
  * craft laps its body too fast to be drawn at its true place
- * (inFastForward); the ring drawn for it then, which must be a closed lap of
+ * (inFastForward), and which craft are judged by their own laps
+ * (lapsOnItsOwn); the ring drawn for it then, which must be a closed lap of
  * its body (closedLapStart, writeLap); the stand-in, its model gliding round
  * that ring at a calm pace of its own (glideRevolutions, ringPointAt,
  * ringHeadingAt); and the hand-back to its true place when fast forward ends
@@ -9,6 +10,7 @@
  * how the scene uses them.
  */
 
+import type { PhaseKind } from '../sim/types';
 import { clamp, smoothstep } from '../sim/vec';
 
 /**
@@ -33,6 +35,25 @@ export function inFastForward(lapsPerSecond: number, was: boolean): boolean {
   return was
     ? lapsPerSecond * FAST_FORWARD_OFF_LAP_SECONDS >= 1
     : lapsPerSecond * FAST_FORWARD_ON_LAP_SECONDS > 1;
+}
+
+/**
+ * Whether a craft is judged by its own laps of its body for fast forward
+ * (see inFastForward), given the kind of its flight phase now (undefined
+ * when it is not flying) and how many parts its own model is drawn with now
+ * (undefined when it has no model). Not on a surface, and not while it is
+ * drawn as part of another ship's model (no parts of its own): a lander
+ * docked to the command ship, or the Agena while the Gemini docked to it is
+ * drawn as the pair. The ship that carries the pair's model goes round for
+ * both, even when it is the one docked (a Gemini docked to its Agena): its
+ * place is the pair's. Judged as not going round, a docked Gemini was drawn
+ * racing round Earth five times a second with no ring. A craft docked with
+ * no model at all is taken as drawn as part of the other.
+ */
+export function lapsOnItsOwn(phase: PhaseKind | undefined, parts: number | undefined): boolean {
+  if (phase === undefined || phase === 'surface') return false;
+  if (phase === 'docked') return parts !== undefined && parts > 0;
+  return parts === undefined || parts > 0;
 }
 
 /**
