@@ -9,7 +9,7 @@
  */
 import type { MissionBundle } from '../content/missions/bundle.ts';
 import { elapsedToSeconds, type ElapsedTime } from '../content/types.ts';
-import { FALLING_PARTS } from '../content/vehicle-types.ts';
+import { FALLING_PARTS, swappedInPlace } from '../content/vehicle-types.ts';
 
 /**
  * Two moments this close, in seconds, are one, as the scene matches a part
@@ -24,8 +24,9 @@ const SAME_TIME_SECONDS = 1e-6;
  * The mission seconds of each event at which a ship lets go of a part that
  * falls away (see FALLING_PARTS): one it was made of before its change of
  * shape there and not after, which no other ship takes on at that moment
- * (Eagle undocking takes its own parts with it) and which is not left
- * behind on a surface (Eagle's descent stage, at its liftoff from the Moon).
+ * (Eagle undocking takes its own parts with it), which is not left behind
+ * on a surface (Eagle's descent stage, at its liftoff from the Moon), and
+ * which is not swapped for a variant of itself (see VARIANT_OF).
  */
 export function dropsAtEvents(
   bundle: Pick<MissionBundle, 'vehicle' | 'leftBehind'>,
@@ -46,6 +47,7 @@ export function dropsAtEvents(
       (part) =>
         FALLING_PARTS.has(part) &&
         !change.parts.includes(part) &&
+        !swappedInPlace(part, change.parts) &&
         !vehicle.some(
           (other) =>
             other.ship !== change.ship &&

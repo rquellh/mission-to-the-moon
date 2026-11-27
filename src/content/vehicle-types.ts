@@ -145,7 +145,8 @@ export type VehiclePart =
  * this list), and an every-event tour rests just after such a moment so it
  * is seen (see src/app/drops.ts).
  * Parachutes, the crew outside and an open hatch come and go in their own
- * ways.
+ * ways. A part swapped for a variant of itself has not fallen away (see
+ * VARIANT_OF).
  */
 export const FALLING_PARTS: ReadonlySet<VehiclePart> = new Set<VehiclePart>([
   'first-stage',
@@ -166,6 +167,28 @@ export const FALLING_PARTS: ReadonlySet<VehiclePart> = new Set<VehiclePart>([
   'agena-shroud',
   'atda-shroud',
 ]);
+
+/**
+ * Parts that are another part drawn a second way (each one mapped to the
+ * part it is a variant of): the same piece of hardware, changed, such as
+ * the service module with a side panel blown away. When a part list swaps
+ * one for the other, the ship still carries that piece, so nothing has
+ * fallen away: the scene draws the new look in its place, and the tour
+ * does not rest there for a drop.
+ */
+export const VARIANT_OF: ReadonlyMap<VehiclePart, VehiclePart> = new Map<VehiclePart, VehiclePart>([
+  ['service-module-damaged', 'service-module'],
+]);
+
+/**
+ * True when `nextParts` holds a variant of `part`, or the part that `part`
+ * is a variant of: `part` is not gone from the ship, only drawn another
+ * way (see VARIANT_OF).
+ */
+export function swappedInPlace(part: VehiclePart, nextParts: readonly VehiclePart[]): boolean {
+  const base = VARIANT_OF.get(part);
+  return nextParts.some((next) => next === base || VARIANT_OF.get(next) === part);
+}
 
 /** How the parts are put together. */
 export type VehicleLayout =

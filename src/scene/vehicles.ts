@@ -30,6 +30,7 @@ import {
 } from 'three';
 import {
   FALLING_PARTS,
+  swappedInPlace,
   type LeftBehind,
   type VehicleChange,
   type VehicleLayout,
@@ -2122,6 +2123,34 @@ const RIDES_WITH: ReadonlyMap<VehiclePart, VehiclePart> = new Map<VehiclePart, V
   ['adapter', 'third-stage'],
 ]);
 
+/**
+ * The parts of a ship's part list (`before`) that fall away at its change
+ * to `after`: gone from the list, not kept elsewhere (`keptElsewhere`, see
+ * Shape.keptElsewhere), and not swapped for a variant of themselves, which
+ * is drawn in place instead (see VARIANT_OF). Written into `out`.
+ */
+export function partsDropped(
+  before: readonly VehiclePart[],
+  after: readonly VehiclePart[],
+  keptElsewhere: ReadonlySet<VehiclePart>,
+  out: VehiclePart[] = [],
+): VehiclePart[] {
+  out.length = 0;
+  const gone = (name: VehiclePart): boolean =>
+    !after.includes(name) && !swappedInPlace(name, after) && !keptElsewhere.has(name);
+  for (let i = 0; i < before.length; i += 1) {
+    const name = before[i] as VehiclePart;
+    if (!gone(name)) continue;
+    const base = RIDES_WITH.get(name);
+    if (
+      FALLING_PARTS.has(name) ||
+      (base !== undefined && before.includes(base) && gone(base) && FALLING_PARTS.has(base))
+    )
+      out.push(name);
+  }
+  return out;
+}
+
 /** Dropped parts that drift forward and aside (a tower or a nose shroud) rather than back. */
 const DROPS_FORWARD: ReadonlySet<string> = new Set(['escape-tower', 'agena-shroud', 'atda-shroud']);
 
@@ -3212,23 +3241,9 @@ export class ShipModel {
     return out;
   }
 
-  /** The parts of `previous` that fall away at the change to `next` (not kept by another ship or left behind). */
+  /** The parts of `previous` that fall away at the change to `next` (see partsDropped). */
   private droppedAt(previous: Shape, next: Shape, out: VehiclePart[]): VehiclePart[] {
-    out.length = 0;
-    const parts = previous.change.parts;
-    const gone = (name: VehiclePart): boolean =>
-      !next.change.parts.includes(name) && !next.keptElsewhere.has(name);
-    for (let i = 0; i < parts.length; i += 1) {
-      const name = parts[i] as VehiclePart;
-      if (!gone(name)) continue;
-      const base = RIDES_WITH.get(name);
-      if (
-        FALLING_PARTS.has(name) ||
-        (base !== undefined && parts.includes(base) && gone(base) && FALLING_PARTS.has(base))
-      )
-        out.push(name);
-    }
-    return out;
+    return partsDropped(previous.change.parts, next.change.parts, next.keptElsewhere, out);
   }
 
   /** Within the launch stack: parts that came off drift away (stages back, the tower forward). */

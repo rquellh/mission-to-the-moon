@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { bundle as apollo9 } from '../content/missions/apollo-9/index.ts';
 import { bundle as apollo11 } from '../content/missions/apollo-11/index.ts';
+import { bundle as apollo13 } from '../content/missions/apollo-13/index.ts';
 import type { MissionBundle } from '../content/missions/bundle.ts';
 import { bundle as gemini3 } from '../content/missions/gemini-3/index.ts';
 import { elapsedToSeconds } from '../content/types.ts';
@@ -36,6 +37,13 @@ describe('dropsAtEvents', () => {
 
   it("finds a lander's two stages let go in Earth orbit (Apollo 9)", () => {
     expect(dropsOf(apollo9)).toEqual(['descent-stage-jettison', 'ascent-stage-jettison']);
+  });
+
+  it('does not count a module drawn damaged in its place as let go, but finds it cast off later (Apollo 13)', () => {
+    const ids = dropsOf(apollo13);
+
+    expect(ids).not.toContain('oxygen-tank');
+    expect(ids).toContain('service-module-separation');
   });
 
   it('finds none where a part comes off at no event (Gemini 3)', () => {

@@ -26,7 +26,8 @@
  * What it reuses rather than re-derives: the path (buildFlightPath), the
  * story clock (storyKeyTimes, createStoryTime), partings (partingsAtEvents),
  * docking approaches (approachesAtEvents), stays on a surface
- * (staysOnSurface), dropped parts (dropsAtEvents, FALLING_PARTS), and the
+ * (staysOnSurface), dropped parts (dropsAtEvents, FALLING_PARTS,
+ * swappedInPlace), and the
  * tour itself: the real Tour and MissionPlayer are driven through every stop
  * (see tourAsEveryEvent), so its rest points, trips and page turns are the
  * app's own.
@@ -195,7 +196,8 @@ function sameShape(a, b) {
  *   beginning and ending (staysOnSurface);
  * - each change in the vehicle file: a part falling away (dropsAtEvents
  *   confirms it, asked about that moment), or any other new shape (a turn
- *   round, parachutes, a spacewalker, a spin). Left out: a ship's first shape
+ *   round, parachutes, a spacewalker, a spin, a part swapped for a variant
+ *   of itself, see swappedInPlace). Left out: a ship's first shape
  *   (it comes with the ship), and a change that draws the ship exactly as
  *   the one before did (same parts, layout, facing and motion).
  *
@@ -319,8 +321,12 @@ function drawnItems(app, bundle, flightPath) {
       .find((earlier) => earlier.ship === change.ship);
     if (!before || sameShape(before, change)) return;
     const at = sec(change.at);
+    // A part swapped for a variant of itself is not let go: the change is a new shape.
     const letGo = before.parts.filter(
-      (part) => app.FALLING_PARTS.has(part) && !change.parts.includes(part),
+      (part) =>
+        app.FALLING_PARTS.has(part) &&
+        !change.parts.includes(part) &&
+        !app.swappedInPlace(part, change.parts),
     );
     const drop = letGo.length > 0 && app.dropsAtEvents(bundle, [at]).length > 0;
     items.push({
