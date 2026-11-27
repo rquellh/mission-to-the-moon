@@ -20,8 +20,13 @@
  * Unit conversions in the text (nautical miles to miles and kilometers, feet
  * to meters, feet per second to miles and kilometers per hour, pounds to
  * kilograms) are our arithmetic on the cited values, as are the durations
- * between two cited times and the date of a cited elapsed time (for
- * example, 023:33 after range zero is October 12).
+ * between two cited times (for example, the 4 minutes 48 seconds of radio
+ * blackout during entry, from Table 2-I's two times) and the date of a cited
+ * elapsed time (for example, 023:33 after range zero is October 12).
+ *
+ * One universal time is our arithmetic too: the entry interface's, which is
+ * Table 2-I's 259:53:27 added to range zero. Apollo by the Numbers prints
+ * 10:56:11 G.m.t. against its own 259:53:26.
  *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
@@ -364,6 +369,51 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:25.59',
+      utc: '1968-10-11T15:05:10Z',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away. The upper stage, the S-IVB, lights its one engine and keeps climbing.",
+        more: "The first stage, the S-IB, had eight engines. Its inner engines shut down at 2 minutes 20.65 seconds on the mission clock and its outer ones at 2 minutes 24.32 seconds, and the stage separated a moment later. The S-IVB's single engine lit at 2 minutes 26.97 seconds. At 2 minutes 46.54 seconds, a small motor carried away the launch escape tower on top of the spacecraft, whose rockets could have pulled the command module away from the rocket in an emergency. Worked out afterward from its likely path, the empty first stage fell into the Atlantic Ocean about 9 minutes after launch, some 265 nautical miles (305 miles, or 491 kilometers) from the launch site.",
+      },
+      citations: [
+        timeline('S-IB/S-IVB separation command.'),
+        sequence('S-IB/S-IVB separation', '2-3'),
+        timeline('S-IB center engine cutoff.'),
+        timeline('S-IB outboard engine cutoff.'),
+        sequence('S-IB inboard engine cutoff', '2-3'),
+        timeline('S-IVB engine ignition command.'),
+        timeline('Launch escape tower jettisoned.'),
+        sequence('Escape tower jettison', '2-3'),
+        timeline('S-IB impact in the Atlantic Ocean (theoretical).'),
+        summary('Ascent Phase'),
+        reportTable(
+          'Appendix A, sections A.4.1, "S-IB Stage", and A.4.2, "S-IVB Stage"',
+          'page A-44, PDF page 387',
+          '"A cluster of eight uprated H-1 engines power the S-IB stage" and "A single gimbal-mounted J-2 engine powers the vehicle during the S-IVB stage portion of powered flight"',
+        ),
+        reportTable(
+          'Appendix A, section A.2, "Launch Escape System"',
+          'page A-41, PDF page 384',
+          '"The function of the escape system is to propel the command module away from the launch vehicle in the event of an atmospheric abort"',
+        ),
+        reportTable(
+          'Section 5.12, "Launch Escape"',
+          'page 5-64, PDF page 133',
+          '"The tower jettison motor fired as programmed to remove the launch escape system"',
+        ),
+        nasaArticle(
+          'Paragraph on the launch: "The Saturn\'s first stage separated more than 2 minutes later allowing the second stage S-IVB to immediately take over."',
+        ),
+      ],
+      discrepancy:
+        "Table 2-I of the mission report rounds the times to the tenth of a second (inboard engine cutoff 00:02:20.7, separation 00:02:25.6, S-IVB ignition 00:02:27.0, escape tower jettison 00:02:46.5). We give Apollo by the Numbers' times, which agree with them. Apollo by the Numbers calls the first engines to stop the center engines; the report calls them the inboard engines.",
+      view: 'earth',
+    },
+    {
       id: 'in-orbit',
       title: 'In orbit, still on the rocket',
       chapter: 'launch',
@@ -372,12 +422,11 @@ export const story: Mission = {
       text: {
         short:
           "About 10 minutes after liftoff, Apollo 7 is circling Earth. The rocket's empty upper stage, the S-IVB, is still attached.",
-        more: 'The first stage shut down at 2 minutes 24.32 seconds on the mission clock and fell away, and the S-IVB burned for 7 minutes 49.79 seconds. That put Apollo 7 in an orbit 123.3 to 153.7 nautical miles up (about 142 to 177 miles, or 228 to 285 kilometers). On the second trip around Earth, the crew steered the whole stack by hand for 2 minutes 56 seconds to test its controls.',
+        more: 'The S-IVB burned for 7 minutes 49.79 seconds. That put Apollo 7 in an orbit 123.3 to 153.7 nautical miles up (about 142 to 177 miles, or 228 to 285 kilometers). On the second trip around Earth, the crew steered the whole stack by hand for 2 minutes 56 seconds to test its controls.',
       },
       citations: [
         timeline('Earth orbit insertion.'),
         sequence('Orbital insertion', '2-3'),
-        timeline('S-IB outboard engine cutoff.'),
         summary('Ascent Phase'),
         summary('Inflight Activities'),
         reportTable(
@@ -402,7 +451,7 @@ export const story: Mission = {
       text: {
         short:
           'Apollo 7 pulls away from the spent rocket stage, turns around, and flies close to it. Later crews will use this move to pull out the lunar module, the craft that lands on the Moon.',
-        more: "Separation came 2 hours 55 minutes after liftoff. Schirra fired the small thrusters to move 50 feet (15 meters) ahead of the S-IVB, then turned the spacecraft around to face it. Apollo 7 carried no lunar module, so the crew practiced lining up on a white docking target inside the stage's adapter, whose four panels had swung open. One panel had opened fully and then partly closed again, leaving less room to maneuver. About 25 minutes after separation, a short thruster firing started the spacecraft moving away from the stage, to set up a rendezvous the next day.",
+        more: "Separation came 2 hours 55 minutes after liftoff. Schirra fired the small thrusters to move 50 feet (15 meters) ahead of the S-IVB, then turned the spacecraft around to face it. Apollo 7 carried no lunar module, so the crew practiced lining up on a white docking target inside the stage's adapter, whose four panels had swung open. One panel had opened fully and then partly closed again, leaving less room to maneuver.",
       },
       citations: [
         timeline('Separation of CSM from S-IVB.'),
@@ -418,7 +467,6 @@ export const story: Mission = {
           '"The round, white disc inside the open panels of the Saturn IVB is a simulated docking target"',
         ),
         report('11.7, "Adapter Panel Deployment"', 'page 11-5, PDF page 332'),
-        sequence('First phasing maneuver start', '2-3'),
       ],
       photo: nasaPhoto(
         'as07-03-1531',
@@ -430,6 +478,161 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'moving-away',
+      title: 'Moving away from the stage',
+      chapter: 'spent-stage',
+      elapsed: '003:20:09.9',
+      utc: '1968-10-11T18:22:54Z',
+      text: {
+        short:
+          'Apollo 7 gives a gentle push with its small thrusters and slowly moves away from the spent stage. The crew will come back to find it the next day.',
+        more: "This 16.3-second firing of the small thrusters began 3 hours 20 minutes after liftoff. It was a push of just 5.7 feet per second (about 3.9 miles per hour, or 6.3 kilometers per hour) against the direction of flight, aimed to put the spacecraft about 75 nautical miles (86 miles, or 139 kilometers) ahead of the stage by 26 hours 25 minutes, ready for a rendezvous. But the stage's orbit sank faster than expected, so a second small firing, at 15 hours 52 minutes, set things up again.",
+      },
+      citations: [
+        sequence('First phasing maneuver start', '2-3'),
+        timeline('1st rendezvous phasing maneuver ignition.'),
+        report('2.0, "Mission Description"', 'page 2-1, PDF page 27'),
+        report('3.2.1, "Rendezvous Maneuvers"', 'page 3-2, PDF page 35'),
+        reportTable(
+          'Table 3-IV, "Rendezvous Maneuvers"',
+          'page 3-18, PDF page 51',
+          '"First phasing (reaction control)" row: resultant velocity change 5.7 ft/sec, time 16.3 sec',
+        ),
+        sequence('Second phasing maneuver start', '2-3'),
+        summary('Inflight Activities'),
+      ],
+      discrepancy:
+        'Apollo by the Numbers (Apollo 7 summary, "Inflight Activities") says the firing was meant to place the spacecraft 76.5 nautical miles ahead of the S-IVB. We follow the mission report (sections 2.0 and 3.2.1): about 75 nautical miles.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'head-colds',
+      title: 'A bad head cold',
+      chapter: 'spent-stage',
+      // Apollo by the Numbers gives this moment only to the minute (014:46), and
+      // no universal time, so none is given here.
+      elapsed: '014:46:00',
+      text: {
+        short:
+          'Schirra has caught a bad head cold, and soon all three astronauts have colds. Without gravity, a stuffy head does not drain, so it is hard to clear their ears and noses.',
+        more: 'At 14 hours 46 minutes on the mission clock, it was reported that Schirra had developed a bad head cold, which had begun about an hour after liftoff, and that he had taken two aspirins. The flight surgeon recommended a decongestant tablet every 8 hours. The next day Eisele and Cunningham had cold symptoms too. In weightlessness the mucus stayed in their heads, so it was very hard to clear their ears, noses, and sinuses, and the medicine did not stop the symptoms. The colds lasted for the rest of the flight.',
+      },
+      citations: [
+        summary('Inflight Activities'),
+        reportTable(
+          'Section 7.1.3, "Medical Observations", "Inflight illness" paragraph',
+          'page 7-4, PDF page 274',
+          '"Approximately 15 hours after lift-off, the crew reported that the Commander had developed a bad head cold", a decongestant tablet "every 8 hours", and "Twenty-four hours later, the Command and Lunar Module Pilots also began experiencing head cold symptoms"',
+        ),
+        report('6.2.1, "Mission Description", flight crew report', 'page 6-22, PDF page 264'),
+        nasaArticle(
+          'Paragraph on the crew\'s colds: "About 15 hours into the flight, Schirra developed a bad cold, and Cunningham and Eisele soon followed suit."',
+        ),
+      ],
+      discrepancy:
+        "The mission report's medical section (7.1.3) and NASA's article put the report of the commander's cold at about 15 hours; Apollo by the Numbers gives 014:46, which we follow. The crew's own report (section 6.2.1) says the lunar module pilot's cold began on about the fourth or fifth day; Apollo by the Numbers and the medical section say the other two had symptoms about a day after the commander, which we follow.",
+      view: 'spacecraft',
+    },
+    {
+      id: 'first-main-engine-firing',
+      title: "The main engine's first firing",
+      chapter: 'spent-stage',
+      elapsed: '026:24:55.7',
+      utc: '1968-10-12T17:27:40Z',
+      text: {
+        short:
+          'The crew fires the big main engine for the first time, to start chasing the spent stage. The jolt makes Schirra yell, "Yabadabadoo!"',
+        more: 'The service propulsion system, the main engine in the service module, fired for 9.4 seconds, starting at 26 hours 24 minutes 55.7 seconds on the mission clock, on October 12. It changed the spacecraft\'s speed by 204.1 feet per second (about 139 miles per hour, or 224 kilometers per hour) and raised the high point of its orbit to 194.1 nautical miles (223 miles, or 359 kilometers), setting up the next firing. After the smooth ride on the Saturn IB, the blast took the crew by surprise. Eisele said, "We didn\'t quite know what to expect, but we got more than we expected."',
+      },
+      citations: [
+        sequence('First service propulsion ignition', '2-3'),
+        timeline(
+          '1st SPS ignition (NCC/corrective combination maneuver - initiation of rendezvous sequence).',
+        ),
+        reportTable(
+          'Table 3-V, "Service Propulsion Maneuvers"',
+          'page 3-19, PDF page 52',
+          'maneuver 1, actual firing time (9.4 seconds) and actual total velocity (204.1 ft/sec)',
+        ),
+        reportTable(
+          'Table 2-II, "Orbital Elements Before and After Maneuvers"',
+          'page 2-5, PDF page 31',
+          'corrective combination (first service propulsion), after maneuver, apogee, actual column',
+        ),
+        report('3.2.1, "Rendezvous Maneuvers"', 'page 3-3, PDF page 36'),
+        summary('Inflight Activities'),
+        nasaArticle(
+          "Paragraph on the service propulsion system: \"In contrast to the smooth liftoff of the Saturn, the blast from the SM engine jolted the astronauts, causing Schirra to yell, 'Yabadabadoo!,' like cartoon character Fred Flintstone. Later, Eisele said, 'We didn't quite know what to expect, but we got more than we expected'\"",
+        ),
+      ],
+      discrepancy:
+        "For the firing's length, Table 3-V of the mission report gives 9.4 seconds, section 3.2.1 gives 9.5 seconds, and Apollo by the Numbers 9.36 seconds (with an ignition time of 026:24:55.66). We follow Table 3-V for the length and Table 2-I for the time.",
+      view: 'earth',
+    },
+    {
+      id: 'coelliptic-firing',
+      title: 'Lined up below the stage',
+      chapter: 'spent-stage',
+      elapsed: '028:00:56.5',
+      utc: '1968-10-12T19:03:41Z',
+      text: {
+        short:
+          "The main engine fires a second time. Apollo 7 is now in an orbit just under the stage's, about 92 miles (148 kilometers) behind it.",
+        more: 'This 7.8-second firing began just after 28 hours on the mission clock, when the spacecraft was about 80 nautical miles behind the stage and 7.8 nautical miles (about 9 miles, or 14 kilometers) below it. It was aimed to put Apollo 7 in what NASA calls a coelliptic orbit with the stage, the starting point for the final approach. It left the spacecraft in an orbit 113.9 to 153.6 nautical miles up (about 131 to 177 miles, or 211 to 284 kilometers).',
+      },
+      citations: [
+        sequence('Second service propulsion ignition', '2-3'),
+        sequence('Second service propulsion cutoff', '2-3'),
+        timeline('2nd SPS ignition (NSR/coelliptic maneuver).'),
+        reportTable(
+          'Table 3-V, "Service Propulsion Maneuvers"',
+          'page 3-19, PDF page 52',
+          'maneuver 2, actual firing time (7.8 seconds)',
+        ),
+        reportTable(
+          'Table 2-II, "Orbital Elements Before and After Maneuvers"',
+          'page 2-6, PDF page 32',
+          'coelliptic (second service propulsion), after maneuver, apogee and perigee, actual column',
+        ),
+        report('3.2.1, "Rendezvous Maneuvers"', 'page 3-3, PDF page 36'),
+        report('2.0, "Mission Description"', 'page 2-1, PDF page 27'),
+        summary('Inflight Activities'),
+      ],
+      discrepancy:
+        "For the firing's length, Table 3-V of the mission report gives 7.8 seconds, as do the times in its Table 2-I; section 3.2.1 gives 7.9 seconds, and Apollo by the Numbers 7.76 seconds (with an ignition time of 028:00:56.47). We follow Table 3-V for the length and Table 2-I for the time.",
+      view: 'earth',
+    },
+    {
+      id: 'final-approach',
+      title: 'Heading for the stage',
+      chapter: 'spent-stage',
+      elapsed: '029:16:33',
+      utc: '1968-10-12T20:19:18Z',
+      text: {
+        short:
+          "The crew fires the small thrusters to head straight for the spent stage. The spacecraft's computer works out the firing from sightings of the stage through the sextant, a telescope-like navigation instrument.",
+        more: "This 46-second firing began at 29 hours 16 minutes 33 seconds on the mission clock, about 4½ minutes earlier than planned because the orbits were not quite as targeted. The crew would have felt more comfortable making it by sight, but all the computer's solutions were accurate. They could not see the stage's flashing lights through the telescope or the window until they were within 10 to 15 miles of it. After a small correction, braking began at 29 hours 43 minutes 55 seconds, 1.2 nautical miles (about 1.4 miles, or 2.2 kilometers) from the stage.",
+      },
+      citations: [
+        sequence('Terminal phase initiate start', '2-3'),
+        timeline('Terminal phase initiation ignition.'),
+        timeline('Terminal phase initiation cutoff.'),
+        report('3.2.1, "Rendezvous Maneuvers"', 'page 3-3, PDF page 36'),
+        report('2.0, "Mission Description"', 'page 2-1, PDF page 27'),
+        summary('Inflight Activities'),
+        report('6.2.1, "Mission Description", flight crew report', 'page 6-21, PDF page 263'),
+        reportTable(
+          'Section 6.2.2, "Systems Operation", flight crew report',
+          'page 6-25, PDF page 267',
+          'guidance and navigation: "the inability to see the S-IVB flashing lights beyond 10 to 15 miles through the telescope or the rendezvous window"',
+        ),
+        sequence('Begin braking', '2-4'),
+      ],
+      discrepancy:
+        "Section 2.0 of the mission report gives terminal phase initiation as 29:16:45, and section 8.1.3 says the ground-computed maneuver was performed at 29:18:34, compared with 29:16:45 computed by the crew; 29:18:34 is also Table 2-I's planned time. We follow Table 2-I's actual time, 29:16:33, which section 3.2.1 and Apollo by the Numbers also give.",
+      view: 'spacecraft',
+    },
+    {
       id: 'rendezvous',
       title: 'Catching the stage again',
       chapter: 'spent-stage',
@@ -437,30 +640,47 @@ export const story: Mission = {
       utc: '1968-10-12T20:58:28Z',
       text: {
         short:
-          'The next day, the crew chases down the spent stage and stops about 70 feet (21 meters) from it. It shows the spacecraft could fly to a lunar module that had trouble getting back to it.',
-        more: "The chase began with the first firing of the service module's main engine, the service propulsion system, at 26 hours 24 minutes 55.7 seconds on the mission clock; the jolt made Schirra yell, \"Yabadabadoo!\" A second firing put Apollo 7 in an orbit just below the stage's, and the final approach began at 29 hours 16 minutes 33 seconds. With no reliable backup measure of the distance to check the computer's solutions against, the crew found the braking hard to judge. They flew beside the tumbling stage until 30 hours 20 minutes, then moved away. The stage fell back into the atmosphere over the Indian Ocean on October 18.",
+          'Apollo 7 catches up with the spent stage and stops about 70 feet (21 meters) from it. It shows the spacecraft could fly to a lunar module that had trouble getting back to it.',
+        more: "With no reliable backup measure of the distance to check the computer's solutions against, the crew found the braking hard to judge. They then flew beside the tumbling stage.",
       },
       citations: [
         sequence('End braking, begin station-keeping', '2-4'),
         timeline('Terminal phase end/start station-keeping.'),
-        sequence('First service propulsion ignition', '2-3'),
-        sequence('Terminal phase initiate start', '2-3'),
-        sequence('Separation maneuver start', '2-4'),
         report('3.2.1, "Rendezvous Maneuvers"', 'pages 3-2 and 3-3, PDF pages 35 and 36'),
         report('6.2.1, "Mission Description", flight crew report', 'page 6-21, PDF page 263'),
         summary('Inflight Activities'),
+      ],
+      view: 'spacecraft',
+      keyMoment: true,
+    },
+    {
+      id: 'leaving-the-stage',
+      title: 'Leaving the stage behind',
+      chapter: 'spent-stage',
+      elapsed: '030:20:00.0',
+      utc: '1968-10-12T21:22:45Z',
+      text: {
+        short:
+          'With a gentle push of the thrusters, Apollo 7 moves away from the spent stage for the last time. The next day the crew watches it through the sextant as the gap grows to hundreds of miles.',
+        more: 'The 5.4-second thruster firing came at 30 hours 20 minutes on the mission clock and gave a push of 2 feet per second in the direction of flight. On October 13, as a test of navigating for a rendezvous, the crew followed the stage with the sextant out to 160 and then 320 nautical miles (184 and 368 miles, or 296 and 593 kilometers). They later reported sighting it nearly 1,000 nautical miles (about 1,150 miles, or 1,850 kilometers) away. The stage fell back into the atmosphere over the Indian Ocean on October 18.',
+      },
+      citations: [
+        sequence('Separation maneuver start', '2-4'),
+        sequence('Separation maneuver cutoff', '2-4'),
+        timeline('Separation maneuver ignition.'),
+        report('2.0, "Mission Description"', 'page 2-1, PDF page 27'),
+        summary('Inflight Activities'),
+        timeline('Sextant tracking of S-IVB ended at 160 n mi.'),
+        timeline('Sextant tracking of S-IVB ended at 320 n mi.'),
+        timeline('S-IVB impact (theoretical).'),
         report('3.4, "S-IVB and Service Module Entry"', 'page 3-5, PDF page 38'),
         nmc(
           'Description: "The S-IVB orbit decayed on 18 October and it impacted in the Indian Ocean"',
         ),
-        nasaArticle(
-          'Paragraph on the service propulsion system: "causing Schirra to yell, \'Yabadabadoo!,\' like cartoon character Fred Flintstone"',
-        ),
       ],
       discrepancy:
-        "Section 2.0 of the mission report gives terminal phase initiation as 29:16:45, the onboard computer's time, and section 8.1.3 gives 29:18:34, the ground's; Table 2-I gives 29:16:33, which we follow. Apollo by the Numbers puts the stage's fall at 162:27:15 (09:30 GMT on October 18), as does NSSDCA (9:30 UT); section 3.4 of the mission report gives 168:27:00, also on October 18. We give only the date.",
+        "Apollo by the Numbers puts the stage's fall at 162:27:15 (09:30 GMT on October 18), as does NSSDCA (9:30 UT); section 3.4 of the mission report gives 168:27:00, also on October 18. We give only the date.",
       view: 'spacecraft',
-      keyMoment: true,
     },
 
     /* ------------------------- Testing in orbit ------------------------ */
@@ -554,7 +774,7 @@ export const story: Mission = {
       text: {
         short:
           'Over Hawaii, the main engine fires one last time to slow Apollo 7 down. The spacecraft drops out of orbit toward the Atlantic Ocean.',
-        more: 'This eighth firing, on the 163rd trip around Earth, lasted about 12 seconds. About 4 minutes later the crew cast off the service module, and only the cone-shaped command module went on. Because of their colds, the astronauts had insisted on coming home without their helmets and gloves, so they could clear their ears and throats.',
+        more: 'This eighth firing, on the 163rd trip around Earth, lasted about 12 seconds. Because of their colds, the astronauts had insisted on coming home without their helmets and gloves, so they could clear their ears and throats.',
       },
       citations: [
         sequence('Eighth service propulsion ignition', '2-4'),
@@ -564,7 +784,6 @@ export const story: Mission = {
           'page 3-19, PDF page 52',
           'maneuver 8, actual firing time (12.4 seconds)',
         ),
-        sequence('Command module/service module separation', '2-4'),
         timeline('8th SPS ignition (deorbit burn).'),
         summary('Recovery'),
         nmc('Description'),
@@ -575,6 +794,66 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'coming-home',
+      elapsed: '259:43:33.8',
+      utc: '1968-10-22T10:46:18Z',
+      text: {
+        short:
+          'The crew lets go of the service module, with its big engine. Only the cone-shaped command module will come home.',
+        more: 'The service module, which carried the main engine and its propellant, the fuel cells, and a set of steering thrusters, was cast off at 259 hours 43 minutes 33.8 seconds on the mission clock, about 4 minutes after the deorbit firing. Its thrusters should then have pushed it ahead and set it spinning to keep it steady, but tracking and sightings suggest it may have tumbled instead. During entry, three objects were tracked and seen: the command module, the service module, and a 12-foot (3.7-meter) insulation disk from between the two. The service module fell into the Atlantic Ocean.',
+      },
+      citations: [
+        sequence('Command module/service module separation', '2-4'),
+        timeline('CM/SM separation.'),
+        summary('Recovery'),
+        report('3.4, "S-IVB and Service Module Entry"', 'pages 3-5 and 3-6, PDF pages 38 and 39'),
+        reportTable(
+          'Appendix A, section A.1.1, "Structures"',
+          'page A-3, PDF page 346',
+          'the service module "houses the systems and consumables for the service propulsion system, the fuel cells and cryogenic fluids, and the service module reaction control system"',
+        ),
+        timeline('SM impact in the Atlantic Ocean. S-band contact with CM by recovery aircraft.'),
+      ],
+      discrepancy:
+        "Apollo by the Numbers' Apollo 7 summary (Recovery) gives the separation as 259:43:33; its Timeline and the mission report's Table 2-I give 259:43:33.8, which we follow.",
+      view: 'spacecraft',
+    },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'coming-home',
+      elapsed: '259:53:27',
+      utc: '1968-10-22T10:56:12Z',
+      text: {
+        short:
+          "The command module reaches the top of Earth's atmosphere moving at about 17,600 miles per hour (28,400 kilometers per hour). The air begins to slow it down.",
+        more: 'Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up, which Apollo 7 reached at 259 hours 53 minutes 27 seconds on the mission clock, moving at 25,846 feet per second (about 17,622 miles per hour, or 28,360 kilometers per hour). The crew held the spacecraft steady by hand at first, then let the computer steer. Radio contact was lost for 4 minutes 48 seconds. The crew felt a peak of 3.33 g, a little over three times their normal weight. Riding down without helmets, they had padded their headrests to support their heads, and they reported that the entry was normal and held no great surprises.',
+      },
+      citations: [
+        sequence('Entry interface (400 000 feet)', '2-4'),
+        reportTable(
+          'Table 3-VI, "Trajectory Parameters for Entry"',
+          'page 3-20, PDF page 53',
+          'entry interface time and space-fixed velocity, and maximum entry deceleration, actual column',
+        ),
+        sequence('Enter blackout', '2-4'),
+        sequence('Leave blackout', '2-4'),
+        report('5.16.1, "Mission Related Performance"', 'page 5-99, PDF page 168'),
+        summary('Recovery'),
+        timeline('Maximum entry g force (3.33 g).'),
+        reportTable(
+          'Section 6.2.1, "Mission Description", flight crew report',
+          'page 6-23, PDF page 265',
+          '"The head area was padded to provide support" and "The entry was normal and provided no great surprises."',
+        ),
+      ],
+      discrepancy:
+        'Apollo by the Numbers (Timeline, "Entry.") and section 5.16.1 of the mission report give the entry interface as 259:53:26, and Apollo by the Numbers puts it at 10:56:11 G.m.t. We follow Tables 2-I and 3-VI of the mission report, 259:53:27; the universal time given here is that time added to range zero.',
+      view: 'earth',
+    },
+    {
       id: 'parachutes',
       title: 'Parachutes open',
       chapter: 'coming-home',
@@ -583,16 +862,15 @@ export const story: Mission = {
       text: {
         short:
           "Two small parachutes, called drogues, open first. Then three big main parachutes lower the crew's capsule, the command module, toward the sea.",
-        more: 'Apollo 7 reached the top of the atmosphere, 400,000 feet (122 kilometers) up, at 259 hours 53 minutes 27 seconds, moving at 25,846 feet per second (about 17,622 miles per hour, or 28,360 kilometers per hour). The crew felt a peak of 3.33 g, a little over three times their normal weight. The drogues opened at 260 hours 3 minutes 23 seconds, and the main parachutes, 83.5 feet (25.5 meters) across, 50 seconds later.',
+        more: 'The drogues opened at 260 hours 3 minutes 23 seconds, and the main parachutes, 83.5 feet (25.5 meters) across, 50 seconds later.',
       },
       citations: [
         sequence('Drogue deployment', '2-4'),
         sequence('Main parachute deployment', '2-4'),
-        sequence('Entry interface (400 000 feet)', '2-4'),
         reportTable(
           'Table 3-VI, "Trajectory Parameters for Entry"',
           'page 3-20, PDF page 53',
-          'entry interface space-fixed velocity and maximum entry deceleration, actual column',
+          'drogue deployment time, actual column',
         ),
         reportTable(
           'Appendix A, section A.1.13, "Recovery System"',
@@ -602,7 +880,7 @@ export const story: Mission = {
         timeline('Drogue parachute deployed'),
       ],
       discrepancy:
-        'Apollo by the Numbers and section 5.16.1 of the mission report give the entry interface as 259:53:26, and Table 3-VI of the report gives drogue deployment as 260:03:25. We follow Table 2-I: 259:53:27 and 260:03:23.',
+        'Table 3-VI of the mission report gives drogue deployment as 260:03:25. We follow Table 2-I: 260:03:23.',
       view: 'earth',
     },
     {
