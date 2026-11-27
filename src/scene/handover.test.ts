@@ -17,7 +17,13 @@ import { flight as gemini12 } from '../content/missions/gemini-12/flight.ts';
 import { elapsedToSeconds } from '../content/types.ts';
 import { buildFlightPath } from '../sim/build.ts';
 import type { FlightPath, FlightPlan } from '../sim/types.ts';
-import { farApart, HANDOVER_SETTLED_MS, handOverStep } from './handover.ts';
+import {
+  farApart,
+  HANDOVER_SETTLED_MS,
+  handOverStep,
+  waitsOnPad,
+  type PadMoment,
+} from './handover.ts';
 
 /** The scene's dissolve: 350 ms out to the cut, 650 ms back in (DISSOLVE_OUT_MS and DISSOLVE_IN_MS in stage.ts). */
 const DISSOLVE_MS = 1000;
@@ -136,5 +142,42 @@ describe('handOverStep', () => {
       });
       expect(step).toBe('dissolve');
     });
+  });
+});
+
+/**
+ * On Gemini 8's trip into "Liftoff" the ship view is handed to the crew's
+ * Gemini, on its pad, before the clock reaches the liftoff. The craft has no
+ * place before its path begins, so the picture showed an empty pad.
+ */
+describe('waitsOnPad', () => {
+  /** After the dissolve to Gemini 8's pad, two seconds before liftoff. */
+  function onPad(change: Partial<PadMoment> = {}): PadMoment {
+    return { shipView: true, handedOver: true, flying: false, beforeLiftoff: true, ...change };
+  }
+
+  it("has no place for the crew's Gemini before its liftoff, and one from it (Gemini 8)", () => {
+    const path = buildFlightPath(gemini8);
+    const gemini = path.ships.find((ship) => ship.role === 'main')!;
+    const out = [0, 0, 0];
+
+    expect(path.position(gemini.id, gemini.start - 1, 0, out)).toBe(false);
+    expect(path.position(gemini.id, gemini.start, 0, out)).toBe(true);
+  });
+
+  it('stands the craft the ship view was handed to on its pad until it lifts off', () => {
+    expect(waitsOnPad(onPad())).toBe(true);
+  });
+
+  it('draws it from its path once that begins', () => {
+    expect(waitsOnPad(onPad({ flying: true, beforeLiftoff: false }))).toBe(false);
+  });
+
+  it('draws no other craft not yet launched, as beside the target at its own launch', () => {
+    expect(waitsOnPad(onPad({ handedOver: false }))).toBe(false);
+  });
+
+  it('draws nothing on the pad in the Earth and journey views', () => {
+    expect(waitsOnPad(onPad({ shipView: false }))).toBe(false);
   });
 });

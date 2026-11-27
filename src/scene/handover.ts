@@ -13,7 +13,8 @@
  * in time before the stop; anywhere else (Explore, a skip), through a
  * dissolve rather than a flight. Two craft side by side (a lander and its
  * mother ship as they part or dock) are not far: the chase changes craft as
- * it always has.
+ * it always has. A craft handed over before it lifts off is drawn waiting
+ * on its pad (see waitsOnPad).
  */
 
 /**
@@ -64,4 +65,29 @@ export function handOverStep(moment: HandOverMoment): 'wait' | 'hold' | 'dissolv
   const due = moment.leftMs <= moment.dissolveMs + HANDOVER_SETTLED_MS;
   if (moment.timeLapse) return moment.racing && !due ? 'hold' : 'dissolve';
   return due ? 'dissolve' : 'wait';
+}
+
+/** A craft the ship view may look at on its pad (see waitsOnPad). */
+export interface PadMoment {
+  /** True while the ship view is shown. */
+  readonly shipView: boolean;
+  /** True when the ship view chases this craft because it was handed to it before the clock got there (Stage.handOverEarly). */
+  readonly handedOver: boolean;
+  /** True once its path has begun (a craft exists only from its path's first moment). */
+  readonly flying: boolean;
+  /** True while the clock is before its liftoff from a pad. */
+  readonly beforeLiftoff: boolean;
+}
+
+/**
+ * Whether a craft is drawn standing on its pad before its path begins: only
+ * the one the ship view was handed to early, and only in the ship view. A
+ * craft exists only from its liftoff, so after the dissolve to Gemini 8's
+ * pad on the trip into "Liftoff" the picture showed an empty pad for about
+ * two seconds, the rocket appearing with the card. Drawing every craft not
+ * yet launched would put a second rocket, or a dot, beside the target's own
+ * launch, and markers in the Earth and journey views.
+ */
+export function waitsOnPad(moment: PadMoment): boolean {
+  return moment.shipView && moment.handedOver && !moment.flying && moment.beforeLiftoff;
 }

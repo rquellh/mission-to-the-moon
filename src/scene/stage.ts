@@ -103,7 +103,7 @@ import {
   type Spot,
   type SwingWay,
 } from './framing';
-import { farApart, handOverStep } from './handover';
+import { farApart, handOverStep, waitsOnPad } from './handover';
 import { calmFits, leaveForStop } from './leave-time-lapse';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
@@ -1005,6 +1005,8 @@ export class Stage implements Director {
   private readonly modelPlaces: Vector3[];
   /** A pair's anchor and mover riding along with the other's stand-in (see pairPose). */
   private readonly pairPoses: readonly [ShipPose, ShipPose] = [shipPose(), shipPose()];
+  /** A craft standing on its pad before its path begins (see drawOnPad). */
+  private readonly padPose: ShipPose = shipPose();
 
   /* Views and camera. */
   private viewNow: EventView;
@@ -5220,6 +5222,34 @@ export class Stage implements Director {
   }
 
   /**
+   * Draw a craft waiting on its pad for the ship view handed to it (see
+   * waitsOnPad): standing where updateShips keeps it, on the turning Earth,
+   * upright, in the shape its path begins with, and posed by the model's
+   * clock held at its liftoff, so nothing the model plays by time (a part
+   * falling away, a turn) starts early, and nothing moves or changes size
+   * when its path begins. The rest of the context (its size on screen) is
+   * as updateFleet set it for that craft; its time is put back after.
+   */
+  private drawOnPad(ship: ShipState, model: ShipModel, tanHalf: number): void {
+    if (!ship.launch) return;
+    const context = this.poseContext;
+    const pose = this.padPose;
+    pose.exists = true;
+    pose.position.copy(ship.position);
+    pose.forward.copy(ship.forward);
+    pose.up.copy(ship.up);
+    const [time, storyTime] = [context.time, context.storyTime];
+    context.time = ship.launch.time;
+    context.storyTime = this.player.story.toStory(ship.launch.time);
+    context.unitsPerPixel = this.unitsPerPixelAt(pose.position, true, tanHalf);
+    context.metersPerPixel = 0;
+    context.opacity = 1;
+    model.update(pose, context);
+    context.time = time;
+    context.storyTime = storyTime;
+  }
+
+  /**
    * Step the ship view's spacewalk close-up (see stepCloseUp in spacewalk.ts),
    * each frame before the camera is placed, so the camera's turn to the
    * spacewalk's view (see destinationOffset) and the model's size agree on
@@ -5381,6 +5411,15 @@ export class Stage implements Director {
     const subject = early ? this.earlySubject : this.followed;
     const sizeScaleOf = (ship: ShipState): number =>
       screenScale * (this.viewNow === 'spacecraft' && ship === subject ? subjectScale : 1);
+    // Handed over early to a craft that has not lifted off yet, the ship view shows it on its pad.
+    const onPad = (ship: ShipState): boolean =>
+      ship.launch !== null &&
+      waitsOnPad({
+        shipView: this.viewNow === 'spacecraft',
+        handedOver: early && ship === this.earlySubject,
+        flying: ship.exists,
+        beforeLiftoff: t < ship.launch.time,
+      });
 
     const models = this.fleet.ships;
     /**
@@ -5555,7 +5594,8 @@ export class Stage implements Director {
       }
       if (context.metersPerPixel <= 0)
         context.metersPerPixel = this.liftoffScale(ship, anchorModel, t);
-      anchorModel.update(closeUp(ship, anchorModel, pose), context);
+      if (onPad(ship)) this.drawOnPad(ship, anchorModel, tanHalf);
+      else anchorModel.update(closeUp(ship, anchorModel, pose), context);
       this.modelPlaces[anchorIndex]?.copy(pose.position);
     }
 
@@ -5649,7 +5689,8 @@ export class Stage implements Director {
         this.opacityOf(ship, partnerOf(ship)) *
         (i === moverIndex && appearing >= 0 ? appearing : modelShare(ship));
       if (context.metersPerPixel <= 0) context.metersPerPixel = this.liftoffScale(ship, model, t);
-      model.update(closeUp(ship, model, pose), context);
+      if (onPad(ship)) this.drawOnPad(ship, model, tanHalf);
+      else model.update(closeUp(ship, model, pose), context);
       this.modelPlaces[i]?.copy(pose.position);
     }
     context.glow = 1;
