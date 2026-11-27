@@ -174,6 +174,20 @@ const apollo16Sparse = toldWith(apollo16, [
   'splashdown',
 ]);
 
+/** A flight told without some of its events, named by id. */
+function toldWithout(mission: Mission, ids: readonly string[]): Mission {
+  return { ...mission, events: mission.events.filter((event) => !ids.includes(event.id)) };
+}
+
+/**
+ * Apollo 10 and Apollo 17 told without the card for the burn that starts the
+ * lander's final chase: a lander that closes in on the command ship for over
+ * 40 minutes with no event between its liftoff or its last stop and the
+ * docking, so the clock's hold begins at its limit and not at an event.
+ */
+const apollo10NoChaseCard = toldWithout(apollo10, ['terminal-phase']);
+const apollo17NoChaseCard = toldWithout(apollo17, ['terminal-phase-initiation']);
+
 describe('partings at events', () => {
   it('find Eagle undocking from Columbia, with the end of its station keeping beside it (Apollo 11)', () => {
     const { path, events } = keysOf(apollo11Flight, apollo11);
@@ -304,10 +318,10 @@ describe('story keys', () => {
 
   it.each([
     ['Apollo 9', apollo9Flight, apollo9],
-    ['Apollo 10', apollo10Flight, apollo10],
+    ['Apollo 10', apollo10Flight, apollo10NoChaseCard],
     ['Apollo 11', apollo11Flight, apollo11],
     ['Apollo 15', apollo15Flight, apollo15],
-    ['Apollo 17', apollo17Flight, apollo17],
+    ['Apollo 17', apollo17Flight, apollo17NoChaseCard],
     ['Gemini 10', gemini10Flight, gemini10],
     ['Gemini 12', gemini12Flight, gemini12],
   ])('lengthen %s by 6 to 7.5 story seconds, for its docking', (_name, plan, mission) => {
@@ -370,9 +384,9 @@ describe('story keys', () => {
   });
 
   it('hold only the end of a lander closing in for over an hour, and play the time before it as other stretches (Apollo 17)', () => {
-    const { keys } = keysOf(apollo17Flight, apollo17);
-    const liftoff = eventOf(apollo17, 'lunar-liftoff');
-    const docking = eventOf(apollo17, 'docking');
+    const { keys } = keysOf(apollo17Flight, apollo17NoChaseCard);
+    const liftoff = eventOf(apollo17NoChaseCard, 'lunar-liftoff');
+    const docking = eventOf(apollo17NoChaseCard, 'docking');
     const heldFrom = docking - APPROACH_HOLD_MAX_MISSION_SECONDS;
     const story = createStoryTime(keys);
     const before = story.stretches.filter((one) => one.from >= liftoff && one.to <= heldFrom);
@@ -613,7 +627,7 @@ describe('a held stretch', () => {
         .map((one) => one.length);
     };
     const apollo11Longest = Math.max(...lengthsOf(apollo11Flight, apollo11));
-    const apollo17Lengths = lengthsOf(apollo17Flight, apollo17);
+    const apollo17Lengths = lengthsOf(apollo17Flight, apollo17NoChaseCard);
 
     // Apollo 11's longest, from its liftoff to the start of its approach, plays for about 9.6 story
     // seconds. Apollo 17's approach, held all through its 81 minutes, played for 16.9; now the
