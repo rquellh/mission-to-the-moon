@@ -34,7 +34,8 @@
  * from the service module (19:16:33) is our arithmetic: range zero plus the
  * 265:22:33 we follow, as the Timeline's own GMT (19:16:23) goes with its
  * 265:22:23. Other arithmetic of ours in the text: the times between two
- * cited moments ("about 19 minutes later", "about an hour later", "less
+ * cited moments ("about 19 minutes later", "about 54 minutes after
+ * liftoff", "about an hour later", "less
  * than a minute later", the 3 minutes 14 seconds of radio blackout from
  * 265:37:47 to 265:41:01), and the subsatellite's "about five weeks" from
  * its release on April 24 to its last signal on May 29, 1972.
@@ -851,6 +852,37 @@ export const story: Mission = {
       view: 'moon',
     },
     {
+      id: 'closing-in',
+      title: 'Closing in on Casper',
+      chapter: 'return',
+      elapsed: '176:26:05',
+      utc: '1972-04-24T02:20:05Z',
+      text: {
+        short:
+          'Orion fires its engine for a few seconds. The push puts it on a path that climbs up to meet Casper.',
+        more: "This firing, called terminal phase initiation, came 176 hours 26 minutes after launch, about 54 minutes after liftoff from the Moon. It lasted 2.5 seconds and changed Orion's orbit to 64.2 by 40.1 nautical miles (about 74 by 46 miles, or 119 by 74 kilometers). Orion had already made one small adjustment, at 175 hours 42 minutes, and it made two small corrections on the way up.",
+      },
+      citations: [
+        {
+          source: 'apollo-by-the-numbers',
+          locator: 'Apollo 16 Lunar Orbit Phase table, "LM terminal phase initiation ignition" row',
+          url: `${ABTN}Apollo_16g_Lunar_Orbit_Phase.htm`,
+        },
+        timeline('Terminal phase initiation ignition (LM APS).'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('Vernier adjustment.'),
+        timeline('LM 1st midcourse correction.'),
+        timeline('LM 2nd midcourse correction.'),
+        timeline('LM lunar liftoff ignition (LM APS).'),
+        {
+          ...summary('Lunar Orbit/Lunar Surface Phase'),
+          locator:
+            'Apollo 16 mission summary, "Lunar Orbit/Lunar Surface Phase" section: "First, a vernier adjustment was made at 175:42:18 at an altitude of 11.2 n mi. Then the terminal phase was initiated with a 2.5 second maneuver at 176:26:05. This maneuver brought the ascent stage to an orbit of 64.2 by 40.1 n mi."',
+        },
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'docking',
       title: 'Back together',
       chapter: 'return',
@@ -859,16 +891,14 @@ export const story: Mission = {
       text: {
         short:
           'Orion catches up with Casper, and the two spacecraft dock. Young and Duke are back with Mattingly.',
-        more: 'After several engine firings to catch up, the two spacecraft flew side by side. Orion turned all the way around so that Mattingly could look at and photograph damage to its outside panels, seen in the liftoff pictures, and then Mattingly turned Casper around for Young and Duke to look over. Mattingly docked smoothly 177 hours 41 minutes after launch. Orion and Casper had been apart for 81 hours 27 minutes 47 seconds.',
+        more: 'As the two spacecraft flew side by side, Orion turned all the way around so that Mattingly could look at and photograph damage to its outside panels, seen in the liftoff pictures, and then Mattingly turned Casper around for Young and Duke to look over. Mattingly docked smoothly 177 hours 41 minutes after launch. Orion and Casper had been apart for 81 hours 27 minutes 47 seconds.',
       },
       citations: [
-        timeline('Vernier adjustment.'),
-        timeline('Terminal phase initiation ignition (LM APS).'),
         timeline('Terminal phase finalize.'),
         timeline('CSM/LM docked.'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         headsHome(
-          'Paragraph on the liftoff and docking: "Orion performed a 360-degree pirouette so Mattingly could examine and photograph damage to the LM\'s external panels that controllers noted from the liftoff footage"; "Mattingly put Casper through a 360-degree rotation"; "Mattingly brought Casper in for a smooth docking"',
+          'Paragraph on the liftoff and docking: "As the two spacecraft began station-keeping"; "Orion performed a 360-degree pirouette so Mattingly could examine and photograph damage to the LM\'s external panels that controllers noted from the liftoff footage"; "Mattingly put Casper through a 360-degree rotation"; "Mattingly brought Casper in for a smooth docking"',
         ),
       ],
       view: 'spacecraft',
