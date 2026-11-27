@@ -35,7 +35,8 @@
  * source is "6 minutes 33.16 seconds" here. That is our arithmetic too. So
  * are the spans between two cited times: "half a minute" from the first
  * stage's separation (000:02:42.9) to the aft interstage's (000:03:12.9);
- * 3 hours 41 minutes 16 seconds from docking in lunar orbit (187:37:15) to
+ * "about 54 minutes" from the lunar liftoff (185:21:37) to terminal phase
+ * initiation (186:15:58); 3 hours 41 minutes 16 seconds from docking in lunar orbit (187:37:15) to
  * the ascent stage's jettison (191:18:31), and 5 minutes from then to
  * America's separation firing (191:23:31); "about four minutes" from the
  * last film cassette (255:36) to the hatch closing (255:40); 14 minutes 49
@@ -899,6 +900,37 @@ export const story: Mission = {
       ),
       view: 'moon',
       keyMoment: true,
+    },
+    {
+      id: 'terminal-phase-initiation',
+      title: 'Closing in on America',
+      chapter: 'reunion',
+      elapsed: '186:15:58',
+      utc: '1972-12-14T23:48:58Z',
+      text: {
+        short:
+          'Challenger fires its engine for a few seconds. The push puts it on a path that climbs up to meet America.',
+        more: "This firing, called terminal phase initiation, came 186 hours 15 minutes 58 seconds after launch, about 54 minutes after liftoff from the Moon. It lasted 3.2 seconds and changed the ascent stage's orbit to about 74 by 56 miles (120 by 90 kilometers). Before it, Cernan and Schmitt had seen sunlit America about 110 nautical miles (204 kilometers) away, lost it in the dark, and found its flashing light again, faint, at 30 to 40 nautical miles. Challenger's radar kept its lock on America through the firing, and small course corrections followed on the way up.",
+      },
+      citations: [
+        timeline('Terminal phase initiation ignition (LM APS).'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('LM lunar liftoff ignition (LM APS).'),
+        timeline('LM midcourse corrections.'),
+        eventsTable('Terminal phase initiation'),
+        summary(
+          'Lunar Orbit/Lunar Surface Phase: "the 3.2-second terminal phase initiation at 186:15:58 brought the ascent stage to an orbit of 64.7 by 48.5 n mi"',
+        ),
+        report(
+          'Section 10.10.2, "Rendezvous" (printed pages 10-39 and 10-40, PDF pages 185 and 186): "The sunlit command module was visible from the lunar module at approximately 110 miles. After entering darkness, the command module was lost and was not seen again until the flashing light became faintly visible at a distance of 30 to 40 miles"; "Radar lock with the command and service module was maintained throughout the terminal phase initiation maneuver"; and the first and second midcourse corrections after it',
+        ),
+        report(
+          'Section 2.0, "Introduction" (printed page 2-1, PDF page 17): "Mileage is given in nautical miles"',
+        ),
+      ],
+      discrepancy:
+        'The Mission Report\'s section 8.7, "Ascent Propulsion System" (printed page 8-2, PDF page 126), gives the firing time as "approximately 2.7 seconds" and says no data were received during it. We follow Apollo by the Numbers\' 3.2 seconds.',
+      view: 'spacecraft',
     },
     {
       id: 'docking',
