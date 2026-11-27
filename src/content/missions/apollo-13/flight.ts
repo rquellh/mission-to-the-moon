@@ -30,7 +30,8 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * The two small midcourse corrections on the way home (105:18:28.0 and
  * 137:39:51.5, 7.8 and 3.2 feet per second) are not drawn as burns: the coast
  * home runs straight from the burn after the Moon to the published entry
- * interface, the place those corrections aimed for. The story tells them.
+ * interface, the place those corrections aimed for. The story tells the
+ * first ("Steering by Earth"); the second has no event.
  *
  * Lunar altitudes in the Mission Report are measured above the planned
  * landing site's height (Table 4-I), which this report does not give, so

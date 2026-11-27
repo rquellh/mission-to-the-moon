@@ -228,7 +228,7 @@ export const vehicle: readonly VehicleChange[] = [
       {
         source: 'apollo-13-air-to-ground-transcript',
         locator:
-          'Tape 95/5, page 757 (PDF page 764), 05 22 50 06 (142:50:06), CC: "Odyssey, Houston. We show you on the mains. It really looks great." (a reported time)',
+          'Tape 95/5, page 757 (PDF page 764), 05 22 50 06 (142:50:06), CC: "Odyssey, Houston. We show you on the mains, it really looks great." (a reported time)',
         url: AIR_TO_GROUND,
       },
       PARACHUTES,
