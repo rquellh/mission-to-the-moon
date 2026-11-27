@@ -23,10 +23,25 @@
  *
  * Universal times are given only where a source states the clock time.
  * Eastern Standard Time is converted by adding 5 hours (our arithmetic).
+ * Gemini 6A's first launch attempt is timed only by the clock, to the
+ * minute: 9:54 a.m. e.s.t. on December 12 is 14:54:00 G.m.t., which is
+ * 187:23:56.3 on Gemini VII's clock (our arithmetic), good only to the
+ * minute, and the text says "about".
  *
  * Unit conversions in the text (nautical miles and kilometers to miles,
- * feet to meters) are our arithmetic on the cited values, rounded to the
- * digits the source gives.
+ * feet to meters and kilometers, feet per second to miles and kilometers
+ * per hour) are our arithmetic on the cited values, rounded to the digits
+ * the source gives: for example, 50,000 feet is 15.24 kilometers, written
+ * "about 15", 26,000 feet "about 7.9" and 10,600 feet "about 3.2";
+ * 25,804 feet per second is 17,594 miles per hour and 28,314 kilometers
+ * per hour, written "about 17,600" and "about 28,300".
+ *
+ * Other sums of ours: the times from lift-off printed in seconds (Table
+ * 4.2-I) are written in minutes and seconds; Gemini VII separated from its
+ * rocket 31.78 seconds after the second stage shut down (368.79 less
+ * 337.01); its main parachute came out 1 minute 33 seconds after the
+ * drogue (330:31:03 less 330:29:30); and Gemini 6A landed 35 minutes 26
+ * seconds after its retrofire (25:51:24 less 25:15:58, on its own clock).
  *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
@@ -57,12 +72,15 @@ const SUMMARY = (page: '1-1' | '1-2' | '1-3', words: string): Citation =>
     `Section 1.0, "Mission Summary" (page ${page}, PDF page ${{ '1-1': 31, '1-2': 32, '1-3': 33 }[page]}): ${words}`,
   );
 const ACTUAL_MISSION = (
-  page: '4-1' | '4-3' | '4-4' | '4-5' | '4-6' | '4-7',
+  page: '4-1' | '4-2' | '4-3' | '4-4' | '4-5' | '4-6' | '4-7',
   words: string,
 ): Citation =>
   report(
-    `Section 4.1, "Actual Mission" (page ${page}, PDF page ${{ '4-1': 79, '4-3': 81, '4-4': 82, '4-5': 83, '4-6': 84, '4-7': 85 }[page]}): ${words}`,
+    `Section 4.1, "Actual Mission" (page ${page}, PDF page ${{ '4-1': 79, '4-2': 80, '4-3': 81, '4-4': 82, '4-5': 83, '4-6': 84, '4-7': 85 }[page]}): ${words}`,
   );
+/** Section 7.1.2, the Gemini VII pilots' report, at a printed page (the PDF page is 256 more). */
+const PILOTS = (section: string, page: 48 | 49 | 58 | 59, words: string): Citation =>
+  report(`Section ${section} (page 7-${page}, PDF page ${page + 256}): ${words}`);
 
 /** The Gemini chronology's entries for 1965 (Part III (A)). */
 function chronology(entry: string): Citation {
@@ -341,7 +359,7 @@ export const story: Mission = {
       text: {
         short:
           'A Titan II rocket lifts Frank Borman and Jim Lovell off the pad at Cape Kennedy. Their plan: stay in orbit for 14 days.',
-        more: 'Liftoff came at 2:30 p.m. Eastern Standard Time on December 4, 1965, 3.702 seconds later than planned. "We\'re on our way, Frank!" Lovell shouted. About six minutes later the spacecraft separated from the rocket, and Borman turned around to find the spent second stage. For about 15 minutes the crew flew beside it, no closer than 60 feet (18 meters), while fuel spraying from it made it tumble.',
+        more: 'Liftoff came at 2:30 p.m. Eastern Standard Time on December 4, 1965, 3.702 seconds later than planned. "We\'re on our way, Frank!" Lovell shouted.',
       },
       citations: [
         sequence(
@@ -350,21 +368,11 @@ export const story: Mission = {
         ),
         ACTUAL_MISSION(
           '4-1',
-          '"the lift-off of the Gemini VII space vehicle occurred 3.702 seconds later than the planned G.m.t."; after separation, "a 180° turnaround" and station keeping with the second stage',
+          '"the lift-off of the Gemini VII space vehicle occurred 3.702 seconds later than the planned G.m.t."',
         ),
         nasaMission('Mission Facts: "Launch Date: Dec. 4, 1965, 2:30:03 p.m. EST (19:30:03 UT)"'),
-        titans(
-          280,
-          '"\'We\'re on our way, Frank!\' Lovell shouted."; "Borman wheeled Gemini VII around to find the launch vehicle"',
-        ),
-        sequence('Spacecraft separation (shaped charge fire)', '4-13 (PDF page 91)'),
-        SUMMARY(
-          '1-1',
-          'station keeping "for about a 15-minute period"; "profuse second-stage fuel venting which was apparently causing it to tumble"; "a minimum distance of 60 feet between vehicles was maintained"',
-        ),
+        titans(280, "\"'We're on our way, Frank!' Lovell shouted.\""),
       ],
-      discrepancy:
-        'NSSDCA says the station keeping lasted 17 minutes at distances from 6 meters, and On the Shoulders of Titans (page 280) that Borman came within 15 meters. We follow the mission report: about 15 minutes, no closer than 60 feet.',
       photo: nasaPhoto(
         's65-61650',
         739,
@@ -373,6 +381,64 @@ export const story: Mission = {
       ),
       view: 'earth',
       keyMoment: true,
+    },
+    {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:36.25',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away. The second stage lights its engine and keeps pushing Gemini 7 toward orbit.",
+        more: 'The first-stage engine shut down 2 minutes 35.61 seconds after liftoff, and the signal to light the second-stage engine went out at the same moment. The two stages began to come apart at 2 minutes 36.25 seconds. At staging a bright orange flame surrounded the spacecraft, and to the crew it looked as if they were flying through a ring in the flame. After that, the ride on the second stage was very smooth.',
+      },
+      citations: [
+        sequence('Stage separation begin', '4-12 (PDF page 90)'),
+        sequence('BECO (stage I engine shutdown (87FS2))', '4-12 (PDF page 90)'),
+        sequence('Stage II engine ignition signal (91FS1)', '4-12 (PDF page 90)'),
+        PILOTS(
+          '7.1.2.2, "Powered flight"',
+          48,
+          '"At staging, the spacecraft was surrounded by a bright orange flame, and it appeared that the spacecraft was flying through a ring in the flame. Second-stage flight was very smooth."',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'in-orbit',
+      title: 'In orbit',
+      chapter: 'launch',
+      elapsed: '000:06:08.79',
+      text: {
+        short:
+          'Six minutes after liftoff, Gemini 7 separates from its rocket and is in orbit, about 100 to 204 miles (161 to 328 kilometers) above Earth.',
+        more: "The second stage shut down 5 minutes 37.01 seconds after liftoff, and Lovell read the speed from the spacecraft's computer: 25,804 feet per second (about 17,600 miles per hour, or 28,300 kilometers per hour), exactly as planned. On the climb the crew had felt as much as 7.2 times their normal weight. Gemini 7 separated from the rocket 31.78 seconds after the engine shut down, in an orbit 87.2 by 177.1 nautical miles high. Borman then turned around to find the spent second stage, and for about 15 minutes the crew flew beside it, no closer than 60 feet (18 meters), while fuel spraying from it made it tumble.",
+      },
+      citations: [
+        sequence('Spacecraft separation (shaped charge fire)', '4-13 (PDF page 91)'),
+        sequence('SECO (stage II engine shutdown (91FS2))', '4-13 (PDF page 91)'),
+        PILOTS(
+          '7.1.2.2, "Powered flight"',
+          48,
+          '"The maximum acceleration noted on the onboard accelerometer was 7.2g. At SECO, the pilot read the velocity calculated by the onboard computer and recorded a value of 25 804 ft/sec which was exactly nominal."',
+        ),
+        report(
+          'Table 4.3-III, "Comparison of Orbital Elements for Maneuvers" (page 4-25, PDF page 103), Station keeping and D-4/D-7 experiment, "Apogee, n. mi." (177.1) and "Perigee, n. mi." (87.2) rows, before maneuver, actual final column',
+        ),
+        chronologyTable('At insertion, "Apogee (n.m.)" and "Perigee (n.m.)" rows'),
+        ACTUAL_MISSION(
+          '4-1',
+          '"A spacecraft separation thrust was applied for approximately 2 seconds, followed by a 180° turnaround. When the launch vehicle second stage came into view, the command pilot thrusted toward it for 5 seconds"',
+        ),
+        titans(280, '"Borman wheeled Gemini VII around to find the launch vehicle"'),
+        SUMMARY(
+          '1-1',
+          'station keeping "for about a 15-minute period"; "profuse second-stage fuel venting which was apparently causing it to tumble"; "a minimum distance of 60 feet between vehicles was maintained"',
+        ),
+      ],
+      discrepancy:
+        'NSSDCA says the station keeping lasted 17 minutes at distances from 6 meters, and On the Shoulders of Titans (page 280) that Borman came within 15 meters. We follow the mission report: about 15 minutes, no closer than 60 feet.',
+      view: 'earth',
     },
 
     /* ------------------------- Life in orbit -------------------------- */
@@ -466,7 +532,7 @@ export const story: Mission = {
           '"The first was a posigrade perigee adjust maneuver"; "The second was a retrograde apogee adjust maneuver"; "The OAMS propellant remaining after the two maneuvers was approximately 33 percent of that loaded before the flight."; the phasing maneuver at 69:43:19 "to adjust the phase of the orbit"',
         ),
         report(
-          'Section 4.1, "Actual Mission" (page 4-2, PDF page 80): the perigee adjust maneuver at 03:47:59 and the charts showing "the required altitudes for 14 days orbital lifetime"',
+          'Section 4.1, "Actual Mission" (page 4-2, PDF page 80): the perigee adjust maneuver at 03:47:59 and the charts showing "the required altitudes for 15 days orbital lifetime"',
         ),
         titans(
           276,
@@ -484,6 +550,37 @@ export const story: Mission = {
     },
 
     /* ----------------------------- Company ---------------------------- */
+    {
+      id: 'gemini-6a-false-start',
+      title: 'A false start',
+      chapter: 'company',
+      elapsed: '187:23:56.3',
+      utc: '1965-12-12T14:54:00Z',
+      text: {
+        short:
+          "At Cape Kennedy, the rocket for Gemini 6A roars to life, then shuts down on the pad. Schirra and Stafford are safe, but Gemini 7's visitors will have to try again.",
+        more: "At 9:54 a.m. Eastern Standard Time on December 12, about 187 hours 24 minutes into Gemini 7's flight, Gemini 6A's engines lit and shut down about a second later, because an electrical plug had dropped out of the rocket's tail too early. A clock in the cabin started as if the rocket had lifted off, but Schirra knew it had not moved and chose not to use the ejection seats. Engineers also found a dust cover left inside one engine, which would have shut it down about a second later anyway. Within five hours, Borman and Lovell were told that their visitors would try again on December 15.",
+      },
+      citations: [
+        chronology(
+          'December 12, 1965: "The scheduled launch of Gemini VI-A was aborted when the Master Operations Control Set automatically shut down the Gemini launch vehicle a second after engine ignition because an electrical umbilical connector separated prematurely. The launch was canceled at 9:54 a.m., e.s.t."; "a protective dust cap inadvertently left in place in the gas generator oxidizer injector inlet port", which "would have caused shutdown about 1 second later than it actually occurred"',
+        ),
+        titans(
+          283,
+          '"precisely at 9:54 a.m., their Gemini launch vehicle roared into action"; "an electrical tail plug dropped from the base of the booster and activated an airborne programmer-a clock in the cockpit that was not supposed to start until the vehicle had lifted off"; Schirra "decided not to" pull the ejection D-ring: "He knew GLV-6 had not moved, and he knew the clock was wrong."',
+        ),
+        titans(284, '"a dust cover that had accidentally been left in the engine"'),
+        titans(
+          285,
+          '"within five hours of the failure, Elliot See told the Gemini VII crew that launch was targeted for the third day-15 December"',
+        ),
+        sequence(
+          'Lift-off (pad disconnect separation) (19:30:03.702 G.m.t.)',
+          '4-12 (PDF page 90)',
+        ),
+      ],
+      view: 'earth',
+    },
     {
       id: 'gemini-6a-launch',
       title: 'Company is coming',
@@ -580,7 +677,7 @@ export const story: Mission = {
       text: {
         short:
           'Gemini 6A backs away for the night and settles about 10 miles (16 kilometers) from Gemini 7. "We have company tonight," Borman radios.',
-        more: 'At about 269 hours 30 minutes Gemini 6A fired its thrusters to move away, and Borman and Lovell measured the maneuver with their D-4/D-7 instrument. The next day, after a Christmas joke from the visitors, Schirra said goodbye: "Really a good job, Frank and Jim. We\'ll see you on the beach." Gemini 6A fired its retrorockets at 283 hours 23 minutes on Gemini 7\'s clock and landed in the Atlantic, leaving Gemini 7 alone again for its last two days in orbit, about 47 hours.',
+        more: 'At about 269 hours 30 minutes Gemini 6A fired its thrusters to move away, and Borman and Lovell measured the maneuver with their D-4/D-7 instrument.',
       },
       citations: [
         ACTUAL_MISSION(
@@ -589,18 +686,56 @@ export const story: Mission = {
         ),
         titans(
           289,
-          '"Eventually, the crews settled down 16 kilometers apart. Borman, who frequently caught sight of Gemini VI-A in the distance, remarked to the Rose Knot Victor tracking ship communicator, \'We have company tonight.\'"; the "Jingle Bells" joke; "Schirra said, \'Really a good job, Frank and Jim. We\'ll see you on the beach.\'"',
+          '"Eventually, the crews settled down 16 kilometers apart. Borman, who frequently caught sight of Gemini VI-A in the distance, remarked to the Rose Knot Victor tracking ship communicator, \'We have company tonight.\'"',
         ),
+      ],
+      discrepancy:
+        "The chronology ends Gemini 6A's station keeping 11 hours 13 minutes 29 seconds after its liftoff, 269:20:51.77 on Gemini 7's clock (our arithmetic), and says it withdrew to about 30 miles; NSSDCA says roughly 50 km. We follow the Gemini VII mission report for the time and On the Shoulders of Titans for the distance.",
+      view: 'spacecraft',
+    },
+    {
+      id: 'gemini-6a-heads-home',
+      title: 'Alone again',
+      chapter: 'company',
+      elapsed: '283:23:20.77',
+      text: {
+        short:
+          'Gemini 6A fires its retrorockets and heads for home. Borman and Lovell are alone again, with about two days still to go.',
+        more: 'Before leaving, the visitors played a Christmas joke: Stafford reported an object that looked like a satellite going from north to south, and then the two played "Jingle Bells" on a harmonica and small bells. Schirra said goodbye: "Really a good job, Frank and Jim. We\'ll see you on the beach." Gemini 6A\'s retrorockets fired 283 hours 23 minutes 20.77 seconds into Gemini 7\'s flight, and it landed in the Atlantic 35 minutes 26 seconds later, about 13 kilometers (8 miles) from its target: the first successfully controlled reentry. Borman and Lovell had planned to photograph its reentry, but that was dropped because two of Gemini 7\'s own thrusters, used hard all flight, had worn down. Gemini 7 was left alone for its last two days in orbit, about 47 hours.',
+      },
+      citations: [
         {
           source: 'gemini-chronology',
           locator:
             'Appendix 1, Table A (General), VI-A column: "G.E.T. to retrofire (hr; min; sec)" row, 25:15:58 (283:23:20.77 on Gemini VII\'s clock, our sum)',
           url: CHRONOLOGY_TABLE_A,
         },
+        {
+          source: 'gemini-chronology',
+          locator:
+            'Appendix 1, Table A (General), VI-A column: "G.E.T. to touchdown (hr; min; sec)" row, 25:51:24 (35 minutes 26 seconds after its retrofire, our arithmetic)',
+          url: CHRONOLOGY_TABLE_A,
+        },
+        ACTUAL_MISSION(
+          '4-6',
+          '"Gemini VI-A was launched at 13:37:26.47 G.m.t. (258:07:22.77 g.e.t. of Gemini VII)": the sum that moves Gemini 6A\'s times to Gemini 7\'s clock',
+        ),
+        titans(
+          289,
+          'Stafford: "We have an object, looks like a satellite going from north to south"; "the strains of the pilots playing \'Jingle Bells.\'" (the footnote: Schirra\'s "small four-hole harmonica" and Stafford\'s "small bells"); "Schirra said, \'Really a good job, Frank and Jim. We\'ll see you on the beach.\' He then flipped VI-A blunt-end forward and jettisoned the equipment section; retrofire followed automatically."',
+        ),
+        titans(
+          291,
+          '"Gemini VI-A landed about 13 kilometers from its planned impact point, recording the first successfully controlled reentry."',
+        ),
+        ACTUAL_MISSION(
+          '4-7',
+          '"The planned photography of the Gemini VI-A reentry on the 12th day (Dec. 16) was deleted because of the degradation of spacecraft 7 attitude thrusters 3 and 4. These thrusters had been used extensively to control the yaw rates caused by venting during much of the mission."',
+        ),
         sequence('Landing', '4-13 (PDF page 91)'),
       ],
       discrepancy:
-        "On the Shoulders of Titans (page 291) says that \"With VI-A gone and almost three days left, the mission began to drag.\" From Gemini 6A's retrofire, 283:23:20.77, to Gemini 7's landing, 330:35:01, is 47 hours 11 minutes 40.23 seconds (our arithmetic), about two days; we follow the mission report's times. The chronology ends Gemini 6A's station keeping 11 hours 13 minutes 29 seconds after its liftoff, 269:20:51.77 on Gemini 7's clock (our arithmetic), and says it withdrew to about 30 miles; NSSDCA says roughly 50 km. We follow the Gemini VII mission report for the time and On the Shoulders of Titans for the distance.",
+        "On the Shoulders of Titans (page 291) says that \"With VI-A gone and almost three days left, the mission began to drag.\" From Gemini 6A's retrofire, 283:23:20.77, to Gemini 7's landing, 330:35:01, is 47 hours 11 minutes 40.23 seconds (our arithmetic), about two days; we follow the mission report's times.",
       view: 'spacecraft',
     },
 
@@ -677,6 +812,36 @@ export const story: Mission = {
       ],
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'home',
+      elapsed: '330:29:30',
+      text: {
+        short:
+          'A small drogue parachute opens high above the Atlantic, and Gemini 7 rocks from side to side under it. Then the big main parachute opens to lower it to the sea.',
+        more: 'The drogue came out at 50,000 feet (about 15 kilometers), 330 hours 29 minutes 30 seconds after liftoff, while the spacecraft swung quickly as much as 10 to 20 degrees to each side. At 26,000 feet (about 7.9 kilometers) Lovell opened the snorkel, and smoke and acrid fumes filled his hood and made his eyes water. The main parachute came out at 10,600 feet (about 3.2 kilometers), 1 minute 33 seconds after the drogue.',
+      },
+      citations: [
+        sequence('Drogue parachute deployment', '4-13 (PDF page 91)'),
+        sequence('Pilot parachute deployment/main parachute initiation', '4-13 (PDF page 91)'),
+        PILOTS(
+          '7.1.2.5, "Reentry and landing"',
+          58,
+          '"the drogue was deployed at 50K feet. The oscillations continued to increase. They were very rapid and reached a maximum amplitude of approximately 10° to 20° on each side of the zero position of the spacecraft."; "At 26K feet, the snorkle was opened and the pilot immediately experienced a large amount of very acrid smoke and fumes in the suit circuit."',
+        ),
+        PILOTS(
+          '7.1.2.5, "Reentry and landing"',
+          59,
+          '"The pilot\'s eyes were irritated rather severely by the fumes."; "The main parachute was activated at 10.6K feet"',
+        ),
+        titans(
+          293,
+          '"The spacecraft rocked 20 degrees to either side, giving the crew a shaking. On the way down, Lovell opened the snorkel; smoke and an acrid smell filled his hood, causing his eyes to water. But even his smarting eyes were glad to see the main parachute deploy."',
+        ),
+      ],
+      view: 'earth',
     },
     {
       id: 'splashdown',
