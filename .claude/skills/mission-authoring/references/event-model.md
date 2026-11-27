@@ -37,7 +37,9 @@ Events on the surface are a known weak spot of the reference: the picture is the
 - The title names what happens in a few plain words, as the owner would say it to a child: "Pulling Eagle free", not "LM extraction". It is what the card shows and what the tour's counter leads with.
 - `short` is one or two plain sentences a ten-year-old can follow. It should make sense to someone who read only the stop before.
 - `more` is the fuller version: who did what, the numbers with the source's precision, what was at stake.
-- Write what happened, in the past tense the other flights use, and leave out what it meant for history unless a source says it.
+- `short` is in the present tense, as if the visitor is watching it happen ("The rocket's giant first stage shuts down and falls away"). `more` is in the past tense. Every flight does this.
+- Where another flight has the same moment (a first stage separating, reaching orbit), its wording is a fair starting point; the numbers are the flight's own.
+- Write what happened, and leave out what it meant for history unless a source says it.
 - Read Apollo 11's events and two or three of the flight's own before writing new ones, so the new ones sound like their neighbours.
 
 ## Times
