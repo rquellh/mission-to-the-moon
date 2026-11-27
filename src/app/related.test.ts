@@ -86,7 +86,13 @@ describe('handsOnPick', () => {
       'docking',
       'docking',
     ],
-    ['the docking named on a rendezvous', gemini11Story, EXTRAS, 'docking', 'rendezvous'],
+    [
+      'the docking of a flight that also has a stop for catching its target',
+      gemini11Story,
+      EXTRAS,
+      'docking',
+      'docking',
+    ],
     [
       'the liftoff, when the docking is not listed',
       gemini8Story,
