@@ -38,6 +38,14 @@ export const sources = {
     checked: '2026-11-19',
     use: 'Entry, the collapsed main parachute and its likely cause, splashdown speed, recovery by USS Okinawa, and the end of postflight quarantine.',
   },
+  'apollo-15-flight-journal': {
+    title: 'Apollo 15 Flight Journal',
+    publisher:
+      'W. David Woods and Frank O\'Brien, Apollo Flight Journal (apollojournals.org, linked from NASA\'s history page "The Apollo Lunar Surface Journal and Apollo Flight Journal", https://www.nasa.gov/history/alsj-and-afj/)',
+    url: 'https://apollojournals.org/afj/ap15fj/index.html',
+    checked: '2026-11-27',
+    use: "The crew's words, from NASA's air-to-ground and onboard transcripts and the crew's 1971 technical debriefing, with the editors' commentary: the first stage's separation, reaching Earth orbit, pulling Falcon free of the third stage, the firing behind the Moon that started the rendezvous, letting Falcon go, Worden's return through the hatch after his spacewalk, letting go of the service module, and the parachutes opening. Its times are ground elapsed time, hhh:mm:ss.",
+  },
   'nasm-apollo-15-command-module': {
     title: 'Command Module, Apollo 15',
     publisher: 'Smithsonian National Air and Space Museum',
