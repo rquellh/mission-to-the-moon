@@ -82,6 +82,7 @@ const PDF_PAGE = {
   '6-15': 262,
   '6-24': 271,
   '6-25': 272,
+  '7-11': 292,
   '7-18': 299,
 } as const;
 
@@ -664,14 +665,18 @@ export const story: Mission = {
       text: {
         short:
           'Gemini 5 splashes down gently in the Atlantic Ocean after almost eight days in space. A mistake in numbers sent up from the ground makes it land about 102 miles short of its target.',
-        more: "Gemini 5 landed 89 nautical miles (165 kilometers) short of the planned point. The ground had sent the spacecraft's computer a wrong starting position, because the number of days since launch was left out of one calculation. Cooper saw that the computer's readings did not make sense and steered by a backup method, which brought the spacecraft down closer to the ship than it would otherwise have landed.",
+        more: "Gemini 5 landed 89 nautical miles (165 kilometers) short of the planned point. The ground had sent the spacecraft's computer a wrong starting position, because the number of days since launch was left out of one calculation. Cooper saw that the computer's readings did not make sense and steered by a backup method.",
       },
       citations: [
         sequence('Landing', '4-11'),
         ACTUAL_MISSION('4-6'),
         report(
-          'Section 4.3.1.3, "Reentry": "The actual landing point was 89 nautical miles short of the predicted landing point."',
+          'Section 4.3.1.3, "Reentry": "The actual landing point was 89 nautical miles short of the predicted landing point. The major part of this dispersion can be attributed to the computer update error described in section 6.2.2.2.1."',
           '4-17',
+        ),
+        report(
+          'Section 7.1.1.7, "Retrofire and reentry": "Flying zero lift for a relatively short period of time (about 1 min 30 sec) during the most effective period of reentry lift capability caused the major portion of the 89 miles uprange miss distance."',
+          '7-11',
         ),
         report(
           'Section 6.2.2.2.1: "The 7.89° error resulted from an omission of the elapsed number of days in the G.m.t. of retrofire term."',
@@ -685,7 +690,7 @@ export const story: Mission = {
         nasaMission('Mission Facts: "Landing Date: Aug. 29, 1965, 7:55:13 EST (12:55:13 UT)"'),
       ],
       discrepancy:
-        "For how far short Gemini 5 landed, NASA's Gemini V page and NSSDCA give 169 km, NASA's 55-years article 98 miles, and On the Shoulders of Titans 130 kilometers; we follow section 4.3.1.3 of the mission report, 89 nautical miles. On the Shoulders of Titans says the error was an Earth rotation rate entered as 360 degrees a day instead of 360.98; we follow the mission report's section 6.2.2.2.1, which says the program used 360.98 degrees and the number of elapsed days was left out.",
+        'For how far short Gemini 5 landed, NASA\'s Gemini V page and NSSDCA give 169 km, NASA\'s 55-years article 98 miles, and On the Shoulders of Titans 130 kilometers; we follow section 4.3.1.3 of the mission report, 89 nautical miles. On the Shoulders of Titans says the error was an Earth rotation rate entered as 360 degrees a day instead of 360.98; we follow the mission report\'s section 6.2.2.2.1, which says the program used 360.98 degrees and the number of elapsed days was left out. On what Cooper\'s steering did, On the Shoulders of Titans says his efforts to compensate for the wrong reading "had brought them down closer to the ship than they would otherwise have been", while the mission report\'s section 7.1.1.7 says "Flying zero lift for a relatively short period of time (about 1 min 30 sec) during the most effective period of reentry lift capability caused the major portion of the 89 miles uprange miss distance", and its section 4.3.1.3 that "The major part of this dispersion can be attributed to the computer update error". The text follows neither on this: it says only that Cooper steered by a backup method.',
       photo: nasaPhoto(
         's65-51653',
         1200,
