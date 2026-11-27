@@ -22,6 +22,21 @@
  * subtraction of the two lift-off times; section 4.1 states the same gap,
  * "One hour 40 minutes 59.262 seconds".
  *
+ * The Agena's later launch events are printed in Table 4.2-II in seconds
+ * from its own lift-off. On the mission clock they are those seconds minus
+ * 6059.262, our arithmetic, as in vehicle.ts and flight.ts: the Atlas fell
+ * away at 308.30 seconds (-001:35:50.962) and the Agena's engine shut down
+ * at 560.40 seconds (-001:31:38.862).
+ *
+ * Two events take their time from another part of the same report, the one
+ * the flight path uses, so the stop rests on what the scene shows: the
+ * start of the final approach (terminal phase initiation),
+ * 5:14:55.7 in Table 4.3-III, which Table 4.2-I rounds to 05:14:56; and the
+ * moment the onboard computer showed 400,000 feet, 10:26:53.239 in section
+ * 5.1.5.2.3, which Table 4.2-I does not list. The first stage's event is at
+ * Table 4.2-I's "Stage separation begins", 155.29 seconds, the moment the
+ * scene drops the stage.
+ *
  * Universal times are given only where a source states them. The report's
  * own summary prints the two lift-offs an hour earlier in e.s.t. than its
  * G.m.t. times allow; we use the G.m.t. times (see the launch discrepancy).
@@ -29,8 +44,15 @@
  * 6-11, "02:45:49 G.m.t.").
  *
  * Unit conversions in the text (nautical miles to miles and kilometers, feet
- * to meters, feet per second to inches and centimeters per second, degrees
- * per second to turns) are our arithmetic on the cited values.
+ * to meters, feet to miles and kilometers, feet per second to inches and
+ * centimeters per second and to miles and kilometers per hour, degrees per
+ * second to turns) are our arithmetic on the cited values (1 foot = 0.3048
+ * m, 1 nautical mile = 1852 m): for example 29 nautical miles is about 33
+ * miles or 54 kilometers, 27.3 feet per second about 18.6 miles or 30
+ * kilometers per hour, 8,246.5 feet per second about 5,620 miles or 9,050
+ * kilometers per hour, 24,411.87 feet per second about 16,600 miles or
+ * 26,800 kilometers per hour, and 400,000 feet about 76 miles or 122
+ * kilometers.
  *
  * Durations of a minute or more are written in the text as minutes and
  * seconds, with the source's full precision kept: the 154.61 seconds in the
@@ -321,11 +343,10 @@ export const story: Mission = {
       text: {
         short:
           'An Atlas rocket launches the Agena, an uncrewed target rocket, from Cape Kennedy. Gemini 8 will have to catch it and dock with it.',
-        more: 'The Agena lifted off from Launch Complex 14 on the morning of March 16, 1966, 1 hour 40 minutes 59.262 seconds before Gemini 8, after a countdown with no holds. Once free of the Atlas, the Agena fired its own engine, which shut down 9 minutes 20.40 seconds after liftoff. That left it in a nearly circular orbit about 183 to 186 miles (294 to 299 kilometers) up. Its front end carried a docking cone made to hold the nose of a Gemini spacecraft.',
+        more: 'The Agena lifted off from Launch Complex 14 on the morning of March 16, 1966, 1 hour 40 minutes 59.262 seconds before Gemini 8, after a countdown with no holds. Its front end carried a docking cone made to hold the nose of a Gemini spacecraft.',
       },
       citations: [
         agenaSequence('Lift-off'),
-        agenaSequence('PPS engine cutoff (VMCO)'),
         report('4.1, "Actual Mission"', '4-1'),
         report('1.0, "Mission Summary"', '1-1'),
         chronology('the Gemini VIII mission entry'),
@@ -345,6 +366,51 @@ export const story: Mission = {
       ),
       view: 'earth',
       keyMoment: true,
+    },
+    {
+      id: 'atlas-falls-away',
+      title: 'The Atlas falls away',
+      chapter: 'target',
+      elapsed: '-001:35:50.962',
+      text: {
+        short:
+          "The Atlas rocket's work is done, and it falls away. The Agena lights its own engine to keep climbing, and the cover on its nose comes off.",
+        more: "The Atlas and the Agena separated 5 minutes 8.30 seconds after liftoff, and the separation was smooth. A little over a minute later, the Agena's main engine started. At 6 minutes 26.71 seconds, the shroud over the Agena's nose was thrown off.",
+      },
+      citations: [
+        agenaSequence('TLV-GATV separation (retrorocket fire)'),
+        agenaSequence('PPS engine ignition (90-percent Pc)'),
+        agenaSequence('Nose-shroud jettison squibs fired'),
+        report('4.1, "Actual Mission": "Separation was smooth with low angular rates."', '4-1'),
+        report(
+          '5.4.2.5, "GATV ascent firing": "main-engine ignition occurred at LO + 377.082 seconds"',
+          '5-149',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'agena-reaches-orbit',
+      title: 'The Agena reaches orbit',
+      chapter: 'target',
+      elapsed: '-001:31:38.862',
+      text: {
+        short:
+          "The Agena's engine shuts down. The Agena is in orbit, circling Earth while it waits for Gemini 8 to launch and come after it.",
+        more: "The Agena's main engine fired for 3 minutes 3.33 seconds and shut down 9 minutes 20.40 seconds after liftoff. Its engines added 8,246.5 feet per second (about 5,620 miles per hour, or 9,050 kilometers per hour) to its speed, exactly as planned. That left it in a nearly circular orbit 158.8 to 161.3 nautical miles (about 183 to 186 miles, or 294 to 299 kilometers) up.",
+      },
+      citations: [
+        agenaSequence('PPS engine cutoff (VMCO)'),
+        report(
+          '5.4.2.5, "GATV ascent firing": "A ΔV of 8246.5 ft/sec was planned and achieved"; "the actual thrusting period (from 75-percent Pc to velocity meter cutoff) was 183.33 seconds"; "Engine shutdown was at LO + 560.402 seconds"',
+          '5-149 and 5-150',
+        ),
+        report(
+          '4.1, "Actual Mission": "The GATV achieved a near-circular orbit with a perigee of 158.8 nautical miles and an apogee of 161.3 nautical miles"',
+          '4-1',
+        ),
+      ],
+      view: 'earth',
     },
 
     /* ----------------------------- Launch ---------------------------- */
@@ -386,7 +452,7 @@ export const story: Mission = {
       id: 'staging',
       title: 'First stage falls away',
       chapter: 'launch',
-      elapsed: '000:02:34.61',
+      elapsed: '000:02:35.29',
       text: {
         short:
           "The rocket's first stage shuts down and drops away. The second stage lights up and keeps pushing Gemini 8 toward orbit.",
@@ -499,6 +565,40 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'final-approach',
+      title: 'Heading for the Agena',
+      chapter: 'chase',
+      elapsed: '005:14:55.7',
+      text: {
+        short:
+          'Gemini 8 is now about 33 miles (54 kilometers) from the Agena, flying below it. The crew fires the thrusters for 37 seconds to send Gemini 8 up toward the Agena, and the final approach begins.',
+        more: "This firing, called terminal phase initiation, began at 5 hours 14 minutes 55.7 seconds, on the fourth trip around Earth. The Agena was then about 29 nautical miles (about 33 miles, or 54 kilometers) away and about 13.4 nautical miles (about 15 miles, or 25 kilometers) higher. The crew compared the firing worked out by Gemini 8's onboard computer with their charts and with the ground's figures, and chose the computer's. The thrusters at the back pushed for 37.0 seconds, angled 31.3 degrees upward and 16.8 degrees to the left, and changed Gemini 8's speed by 27.3 feet per second (about 18.6 miles per hour, or 30 kilometers per hour). Two small corrections followed, 12 and 24 minutes later.",
+      },
+      citations: [
+        {
+          source: 'gemini-8-mission-report',
+          locator:
+            'Table 4.3-III, "Spacecraft Rendezvous Maneuvers - Continued" (page 4-27), Terminal phase initiate (TPI), actual column: "G.e.t., hr:min:sec" 5:14:55.7, "Delta V, ft/sec" 27.3, "Pitch, deg" 31.3, "Yaw, deg" -16.8, "Delta t_B, sec" 37.0',
+        },
+        sequence('Terminal-phase-initiation maneuver', '4-11'),
+        report(
+          '4.1, "Actual Mission": the TPI maneuver "was performed with the aft-firing thrusters at an effective pitch-up angle of 31.3 degrees and a yaw-left angle of 16.8 degrees", "during revolution 4 at 5:14:56 g.e.t."; "Two intermediate corrections were performed at 12 and 24 minutes after TPI"',
+          '4-3',
+        ),
+        report(
+          '4.3.1.2.1: the altitude differential "with a value of about 13.4 nautical miles at TPI"; "The TPI maneuver was begun at 5:14:56 g.e.t. when the elevation angle to the GATV was approximately 26.8 degrees and the range was about 29 nautical miles."',
+          '4-18 and 4-19',
+        ),
+        report(
+          '7.1.2.5, "Terminal phase": the cues included "Comparison of closed-loop, backup-chart, and ground-computed ΔV required for TPI", which "resulted in the selection of the onboard closed-loop solution for the TPI maneuver"',
+          '7-18',
+        ),
+      ],
+      discrepancy:
+        'Table 4.2-I of the mission report and its sections 4.1 and 4.3.1.2.1 give 5:14:56. We follow Table 4.3-III, 5:14:55.7, which the flight path uses too.',
+      view: 'spacecraft',
+    },
+    {
       id: 'closing-in',
       title: 'Closing in',
       chapter: 'chase',
@@ -506,10 +606,9 @@ export const story: Mission = {
       text: {
         short:
           'Armstrong fires the thrusters to slow down as Gemini 8 closes in on the Agena, judging the approach by eye.',
-        more: "The final approach began at 5 hours 14 minutes 56 seconds, when the crew fired the thrusters to head for the Agena, followed by two small corrections. Braking began at 5 hours 43 minutes 9 seconds, about 1.7 nautical miles (about 2 miles) from the Agena: one big firing and eight short ones over the next 10 minutes. Armstrong judged the braking by eye while Scott called out the radar's readings of distance and closing speed.",
+        more: "Braking began at 5 hours 43 minutes 9 seconds, about 1.7 nautical miles (about 2 miles) from the Agena: one big firing and eight short ones over the next 10 minutes. Armstrong judged the braking by eye while Scott called out the radar's readings of distance and closing speed.",
       },
       citations: [
-        sequence('Terminal-phase-initiation maneuver', '4-11'),
         sequence('Braking maneuver', '4-11'),
         report('4.1, "Actual Mission"', '4-3'),
         report('7.1.2.5, "Terminal phase"', '7-19'),
@@ -754,6 +853,33 @@ export const story: Mission = {
       view: 'spacecraft',
       keyMoment: true,
     },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'coming-home',
+      elapsed: '010:26:53.239',
+      text: {
+        short:
+          "Gemini 8 reaches the top of Earth's atmosphere, moving at about 16,600 miles per hour (26,800 kilometers per hour). The air starts to slow it down, and the crew tilts the spacecraft to steer toward the landing area.",
+        more: "Gemini 8's computer showed it reaching 400,000 feet (about 76 miles, or 122 kilometers, up) at 10 hours 26 minutes 53.239 seconds, exactly when the ground had predicted, at a speed of 24,411.87 feet per second. Just before, the crew had tilted the spacecraft 52 degrees to the left, the angle they had worked out to reach the landing area if the guidance system failed. A few minutes later the computer began working out the tilts needed to reach the target, and the crew flew them. Coming through the atmosphere, the crew felt a peak of 6 g, six times their normal weight.",
+      },
+      citations: [
+        report(
+          '5.1.5.2.3: "At 10:26:53.239 g.e.t., the computer commanded a zero-degree bank angle which indicated proper spacecraft navigation to the 400K-foot level"; at 10:29:58.5 "the computer began to calculate the bank commands necessary to guide the spacecraft to the desired target", and from 10:31:02.91 "the flight crew started to fly the bank angles commanded by the onboard computer"',
+          '5-24',
+        ),
+        {
+          source: 'gemini-8-mission-report',
+          locator:
+            'Table 5.1.5-VIII, "Comparison of Computer Telemetry Reentry Parameters With Postflight Reconstruction" (page 5-40), 400K ft, "Velocity, ft/sec" row, telemetry column: 24 411.87',
+        },
+        report(
+          '7.1.2.12, "Reentry": "As an altitude of 400K feet was approached, the spacecraft was rolled to a bank angle of 52-degrees left, the crew-computed lift-vector orientation required to reach the target in case of a guidance-system malfunction. The computer indication of 400K feet occurred precisely at the ground-predicted time"; "the peak acceleration of 6g"',
+          '7-22 and 7-23',
+        ),
+      ],
+      view: 'earth',
+    },
 
     /* ---------------------------- Splashdown --------------------------- */
     {
@@ -764,7 +890,7 @@ export const story: Mission = {
       text: {
         short:
           'A small drogue parachute opens high above the Pacific. Then the big main parachute opens to lower Gemini 8 to the sea.',
-        more: 'Coming through the atmosphere, the crew felt a peak of 6 g, six times their normal weight. The drogue parachute went out at about 50,000 feet (15,200 meters). At 10 hours 38 minutes 8 seconds, at about 10,000 feet (3,050 meters), the main parachute was deployed, and the crew turned the spacecraft into its landing position. The crew of a rescue airplane spotted Gemini 8 hanging under its main parachute.',
+        more: 'The drogue parachute went out at about 50,000 feet (15,200 meters). At 10 hours 38 minutes 8 seconds, at about 10,000 feet (3,050 meters), the main parachute was deployed, and the crew turned the spacecraft into its landing position. The crew of a rescue airplane spotted Gemini 8 hanging under its main parachute.',
       },
       citations: [
         sequence('Drogue parachute deployment', '4-11'),
