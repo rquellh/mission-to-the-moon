@@ -1,21 +1,27 @@
 /**
- * The ship view's spacewalk close-up. As the clock plays it eases in and out
- * with the astronaut; on a guided tour it is all there as the clock stops at
- * a stop where an astronaut comes out, and stays at a stop where one goes
- * back in until the stop is left.
+ * The ship view's spacewalk close-up. A spacewalk runs from the hatch
+ * opening to its closing. As the clock plays the close-up eases in and out
+ * with the open hatch; on a guided tour it is all there as the clock stops at
+ * a stop on a spacewalk, and stays at a stop where the astronaut is back in,
+ * or the hatch shut, until the stop is left.
  */
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bundle as apollo11 } from '../content/missions/apollo-11/index.ts';
 import { bundle as apollo15 } from '../content/missions/apollo-15/index.ts';
+import type { MissionBundle } from '../content/missions/bundle.ts';
+import { bundle as gemini4 } from '../content/missions/gemini-4/index.ts';
 import { elapsedToSeconds } from '../content/types.ts';
+import { modelOf, shapeLabelled } from '../test/fleet.ts';
 import {
   closeUpAtRest,
   SPACEWALK_SECONDS,
   stepCloseUp,
   turnForWalk,
+  walkAtStop,
   type CloseUpFrame,
 } from './spacewalk.ts';
+import { hatchOpenIn, type ShipModel } from './vehicles.ts';
 
 /** Frames 1/60 s apart, as a screen draws them. */
 const FRAME_MS = 1000 / 60;
@@ -67,6 +73,46 @@ function largestStep(levels: readonly number[]): number {
   for (let i = 1; i < levels.length; i += 1)
     most = Math.max(most, Math.abs((levels[i] as number) - (levels[i - 1] as number)));
   return most;
+}
+
+/** The mission time of one of a flight's events. */
+function eventTime(bundle: MissionBundle, id: string): number {
+  const event = bundle.mission.events.find((one) => one.id === id);
+  if (!event) throw new Error(`${bundle.mission.id} has no event "${id}"`);
+  return elapsedToSeconds(event.elapsed);
+}
+
+/**
+ * A guided tour over a real craft's shapes, frame by frame, as the scene
+ * steps its close-up (Stage.stepWalk): on a trip the clock runs evenly from
+ * the stop it rests at to the next, which the tour has told the scene of,
+ * and the craft is on a spacewalk while its model has a hatch open.
+ */
+function tourOver(drive: ReturnType<typeof closeUpDriver>, model: ShipModel, from: number) {
+  let restsAt = from;
+  const frameAt = (time: number): Partial<CloseUpFrame> => ({
+    time,
+    walking: model.hatchOpen(model.shapeAt(time)),
+  });
+  // At rest at the first stop: as a link to it opens, the close-up is as the stop has it.
+  drive.run(FRAME_MS / 1000, () => frameAt(from));
+  return {
+    /** Next: the trip to a stop at mission time `to`, then a rest there; the level each frame of each. */
+    next(to: number, tripSeconds: number, restSeconds: number) {
+      const startMs = drive.nowMs;
+      const endMs = startMs + tripSeconds * 1000;
+      const start = restsAt;
+      const stop = { at: to, readyMs: endMs, walks: walkAtStop(model, to) >= 0 };
+      const trip = drive.run(tripSeconds, (ms) => {
+        if (ms >= endMs) return { ...frameAt(to), playing: false };
+        const time = Math.min(to - 1, start + ((to - start) * (ms - startMs)) / (endMs - startMs));
+        return { ...frameAt(time), playing: true, stop };
+      });
+      const rest = drive.run(restSeconds, () => frameAt(to));
+      restsAt = to;
+      return { trip, rest };
+    },
+  };
 }
 
 describe('the spacewalk close-up as the clock plays (Explore)', () => {
@@ -283,6 +329,120 @@ describe('the spacewalk close-up on a guided tour', () => {
   });
 });
 
+describe('the spacewalk close-up from the hatch opening to its closing (Gemini 4’s tour)', () => {
+  const gemini = modelOf(gemini4, 'gemini');
+  const at = (id: string): number => eventTime(gemini4, id);
+
+  it('is all there as the clock stops at “The hatch opens”, with no one out yet, and stays there', () => {
+    const drive = closeUpDriver();
+    const tour = tourOver(drive, gemini, at('getting-ready'));
+    expect(drive.closeUp.level).toBe(0);
+
+    const { trip, rest } = tour.next(at('hatch-opens'), 10, 10);
+
+    expect(Math.max(...trip.slice(0, trip.length - (LEAD_SECONDS * 1000 + 100) / FRAME_MS))).toBe(
+      0,
+    );
+    expect(largestStep(trip)).toBeLessThan((2 * FRAME_MS) / (LEAD_SECONDS * 1000));
+    expect(trip.at(-1)).toBe(1);
+    expect(new Set(rest)).toEqual(new Set([1]));
+  });
+
+  it('stays close up at “The stubborn hatch”, where the hatch is shut again, until Next, then eases out', () => {
+    const drive = closeUpDriver();
+    // At rest at "Time to come back in", the pilot standing in the hatch: close up.
+    const tour = tourOver(drive, gemini, at('coming-back-in'));
+    expect(drive.closeUp.level).toBe(1);
+
+    const { trip, rest } = tour.next(at('hatch-locked'), 8, 10);
+    expect(new Set([...trip, ...rest])).toEqual(new Set([1]));
+
+    // Next: a trip to a stop with the hatch shut, out as calmly as it came in.
+    const leaving = tour.next(at('sleep'), 10, 1).trip;
+    expect(leaving[0]).toBeGreaterThan(0.99);
+    expect(largestStep(leaving)).toBeLessThan((2 * FRAME_MS) / (LEAD_SECONDS * 1000));
+    expect(leaving[Math.ceil(((LEAD_SECONDS + 0.1) * 1000) / FRAME_MS)]).toBe(0);
+  });
+
+  it('stays in through the open hatch, the pilot standing, floating, standing, and the open hatch again, until the hatch is shut', () => {
+    const drive = closeUpDriver();
+    const tour = tourOver(drive, gemini, at('getting-ready'));
+    tour.next(at('hatch-opens'), 10, 5);
+    const levels: number[] = [];
+    for (const id of ['floating-out', 'on-the-tether', 'coming-back-in', 'hatch-locked']) {
+      const { trip, rest } = tour.next(at(id), 8, 5);
+      levels.push(...trip, ...rest);
+    }
+
+    // The trips pass every shape of the spacewalk, the hatch open in each, and end with it shut.
+    const shapes = [
+      'White opens the hatch',
+      'White stands in the open hatch',
+      'White floats outside',
+      'White climbs back in through the hatch',
+      'White inside; the hatch is still open',
+    ].map((label) => shapeLabelled(gemini4, gemini, label));
+    expect(shapes.every((shape) => gemini.hatchOpen(shape))).toBe(true);
+    expect(gemini.hatchOpen(shapeLabelled(gemini4, gemini, 'The hatch is closed'))).toBe(false);
+    expect(new Set(shapes).size).toBe(5);
+    expect(shapes.every((shape) => shape > gemini.shapeAt(at('hatch-opens') - 1))).toBe(true);
+    expect(shapes.every((shape) => shape < gemini.shapeAt(at('hatch-locked')))).toBe(true);
+    // Close up all the way, every frame, from the hatch opening to the stop where it is shut.
+    expect(new Set(levels)).toEqual(new Set([1]));
+  });
+
+  it('as the clock plays (Explore), comes in as the hatch opens and goes as it shuts, never out between', () => {
+    const drive = closeUpDriver();
+    // A minute of mission time a second, from four minutes before the hatch opens to six after it shuts.
+    const from = at('hatch-opens') - 240;
+    const to = at('hatch-locked') + 360;
+    const timeAt = (ms: number): number => from + (ms / 1000) * 60;
+    drive.run(FRAME_MS / 1000, () => ({ time: from }));
+    const levels = drive.run((to - from) / 60, (ms) => ({
+      playing: true,
+      time: timeAt(ms),
+      walking: gemini.hatchOpen(gemini.shapeAt(timeAt(ms))),
+    }));
+    const between = (start: number, end: number): number[] =>
+      levels.filter((_, i) => {
+        const time = timeAt((i + 2) * FRAME_MS);
+        return time >= start && time < end;
+      });
+
+    expect(Math.max(...between(from, at('hatch-opens')))).toBe(0);
+    // In within a few seconds of the hatch opening, and in from then until it is shut.
+    expect(Math.min(...between(at('hatch-opens') + 300, at('hatch-locked')))).toBe(1);
+    expect(levels.at(-1)).toBe(0);
+  });
+});
+
+describe('which stop a spacewalk’s close-up is for', () => {
+  it('is the opening of the hatch at “The hatch opens”, and the open hatch at “The stubborn hatch”, where it shuts (Gemini 4)', () => {
+    const gemini = modelOf(gemini4, 'gemini');
+
+    expect(walkAtStop(gemini, eventTime(gemini4, 'hatch-opens'))).toBe(
+      shapeLabelled(gemini4, gemini, 'White opens the hatch'),
+    );
+    expect(walkAtStop(gemini, eventTime(gemini4, 'hatch-locked'))).toBe(
+      shapeLabelled(gemini4, gemini, 'White inside; the hatch is still open'),
+    );
+    expect(walkAtStop(gemini, eventTime(gemini4, 'getting-ready'))).toBe(-1);
+    expect(walkAtStop(gemini, eventTime(gemini4, 'sleep'))).toBe(-1);
+  });
+
+  it('is Apollo 15’s spacewalk at its stop and at the next, where Worden is back inside, as before', () => {
+    const csm = modelOf(apollo15, 'csm');
+    const events = apollo15.mission.events;
+    const k = events.findIndex((event) => event.id === 'spacewalk');
+    const timeOf = (index: number): number => elapsedToSeconds(events[index]!.elapsed);
+    const walk = walkAtStop(csm, timeOf(k));
+
+    expect(walk).toBeGreaterThanOrEqual(0);
+    expect(walkAtStop(csm, timeOf(k + 1))).toBe(walk);
+    expect(walkAtStop(csm, timeOf(k - 1))).toBe(-1);
+  });
+});
+
 describe('the camera’s turn to a spacewalk’s view', () => {
   // The scene's chase direction and spacewalk view (CHASE_OFFSET and SPACEWALK_VIEW in stage.ts).
   const chase = new Vector3(-0.72, 0.34, 0.6).normalize();
@@ -328,8 +488,8 @@ describe('which flights reach the close-up', () => {
   const outside = (parts: readonly string[]): boolean =>
     parts.includes('spacewalker') || parts.includes('standup-spacewalker');
 
-  it('never reaches Apollo 11, whose moonwalks are on the surface: no craft of it has an astronaut outside in flight', () => {
-    expect(apollo11.vehicle.filter((change) => outside(change.parts))).toEqual([]);
+  it('never reaches Apollo 11, whose moonwalks are on the surface: no craft of it has a hatch open in flight', () => {
+    expect(apollo11.vehicle.filter((change) => hatchOpenIn(change.parts))).toEqual([]);
   });
 
   it('reaches Apollo 15’s spacewalk far from Earth, out at its stop and back in at the next', () => {

@@ -353,6 +353,8 @@ const ATLAS_ATDA_ADAPTER = 'atlas-atda-adapter';
 const GEMINI_RIGHT_HATCH = 'gemini-right-hatch';
 /** The Apollo command module's side hatch, drawn standing open at those times. */
 const APOLLO_HATCH = 'apollo-open-hatch';
+/** The lunar module's forward hatch, which the spacewalker on its porch came out of (a name only: it is not drawn open). */
+const LM_FORWARD_HATCH = 'lm-forward-hatch';
 
 /** Groups that hold other parts and are always shown when their parts are. */
 const WRAPPERS: ReadonlySet<string> = new Set(['csm', 'lm', 'gemini-spacecraft']);
@@ -385,6 +387,24 @@ function special(name: string, ...children: Object3D[]): Group {
   group.name = name;
   if (children.length > 0) group.add(...children);
   return group;
+}
+
+/**
+ * True when a shape's parts have a hatch open: an astronaut outside, or
+ * standing in it, or the hatch listed open ("open-hatch") with no one out
+ * yet or any more. A spacewalk runs from the hatch opening to its closing:
+ * the hatch is drawn open all through it (see ShipModel.updateWalker), and
+ * the ship view draws the craft close up all through it (ShipModel.hatchOpen,
+ * Stage.stepWalk). Counted from the first astronaut out, a stop where the
+ * hatch opens, or where it is shut again, showed the craft 35 to 80 pixels
+ * long with its hatch too small to see, though the card was about it.
+ */
+export function hatchOpenIn(parts: readonly VehiclePart[]): boolean {
+  return (
+    parts.includes('spacewalker') ||
+    parts.includes('standup-spacewalker') ||
+    parts.includes('open-hatch')
+  );
 }
 
 /** Parts that hang off the model and do not count toward its length (the size it is drawn at). */
@@ -858,6 +878,12 @@ interface HatchLook {
  */
 const WALKER_VIEW_LIFT = Math.PI / 3;
 
+/** A figure (a spacewalker, or one standing in a hatch) marked with the hatch it came out of (see ShipModel.frameSpacewalks). */
+function outOf(hatch: string, figure: Group): Group {
+  figure.userData['hatch'] = hatch;
+  return figure;
+}
+
 /** Where and how a floating spacewalker is drawn, in model coordinates. */
 interface WalkerPlace {
   /** The figure's middle (between its hip joints). */
@@ -999,7 +1025,10 @@ function geminiStandup(kit: Kit): Group {
   const y = (HATCH.y0 + HATCH.y1) / 2;
   const a = HATCH.offset;
   const at = new Vector3(Math.sin(a) * cabinRadius(y), y, Math.cos(a) * cabinRadius(y));
-  return standupWalker(kit, 'gemini', at, geminiHatchOutward(), new Vector3(0, 1, 0));
+  return outOf(
+    GEMINI_RIGHT_HATCH,
+    standupWalker(kit, 'gemini', at, geminiHatchOutward(), new Vector3(0, 1, 0)),
+  );
 }
 
 /* ---------------- Gemini, origin at the adapter's aft face, nose toward +Y ---------------- */
@@ -1191,7 +1220,7 @@ function geminiSpacewalker(kit: Kit, backward: boolean): Group {
     hatch,
     outward: geminiHatchOutward(),
   };
-  return spacewalker(kit, place, { era: 'gemini', gasGun: true });
+  return outOf(GEMINI_RIGHT_HATCH, spacewalker(kit, place, { era: 'gemini', gasGun: true }));
 }
 
 /** Gemini's parachute (the small drogue or the big main), above a reentry module whose heat shield is at y = 0. */
@@ -1524,7 +1553,7 @@ function apolloSpacewalker(kit: Kit, backward: boolean): Group {
     hatch: new Vector3(0, y, cmRadius(y)),
     outward: cmHatchOutward(),
   };
-  return spacewalker(kit, place, { era: 'apollo', pack: 'small' });
+  return outOf(APOLLO_HATCH, spacewalker(kit, place, { era: 'apollo', pack: 'small' }));
 }
 
 /**
@@ -1566,12 +1595,15 @@ function apolloOpenHatch(kit: Kit): Group {
 /** A crewmate standing in the command module's open side hatch (service module coordinates). */
 function apolloStandup(kit: Kit): Group {
   const y = (CM_HATCH.y0 + CM_HATCH.y1) / 2;
-  return standupWalker(
-    kit,
-    'apollo',
-    new Vector3(0, y, cmRadius(y)),
-    cmHatchOutward(),
-    new Vector3(0, -1, 0.3),
+  return outOf(
+    APOLLO_HATCH,
+    standupWalker(
+      kit,
+      'apollo',
+      new Vector3(0, y, cmRadius(y)),
+      cmHatchOutward(),
+      new Vector3(0, -1, 0.3),
+    ),
   );
 }
 
@@ -1605,7 +1637,10 @@ function lmPorchSpacewalker(kit: Kit): Group {
     // The tether leaves the hatch to the side, clear of the legs.
     outward: new Vector3(0.85, 0.1, 0.5),
   };
-  return spacewalker(kit, place, { era: 'apollo', pose: 'porch', pack: 'large', redHelmet: true });
+  return outOf(
+    LM_FORWARD_HATCH,
+    spacewalker(kit, place, { era: 'apollo', pose: 'porch', pack: 'large', redHelmet: true }),
+  );
 }
 
 /** Command module (with or without its service module) with the lunar module (or its ascent stage) on its nose, the lunar module ahead. */
@@ -1884,10 +1919,13 @@ interface Shape {
   fullReach: number;
   /**
    * For a shape that can show a spacewalker: the point a close-up centers
-   * on (halfway from the pivot to the figure, relative to the pivot) and
-   * how far the view must reach around it.
+   * on (halfway from the pivot to the figure, relative to the pivot), how
+   * far the view must reach around it, and the hatch the figure came out
+   * of. Every shape of one spacewalk shares one (see frameSpacewalks).
    */
-  walkerFocus: { center: Vector3; side: number; reach: number } | undefined;
+  walkerFocus:
+    | { center: Vector3; side: number; reach: number; hatch: string | undefined }
+    | undefined;
   /** Parts of the shape before that are not dropped at this change, because another ship takes them over or they are left behind. */
   keptElsewhere: ReadonlySet<VehiclePart>;
   /** Which end its dropped parts drift away from, once known (see ShipModel.dropSide). */
@@ -2444,6 +2482,7 @@ export class ShipModel {
         walkerFocus: this.walkerFocusOf(group, kind, change, pivot),
       });
     }
+    this.frameSpacewalks();
   }
 
   /** The open hatches' own materials in a group. */
@@ -2504,7 +2543,49 @@ export class ShipModel {
       center,
       side,
       reach: Math.max(at.distanceTo(center) + 1.2, Math.min(reach, WALK_FOCUS_REACH)),
+      hatch: walker?.userData['hatch'] as string | undefined,
     };
+  }
+
+  /**
+   * One framing for each spacewalk, from the hatch opening to its closing
+   * (see hatchOpenIn): every shape of it is drawn close up centered, sized
+   * and turned as the one with the astronaut floating outside is, or with
+   * none, as the one with the astronaut standing in the hatch (with no one
+   * out at all, the open hatch frames as for a floating astronaut, whose
+   * figure is there unseen). Each framed for its own figure, the close-up
+   * jumped as one shape gave way to the next: on Gemini 4 the craft with its
+   * pilot standing in the hatch was drawn about a quarter larger than with
+   * him floating outside, centered over a meter away and rolled about 10
+   * degrees differently, and the open hatch before and after was framed as
+   * for floating; Apollo 16's open hatch after the spacewalk was centered
+   * two meters from the spacewalk's. Figures out of two hatches (Apollo 9's,
+   * on Spider's porch and in Gumdrop's side hatch) are too far apart for one
+   * framing, so each hatch keeps its own.
+   */
+  private frameSpacewalks(): void {
+    let walk: Shape[] = [];
+    const frame = (): void => {
+      const by =
+        walk.find((shape) => shape.change.parts.includes('spacewalker')) ??
+        walk.find((shape) => shape.change.parts.includes('standup-spacewalker')) ??
+        walk[0];
+      for (const shape of walk) shape.walkerFocus = by?.walkerFocus;
+      walk = [];
+    };
+    // Shapes of one spacewalk: one after another with the hatch open, drawn alike, the figure out of one hatch.
+    const alike = (a: Shape, b: Shape): boolean =>
+      a.kind === b.kind &&
+      a.pivot === b.pivot &&
+      a.facingEnd === b.facingEnd &&
+      a.walkerFocus?.hatch === b.walkerFocus?.hatch;
+    for (const shape of this.shapes) {
+      const open = hatchOpenIn(shape.change.parts);
+      const first = walk[0];
+      if (first && !(open && alike(first, shape))) frame();
+      if (open) walk.push(shape);
+    }
+    frame();
   }
 
   /** The spacewalkers' own materials in a group. */
@@ -2684,29 +2765,31 @@ export class ShipModel {
     return { axis: 'forward', sign, distance: Math.max(0, sign > 0 ? shape.high : -shape.low) };
   }
 
-  /** True when a shape has a spacewalker out. */
-  hasWalker(index: number): boolean {
+  /**
+   * True when a shape has a hatch open (see hatchOpenIn): an astronaut
+   * outside or standing in it, or the hatch open with no one out. The ship
+   * view draws such a shape close up (see Stage.stepWalk).
+   */
+  hatchOpen(index: number): boolean {
     const parts = this.shapes[index]?.change.parts;
-    return (
-      parts !== undefined &&
-      (parts.includes('spacewalker') || parts.includes('standup-spacewalker'))
-    );
+    return parts !== undefined && hatchOpenIn(parts);
   }
 
   /**
    * Which side of the craft the ship view turns toward the camera during a
    * spacewalk, around its long axis: an angle in radians from its top (+Z)
-   * toward its right (+X), or NaN when the shape has no spacewalker. It is
-   * WALKER_VIEW_LIFT on from the side the figure is on (Gemini's and the
+   * toward its right (+X), or NaN when the shape can show no spacewalker. It
+   * is WALKER_VIEW_LIFT on from the side the figure is on (Gemini's and the
    * command module's are on top), so the figure is drawn above the craft;
    * for the figure on the lunar module's porch (underneath on a docked
-   * Apollo stack) it is the porch's own side.
+   * Apollo stack) it is the porch's own side. One side for a whole
+   * spacewalk (see frameSpacewalks).
    */
   walkerSide(index: number): number {
     return this.shapes[index]?.walkerFocus?.side ?? Number.NaN;
   }
 
-  /** Meters per CSS pixel at which a spacewalk close-up (see walkerFocusOf) reaches `pixels` around its middle. */
+  /** Meters per CSS pixel at which a spacewalk close-up (see walkerFocusOf; one for a whole spacewalk, see frameSpacewalks) reaches `pixels` around its middle. */
   closeUpMetersPerPixel(index: number, pixels: number): number {
     const shape = this.shapes[index];
     if (!shape || pixels <= 0) return 0;
@@ -3161,7 +3244,7 @@ export class ShipModel {
     // The gas gun goes with the spacewalker: kept while it fades out.
     if (walker === 1) this.walkerGun = parts.includes('gas-gun');
     const standing = parts.includes('standup-spacewalker') ? 1 : 0;
-    const hatch = walker === 1 || standing === 1 || parts.includes('open-hatch') ? 1 : 0;
+    const hatch = hatchOpenIn(parts) ? 1 : 0;
     const k =
       context.snap || context.reducedMotion ? 1 : 1 - Math.exp(-context.dt / WALKER_FADE_SECONDS);
     this.walkerLevel += (walker - this.walkerLevel) * k;

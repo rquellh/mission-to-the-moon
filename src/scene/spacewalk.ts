@@ -1,22 +1,28 @@
 /**
- * The ship view's spacewalk close-up: while the craft it follows has an
- * astronaut outside, it is drawn larger, from more to the side, centered on
- * the spacewalk (see Stage.updateFleet). How far it is drawn so, from 0 to 1,
- * is worked out here, frame by frame.
+ * The ship view's spacewalk close-up: while the craft it follows is on a
+ * spacewalk, from its hatch opening to its closing (an astronaut outside or
+ * standing in the hatch, or the hatch open with no one out yet or any more;
+ * see hatchOpenIn in vehicles.ts), it is drawn larger, from more to the side,
+ * centered on the spacewalk (see Stage.updateFleet). How far it is drawn so,
+ * from 0 to 1, is worked out here, frame by frame.
  *
- * As the clock plays (Explore) it comes in when the astronaut does and goes
- * when they are back inside, easing in real time. A guided tour's stop rests
- * on its event, and its event can be the astronaut coming out or going back
- * in. Eased from there, the close-up came after the clock had stopped: at a
- * stop where an astronaut goes outside the picture swung for a second or two
- * (the camera turning at up to 137 degrees a second, the craft growing from
- * about 40 to 560 pixels), and at the stop where they are back inside the
- * craft shrank to a dot with them still outside, never seen going in. So on a
- * tour's trip to a stop where the craft has an astronaut outside, the
- * close-up comes in over the trip's last seconds and is all there as the
- * clock stops; the astronaut then comes out under the stop's own card. And
- * at a stop the clock came to rest on, the close-up stays until the stop is
- * left, so the astronaut is seen going back in; it then eases out.
+ * As the clock plays (Explore) it comes in when the hatch opens and goes when
+ * it is shut, easing in real time. A guided tour's stop rests on its event,
+ * and its event can be the hatch opening, the astronaut coming out or going
+ * back in, or the hatch shutting. Eased from there, the close-up came after
+ * the clock had stopped: at a stop where an astronaut goes outside the
+ * picture swung for a second or two (the camera turning at up to 137 degrees
+ * a second, the craft growing from about 40 to 560 pixels), and at the stop
+ * where they are back inside the craft shrank to a dot with them still
+ * outside, never seen going in. So on a tour's trip to a stop on a spacewalk,
+ * the close-up comes in over the trip's last seconds and is all there as the
+ * clock stops; the hatch then opens, or the astronaut comes out, under the
+ * stop's own card. And at a stop the clock came to rest on, the close-up
+ * stays until the stop is left, so the astronaut is seen going back in and
+ * the hatch shutting; it then eases out. Counted from the first astronaut
+ * out, as it was, the stops where the hatch opens or is shut again (Gemini
+ * 4's "The hatch opens" and "The stubborn hatch") showed the craft 35 to 80
+ * pixels long, its hatch too small to see.
  */
 
 import type { Quaternion, Vector3 } from 'three';
@@ -32,13 +38,37 @@ export const SPACEWALK_SECONDS = 0.7;
  */
 const ARRIVED_SECONDS = 1;
 
+/** A spacewalk under way this many mission seconds before a tour's stop, and over at it, ends there (see walkAtStop). */
+const ENDS_BEFORE_SECONDS = 1e-3;
+
+/** The shapes of a craft, as its model (ShipModel) has them, for what a stop's close-up is for. */
+export interface WalkShapes {
+  /** Index of the shape in force at a mission time, or -1 before the first. */
+  shapeAt(time: number): number;
+  /** True when that shape has a hatch open (see hatchOpenIn in vehicles.ts). */
+  hatchOpen(index: number): boolean;
+}
+
+/**
+ * The shape whose spacewalk a tour's stop at mission time `at` is seen close
+ * up for: the one there, when its hatch is open; else the one just before,
+ * when the hatch shuts at the stop (so the astronaut is seen back inside, and
+ * the hatch shutting, under the stop's card); else -1, for none.
+ */
+export function walkAtStop(shapes: WalkShapes, at: number): number {
+  const there = shapes.shapeAt(at);
+  if (shapes.hatchOpen(there)) return there;
+  const before = shapes.shapeAt(at - ENDS_BEFORE_SECONDS);
+  return shapes.hatchOpen(before) ? before : -1;
+}
+
 /** The close-up as it is drawn, kept from frame to frame. */
 export interface CloseUp {
   /** How far it is drawn close up, 0 to 1. */
   level: number;
   /** Where it is heading now: 1 or 0, or held where it is. */
   wanted: number;
-  /** On a trip to a stop with an astronaut outside: when its ease in began and is to end (frame time, ms), and from what level; NaN when none. */
+  /** On a trip to a stop on a spacewalk: when its ease in began and is to end (frame time, ms), and from what level; NaN when none. */
   rampMs: number;
   rampEndMs: number;
   rampFrom: number;
@@ -84,28 +114,27 @@ export interface CloseUpFrame {
   reducedMotion: boolean;
   /** True while the ship view shows its craft at its true place (not another view, not its time-lapse). */
   shown: boolean;
-  /** True when that craft has an astronaut outside now. */
+  /** True when that craft is on a spacewalk now: its hatch open (see hatchOpenIn in vehicles.ts). */
   walking: boolean;
   /**
    * The tour's stop ahead (see Stage.expectStop), while the clock runs toward
    * it in the ship view: its mission time, when the close-up is to be all
    * there (frame time, ms: by the time the clock is due there, less what the
    * model's own easing to its size needs), and whether the craft followed
-   * then has an astronaut outside
-   * there, or until it gets there (one who goes back in at the stop); false
-   * when the ship view will follow another craft there. Null when there is
-   * none.
+   * then is on a spacewalk there, or until it gets there (the hatch shuts at
+   * the stop; see walkAtStop); false when the ship view will follow another
+   * craft there. Null when there is none.
    */
   stop: { at: number; readyMs: number; walks: boolean } | null;
 }
 
 /**
  * Step the close-up to this frame, and return its level. On a trip to a stop
- * with an astronaut outside it comes in over the `leadSeconds` before it is
- * to be all there (or from when the stop is told, if that is later, or from
- * when an astronaut comes out on the way, if that is sooner), linear in
- * level, which the close-up eases again, so it starts and ends at rest;
- * leaving a stop it was held at, it goes out over as long again.
+ * on a spacewalk it comes in over the `leadSeconds` before it is to be all
+ * there (or from when the stop is told, if that is later, or from when the
+ * spacewalk begins on the way, if that is sooner), linear in level, which
+ * the close-up eases again, so it starts and ends at rest; leaving a stop it
+ * was held at, it goes out over as long again.
  */
 export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: number): number {
   const wasHeld = closeUp.held;
@@ -137,10 +166,10 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
     ? target
     : closeUp.level + (target - closeUp.level) * (1 - Math.exp(-frame.dt / SPACEWALK_SECONDS));
 
-  // On a trip to a stop with an astronaut outside: all of it there as the clock stops. It comes in
-  // over the lead, or from when an astronaut comes out on the way if that is sooner (Gemini 4's
-  // stands up in the hatch first), done by the stop; one who comes out a long way off brings it in
-  // over the lead from then.
+  // On a trip to a stop on a spacewalk: all of it there as the clock stops. It comes in over the
+  // lead, or from when the spacewalk begins on the way if that is sooner (Gemini 4's did, with its
+  // pilot standing in the hatch, before its open hatch counted), done by the stop; one that begins a
+  // long way off brings it in over the lead from then.
   const stop = frame.stop;
   let ramping = false;
   if (stop && stop.walks && !atOnce && frame.shown) {
@@ -171,8 +200,9 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
       level = closeUp.leaveFrom * (1 - Math.max(0, share));
     }
   }
-  // Held at a stop, or on the way to one with an astronaut outside: never less close up than it
-  // is (an astronaut going back in is seen from it, and one still outside has no move at all).
+  // Held at a stop, or on the way to one on a spacewalk: never less close up than it is (an
+  // astronaut going back in, or the hatch shutting, is seen from it, and a spacewalk still under
+  // way has no move at all).
   const holds = closeUp.held || arriving || (stop?.walks === true && !atOnce && frame.shown);
   if (holds) level = Math.max(level, closeUp.level);
 

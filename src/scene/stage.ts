@@ -124,7 +124,7 @@ import {
   type PathLine,
 } from './path-lines';
 import type { SceneBox, SceneReport } from './report';
-import { closeUpAtRest, stepCloseUp, turnForWalk } from './spacewalk';
+import { closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
 import { createStarfield, type Starfield } from './stars';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
@@ -521,13 +521,15 @@ const HIDDEN_FADE_SECONDS = 0.25;
  */
 const LEAP_STORY_SECONDS = 0.3;
 /*
- * A spacewalk: the ship view draws the followed craft close up while its
- * parts include a spacewalker, so the figure, its tether, and the open
- * hatch can be seen, and eases back when the walk ends. The craft and the
- * figure then reach this share of the clear area's smaller side from the
- * middle of the view. The camera stays where it is, so near Earth the
- * horizon stays in frame. How far it is drawn so, and when, is in
- * spacewalk.ts (stepCloseUp; SPACEWALK_SECONDS there).
+ * A spacewalk: the ship view draws the followed craft close up from its
+ * hatch opening to its closing (ShipModel.hatchOpen: an astronaut outside
+ * or standing in the hatch, or the hatch open with no one out), so the open
+ * hatch, the figure and its tether can be seen, and eases back when the
+ * hatch is shut. The craft and the figure then reach this share of the clear
+ * area's smaller side from the middle of the view, framed alike through the
+ * whole spacewalk (ShipModel.frameSpacewalks). The camera stays where it is,
+ * so near Earth the horizon stays in frame. How far it is drawn so, and
+ * when, is in spacewalk.ts (stepCloseUp; SPACEWALK_SECONDS there).
  */
 const SPACEWALK_REACH_SHARE = 0.4;
 /** The ship view's camera during a spacewalk, in the ship's frame (as CHASE_OFFSET): a little behind and above, mostly to the side. */
@@ -543,11 +545,12 @@ const SPACEWALK_VIEW = new Vector3(-0.3, 0.32, 0.9).normalize();
  */
 const SPACEWALK_TURN = new Quaternion().setFromUnitVectors(CHASE_OFFSET, SPACEWALK_VIEW);
 /**
- * On a tour's trip to a stop where the craft followed has an astronaut
- * outside, the close-up comes in from this many seconds before the clock
- * stops, as the chase turns to its frame at the stop (CHASE_STOP_SECONDS), so
- * the two are one move and both at rest as the clock stops. Begun once the
- * clock had stopped, it swung the picture at up to 137 degrees a second.
+ * On a tour's trip to a stop where the craft followed is on a spacewalk
+ * (its hatch open), the close-up comes in from this many seconds before
+ * the clock stops, as the chase turns to its frame at the stop
+ * (CHASE_STOP_SECONDS), so the two are one move and both at rest as the
+ * clock stops. Begun once the clock had stopped, it swung the picture at up
+ * to 137 degrees a second.
  */
 const SPACEWALK_STOP_SECONDS = CHASE_STOP_SECONDS;
 /**
@@ -557,8 +560,6 @@ const SPACEWALK_STOP_SECONDS = CHASE_STOP_SECONDS;
  * by about an eighth for a second after.
  */
 const SPACEWALK_SETTLE_SECONDS = 0.5;
-/** A spacewalk under way this many mission seconds before a tour's stop, and over at it, ends there (see stepWalk). */
-const WALK_BEFORE_SECONDS = 1e-3;
 /** The Earth view of an Earth-orbit flight looks at the orbit from this many degrees off its axis, toward the ship. */
 const ORBIT_VIEW_TILT_DEG = 70;
 /** A ship this many body radii up (or less) counts as near that body for the Earth and Moon views. */
@@ -3320,7 +3321,7 @@ export class Stage implements Director {
   /** The ship view's chase as it will be at chaseAt, looking at the chased ship as it will be then, into `out` (see fixedEnd). */
   private chaseRestPose(out: OrientedPose): OrientedPose {
     out.target.copy(this.chaseSubject().position);
-    // A stop with an astronaut outside is reached in its close-up's view (see stepWalk).
+    // A stop on a spacewalk (its hatch open) is reached in its close-up's view (see stepWalk).
     const walk = this.chaseAt === null ? this.walk.level : this.walkViewAt(this.chaseAt);
     out.position.copy(out.target).add(this.destinationOffset(this.v1, walk));
     this.desiredUp(out.up);
@@ -3353,7 +3354,7 @@ export class Stage implements Director {
     this.chaseForward.copy(this.dryForward);
     out.distance = this.chaseAutoDistance(pose);
     out.pose.target.copy(pose.position);
-    // A stop with an astronaut outside is seen in its close-up's view (see stepWalk).
+    // A stop on a spacewalk (its hatch open) is seen in its close-up's view (see stepWalk).
     const walk = this.walkViewAt(at);
     turnForWalk(out.pose.position.copy(this.chaseDirection), SPACEWALK_TURN, walk, this.walkTurn)
       .applyQuaternion(frame)
@@ -5115,10 +5116,11 @@ export class Stage implements Director {
    * Step the ship view's spacewalk close-up (see stepCloseUp in spacewalk.ts),
    * each frame before the camera is placed, so the camera's turn to the
    * spacewalk's view (see destinationOffset) and the model's size agree on
-   * every frame. In Explore it comes and goes with the astronaut. On a tour's
-   * trip to a stop where the craft has an astronaut outside, it comes in over
-   * the trip's last SPACEWALK_STOP_SECONDS (or what is left of them once the
-   * camera is back on the chase from a time-lapse), framed for that
+   * every frame. A spacewalk runs from the hatch opening to its closing
+   * (ShipModel.hatchOpen). In Explore it comes and goes with the open hatch.
+   * On a tour's trip to a stop on a spacewalk (see walkAtStop), it comes in
+   * over the trip's last SPACEWALK_STOP_SECONDS (or what is left of them once
+   * the camera is back on the chase from a time-lapse), framed for that
    * spacewalk; at a stop the clock came to rest on close up, it stays until
    * the stop is left. It does not come in while the steady fast-forward view
    * has the camera; a move out of that view to the stop heads for the
@@ -5130,7 +5132,7 @@ export class Stage implements Director {
     const view = this.viewNow === 'spacecraft' && model !== undefined && this.followed.exists;
     const now = view ? model.shapeAt(t) : -1;
     // Drawn at its true place: in a time-lapse its stand-in glides round the ring instead.
-    const walking = view && this.followed.fastForward < 0.5 && model.hasWalker(now);
+    const walking = view && this.followed.fastForward < 0.5 && model.hatchOpen(now);
     // The camera on the chase, or on its way there from a time-lapse's steady view (a move out of
     // it heads for the stop's close-up, see chaseRestPose; a dissolve out of it is under a faded
     // picture), not in that view.
@@ -5167,12 +5169,11 @@ export class Stage implements Director {
       this.player.playing &&
       t < at &&
       this.followedAt(at) === this.followed;
-    // The spacewalk at the stop: one under way there, or one that ends there (the astronaut goes
-    // back in under the stop's card, seen close up).
-    let there = usable ? model.shapeAt(at) : -1;
-    if (usable && !model.hasWalker(there)) there = model.shapeAt(at - WALK_BEFORE_SECONDS);
+    // The spacewalk at the stop: one under way there, or one that ends there (the astronaut is back
+    // in, and the hatch shuts, under the stop's card, seen close up).
+    const there = usable ? walkAtStop(model, at) : -1;
     const readyMs = this.walkStopMs - SPACEWALK_SETTLE_SECONDS * 1000;
-    const stop = usable ? { at, readyMs, walks: model.hasWalker(there) } : null;
+    const stop = usable ? { at, readyMs, walks: there >= 0 } : null;
     const level = stepCloseUp(
       this.walk,
       {
@@ -5188,9 +5189,9 @@ export class Stage implements Director {
       },
       SPACEWALK_STOP_SECONDS - SPACEWALK_SETTLE_SECONDS,
     );
-    // The spacewalk it frames: the stop's ahead while it comes in for it (an astronaut may come
-    // out on the way, as Gemini 4's stands up in the hatch first), else the one under way, else
-    // the one it is held at or easing out from.
+    // The spacewalk it frames (each frames alike from its hatch opening to its closing, see
+    // ShipModel.frameSpacewalks): the stop's ahead while it comes in for it (a spacewalk may begin
+    // on the way), else the one under way, else the one it is held at or easing out from.
     const coming =
       stop?.walks === true && !Number.isNaN(this.walk.rampMs) && this.walk.rampFrom < 1;
     if (model && (coming || walking)) {
@@ -5205,16 +5206,14 @@ export class Stage implements Director {
   /**
    * How far the ship view's camera is turned to the spacewalk's view (see
    * SPACEWALK_VIEW) at a tour's stop at mission time `at`: all the way when
-   * the craft followed then has an astronaut outside then, or until then
-   * (see stepWalk, which brings the close-up in by then); none otherwise.
+   * the craft followed then is on a spacewalk then, or until then (see
+   * walkAtStop, and stepWalk, which brings the close-up in by then); none
+   * otherwise.
    */
   private walkViewAt(at: number): number {
     const model = this.fleet?.ships[this.ships.indexOf(this.followedAt(at))];
     if (!model) return 0;
-    const walks =
-      model.hasWalker(model.shapeAt(at)) ||
-      model.hasWalker(model.shapeAt(at - WALK_BEFORE_SECONDS));
-    return walks ? 1 : 0;
+    return walkAtStop(model, at) >= 0 ? 1 : 0;
   }
 
   private updateFleet(dt: number, snap: boolean): void {
