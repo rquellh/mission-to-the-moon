@@ -7,14 +7,24 @@ import {
   InterleavedBufferAttribute,
   Mesh,
   NotEqualStencilFunc,
+  Object3D,
   ReplaceStencilOp,
   ShaderMaterial,
+  Uint16BufferAttribute,
   Vector2,
   Vector3,
 } from 'three';
 import type { Polyline } from '../sim';
 import { PATH_FUTURE_OPACITY, PATH_WAY_OPACITY, PATH_WIDTH_PX } from './config';
-import { MAX_ORBIT_STAYS, sampleIndexAt, stayAt, valueAtIndex, wayDimming } from './path-fade';
+import {
+  MAX_ORBIT_STAYS,
+  partsDrawn,
+  sampleIndexAt,
+  segmentsDrawn,
+  stayAt,
+  valueAtIndex,
+  wayDimming,
+} from './path-fade';
 
 /**
  * A ship's path as a line of steady on-screen width. The vertex shader
@@ -26,6 +36,10 @@ import { MAX_ORBIT_STAYS, sampleIndexAt, stayAt, valueAtIndex, wayDimming } from
  * caps, segments trimmed at the camera plane). A stencil test draws each
  * pixel of a path once, so overlapping orbits do not pile up, and the part
  * already flown, drawn first, wins where the two overlap.
+ *
+ * The line is drawn in parts of PART_SEGMENTS segments, one after another
+ * in order along the path, and a part the fade leaves with nothing to show
+ * is not drawn at all (see segmentsDrawn in path-fade.ts).
  */
 
 const vertexShader = /* glsl */ `
@@ -43,6 +57,7 @@ const vertexShader = /* glsl */ `
   attribute float revStart;
   attribute float revEnd;
   attribute float runStart;
+  attribute float sampleStart;
 
   varying vec2 vUv;
   varying float vSample;
@@ -66,7 +81,8 @@ const vertexShader = /* glsl */ `
     vec4 end = modelViewMatrix * vec4(placeEnd, 1.0);
 
     // Sample index along the path: this segment runs from sample i to i + 1.
-    vSample = float(gl_InstanceID) + (position.y < 0.5 ? 0.0 : 1.0);
+    // Read from the segment, as each part of the line counts its instances from 0.
+    vSample = sampleStart + (position.y < 0.5 ? 0.0 : 1.0);
     vRev = position.y < 0.5 ? revStart : revEnd;
     // The whole segment fades with the stretch its first sample is in.
     vRun = runStart;
@@ -142,6 +158,9 @@ const fragmentShader = /* glsl */ `
   varying float vRun;
   varying vec3 vPlace;
 
+  // Which parts of the line can show anything at all is worked out from the
+  // same values by segmentsDrawn (path-fade.ts), and the rest are not drawn:
+  // a change to what this throws away must be made there too.
   void main() {
     #include <logdepthbuf_fragment>
 
@@ -215,6 +234,14 @@ const ringFragmentShader = /* glsl */ `
 const MAX_HIDDEN = 4;
 const MAX_RUNS = MAX_ORBIT_STAYS;
 
+/**
+ * Segments in each part of a line (see segmentsDrawn in path-fade.ts). A lap
+ * of a low orbit is drawn with 48 to about 100 segments (see src/sim/build.ts;
+ * Gemini 7 has about 100), so the lap or so a stay in orbit shows takes a few
+ * parts, and every part drawn costs a draw of its own.
+ */
+export const PART_SEGMENTS = 64;
+
 /** Corner layout of one segment: a quad with a cap at each end (as in three's LineSegmentsGeometry). */
 const QUAD_POSITIONS = [
   -1, 2, 0, 1, 2, 0, -1, 1, 0, 1, 1, 0, -1, 0, 0, 1, 0, 0, -1, -1, 0, 1, -1, 0,
@@ -260,9 +287,22 @@ export interface PathReturns {
 }
 
 export interface PathLine {
-  readonly mesh: Mesh;
+  /**
+   * The line, as its parts (see PART_SEGMENTS) under one object, to add to
+   * the scene. Its own renderOrder means nothing to the renderer, which
+   * orders each part by the part's: set it with setRenderOrder.
+   */
+  readonly mesh: Object3D;
   /** Mission time at each sample. */
   readonly times: Float64Array;
+  /**
+   * Where the line comes in the drawing order (see Object3D.renderOrder):
+   * every part takes it. Parts that tie are drawn in the order they were
+   * made, one after another along the path, as one mesh drew its segments:
+   * the part already flown first, so the stencil test lets it win where the
+   * line overlaps itself.
+   */
+  setRenderOrder(order: number): void;
   setMix(mix: number): void;
   /** Light the line up to mission time t. */
   setTime(t: number): void;
@@ -297,19 +337,10 @@ export function createPathLine(
   fade: PathFade | null = null,
   returns: PathReturns | null = null,
 ): PathLine {
-  const geometry = new InstancedBufferGeometry();
-  geometry.setIndex(QUAD_INDEX);
-  geometry.setAttribute('position', new Float32BufferAttribute(QUAD_POSITIONS, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(QUAD_UVS, 2));
-
   // Each instance is one segment; its start and end read consecutive samples
   // straight from the model's arrays.
   const readable = new InstancedInterleavedBuffer(polyline.readablePositions, 3, 1);
   const real = new InstancedInterleavedBuffer(polyline.truePositions, 3, 1);
-  geometry.setAttribute('instanceStart', new InterleavedBufferAttribute(readable, 3, 0));
-  geometry.setAttribute('instanceEnd', new InterleavedBufferAttribute(readable, 3, 3));
-  geometry.setAttribute('trueStart', new InterleavedBufferAttribute(real, 3, 0));
-  geometry.setAttribute('trueEnd', new InterleavedBufferAttribute(real, 3, 3));
 
   const times = polyline.times;
   const n = times.length;
@@ -323,12 +354,15 @@ export function createPathLine(
     bounds.push(new Vector2(valueAtIndex(revolutions, first), valueAtIndex(revolutions, last)));
   }
   while (bounds.length < MAX_RUNS) bounds.push(new Vector2(0, 0));
-  const revs = new InstancedInterleavedBuffer(Float32Array.from(revolutions), 1, 1);
-  geometry.setAttribute('revStart', new InterleavedBufferAttribute(revs, 1, 0));
-  geometry.setAttribute('revEnd', new InterleavedBufferAttribute(revs, 1, 1));
-  geometry.setAttribute(
-    'runStart',
-    new InterleavedBufferAttribute(new InstancedInterleavedBuffer(runOf, 1, 1), 1, 0),
+  // As the shader reads them, in 32-bit numbers.
+  const revolutionsDrawn = Float32Array.from(revolutions);
+  const revs = new InstancedInterleavedBuffer(revolutionsDrawn, 1, 1);
+  const runsOf = new InstancedInterleavedBuffer(runOf, 1, 1);
+  // Each sample's index along the path, for the segment it starts.
+  const sampleIndices = new InstancedInterleavedBuffer(
+    Float32Array.from({ length: n }, (_, i) => i),
+    1,
+    1,
   );
 
   let samples = n;
@@ -343,7 +377,7 @@ export function createPathLine(
     }
   }
   while (gaps.length < MAX_HIDDEN) gaps.push(new Vector2(-2, -2));
-  geometry.instanceCount = Math.max(0, samples - 1);
+  const segments = Math.max(0, samples - 1);
 
   const material = new ShaderMaterial({
     uniforms: {
@@ -381,15 +415,50 @@ export function createPathLine(
     stencilZPass: ReplaceStencilOp,
   });
 
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
+  // The parts, in order along the path: each reads its own segments of the
+  // shared arrays (its attributes start at its first segment) and shares the
+  // corners of a segment and the material.
+  const quadIndex = new Uint16BufferAttribute(QUAD_INDEX, 1);
+  const quadPositions = new Float32BufferAttribute(QUAD_POSITIONS, 3);
+  const quadUvs = new Float32BufferAttribute(QUAD_UVS, 2);
+  const parts: Mesh[] = [];
+  for (let first = 0; first < segments; first += PART_SEGMENTS) {
+    const geometry = new InstancedBufferGeometry();
+    geometry.setIndex(quadIndex);
+    geometry.setAttribute('position', quadPositions);
+    geometry.setAttribute('uv', quadUvs);
+    geometry.setAttribute('instanceStart', new InterleavedBufferAttribute(readable, 3, 3 * first));
+    geometry.setAttribute(
+      'instanceEnd',
+      new InterleavedBufferAttribute(readable, 3, 3 * first + 3),
+    );
+    geometry.setAttribute('trueStart', new InterleavedBufferAttribute(real, 3, 3 * first));
+    geometry.setAttribute('trueEnd', new InterleavedBufferAttribute(real, 3, 3 * first + 3));
+    geometry.setAttribute('revStart', new InterleavedBufferAttribute(revs, 1, first));
+    geometry.setAttribute('revEnd', new InterleavedBufferAttribute(revs, 1, first + 1));
+    geometry.setAttribute('runStart', new InterleavedBufferAttribute(runsOf, 1, first));
+    geometry.setAttribute('sampleStart', new InterleavedBufferAttribute(sampleIndices, 1, first));
+    geometry.instanceCount = Math.min(PART_SEGMENTS, segments - first);
+    const part = new Mesh(geometry, material);
+    part.frustumCulled = false;
+    part.name = 'Path part';
+    parts.push(part);
+  }
+
+  const mesh = new Object3D();
   mesh.name = 'Path';
+  if (parts.length > 0) mesh.add(...parts);
 
   const uniforms = material.uniforms as {
     uMix: { value: number };
     uNow: { value: number };
     uRevNow: { value: number };
     uOpacity: { value: number };
+    uHidden: { value: Vector2[] };
+    uRunBounds: { value: Vector2[] };
+    uFutureFade: { value: Vector2 };
+    uPastFade: { value: Vector3 };
+    uGoneFade: { value: Vector2 };
     uRunNow: { value: number };
     uLapShown: { value: number };
     uWay: { value: Vector2 };
@@ -417,6 +486,29 @@ export function createPathLine(
     uniforms.uReturnRadius.value = center.radius;
   };
 
+  // Draw only the parts holding a segment that can show anything, worked out
+  // from the values the shader reads now (see segmentsDrawn): after every
+  // change to one of them.
+  const shown = parts.map(() => true);
+  const showParts = (): void => {
+    const drawn = segmentsDrawn({
+      segments,
+      revolutions: revolutionsDrawn,
+      stays: runs,
+      bounds: uniforms.uRunBounds.value,
+      revolutionsNow: uniforms.uRevNow.value,
+      stayNow: uniforms.uRunNow.value,
+      future: uniforms.uFutureFade.value,
+      past: uniforms.uPastFade.value,
+      gone: uniforms.uGoneFade.value,
+      lapShown: uniforms.uLapShown.value,
+      opacity: uniforms.uOpacity.value,
+      hidden: uniforms.uHidden.value,
+    });
+    partsDrawn(drawn, PART_SEGMENTS, shown);
+    for (let k = 0; k < parts.length; k += 1) (parts[k] as Mesh).visible = shown[k] === true;
+  };
+
   const lightTo = (index: number): void => {
     lastIndex = index;
     uniforms.uNow.value = index;
@@ -425,17 +517,26 @@ export function createPathLine(
     const way = wayDimming(runs, revolutions, index);
     uniforms.uWay.value.set(way.before, way.dim);
     returnTo(index);
+    showParts();
   };
+  showParts();
 
   return {
     mesh,
     times,
+    setRenderOrder(order) {
+      for (const part of parts) part.renderOrder = order;
+    },
     setOpacity(opacity) {
+      if (opacity === uniforms.uOpacity.value) return;
       uniforms.uOpacity.value = opacity;
       mesh.visible = opacity > 0.005;
+      showParts();
     },
-    setLapShown(shown) {
-      uniforms.uLapShown.value = shown;
+    setLapShown(lapShown) {
+      if (lapShown === uniforms.uLapShown.value) return;
+      uniforms.uLapShown.value = lapShown;
+      showParts();
     },
     setReturnShown(shown) {
       if (shown === returnShown) return;
@@ -453,7 +554,7 @@ export function createPathLine(
       uniforms.resolution.value.set(width, height);
     },
     dispose() {
-      geometry.dispose();
+      for (const part of parts) part.geometry.dispose();
       material.dispose();
     },
   };
@@ -488,6 +589,7 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
   geometry.setAttribute('revStart', new InterleavedBufferAttribute(zeros, 1, 0));
   geometry.setAttribute('revEnd', new InterleavedBufferAttribute(zeros, 1, 0));
   geometry.setAttribute('runStart', new InterleavedBufferAttribute(zeros, 1, 0));
+  geometry.setAttribute('sampleStart', new InterleavedBufferAttribute(zeros, 1, 0));
   geometry.instanceCount = 0;
 
   const material = new ShaderMaterial({

@@ -1759,7 +1759,7 @@ export class Stage implements Director {
         this.returnsOf(polyline),
       );
       this.lineOf.set(ship, line);
-      line.mesh.renderOrder = 1 + i;
+      line.setRenderOrder(1 + i);
       line.setResolution(this.cssWidth, this.cssHeight);
       this.lines.push(line);
       this.scene.add(line.mesh);

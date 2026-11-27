@@ -4,9 +4,10 @@
  * are stays in orbit, faded lap by lap (orbitStays; the fading itself is
  * PathFade in path-lines.ts, its distances ORBIT_FADE in stage.ts), which
  * one the craft is in (stayAt), how dim the way in to it is drawn
- * (wayDimming), and how
+ * (wayDimming), how
  * to read a value of the path at a point between two samples
- * (sampleIndexAt, valueAtIndex).
+ * (sampleIndexAt, valueAtIndex), and which parts of a line the fade leaves
+ * with nothing to show, so they are not drawn at all (segmentsDrawn).
  *
  * Why every stay in orbit fades. The scene's frame turns with the Moon (see
  * src/sim/frames.ts), so each lap of an orbit is drawn a little turned from
@@ -211,4 +212,212 @@ export function valueAtIndex(values: ArrayLike<number>, index: number): number {
   const a = values[i] as number;
   const b = values[i + 1] as number;
   return a + (b - a) * (index - i);
+}
+
+/*
+ * Which parts of a line can show anything. A ship's line is drawn one
+ * segment (sample i to sample i + 1) at a time, and a segment costs about
+ * the same to draw whether its pixels show or the shader throws them all
+ * away; in a stay in orbit nearly every lap is thrown away (only the lap
+ * through the craft shows), so a long flight paid for its whole path every
+ * frame: Gemini 7's line is about 21,000 segments, for the one lap it shows.
+ * So a line is drawn in parts (see PathLine in path-lines.ts), and a part
+ * none of whose segments can show is not drawn at all (segmentsDrawn).
+ */
+
+/**
+ * A line, or a stretch of it, less opaque than this is taken to show nothing:
+ * half the opacity under which the line's shader throws a pixel away (0.01),
+ * to be sure.
+ */
+export const HIDDEN_ALPHA = 0.005;
+
+/**
+ * Segments kept drawn at each end of a stretch that segmentsDrawn leaves
+ * out, so rounding never cuts a pixel that shows: the shader holds
+ * revolutions and now in 32-bit numbers, and blends them across each
+ * segment.
+ */
+export const DRAWN_MARGIN_SEGMENTS = 4;
+
+/** A pair of values, as a shader's vec2 (three's Vector2 is one). */
+interface Pair {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The fade in force on a line, as its fragment shader reads it (see
+ * path-lines.ts): each field is the value of the uniform or attribute named,
+ * so what is left out follows the fade the shader draws, whatever the view.
+ */
+export interface FadeInForce {
+  /** The line's segments, its instances (fewer than its samples less one when a hidden stretch ends it). */
+  readonly segments: number;
+  /** Revolutions flown at each sample (revStart and revEnd). */
+  readonly revolutions: ArrayLike<number>;
+  /** The stays in orbit, in order along the path, as sample ranges [first, last] (runStart). */
+  readonly stays: ReadonlyArray<readonly [number, number]>;
+  /** Each stay's revolutions at its first and last sample (uRunBounds). */
+  readonly bounds: ArrayLike<Pair>;
+  /** Revolutions flown where the line is lit up to (uRevNow). */
+  readonly revolutionsNow: number;
+  /** The stay the line is lit up to, or -1 (uRunNow). */
+  readonly stayNow: number;
+  /** uFutureFade, uPastFade and uGoneFade (see PathFade in path-lines.ts). */
+  readonly future: Pair;
+  readonly past: Pair & { readonly z: number };
+  readonly gone: Pair;
+  /** How much the stay the line is lit up to shows under its fast-forward ring (uLapShown). */
+  readonly lapShown: number;
+  /** The whole line's opacity (uOpacity). */
+  readonly opacity: number;
+  /** Stretches of fractional sample index another ship's line draws, (x, y) each; unused ones lie before the path (uHidden). */
+  readonly hidden: ArrayLike<Pair>;
+}
+
+/**
+ * The segments of a line that can show anything, as ranges [first, last]
+ * in order along it; every other segment is certain to have every pixel
+ * thrown away by the line's fragment shader. This mirrors that shader's fade
+ * (path-lines.ts) and must be changed with it: what it leaves out is
+ *
+ * - the whole line, faded below HIDDEN_ALPHA;
+ * - in a stay in orbit, laps more than `future.y` revolutions ahead of now,
+ *   and more than `gone.y` behind (or `past.y`, when the laps behind dim to
+ *   nothing), now held to the stay's ends, as the shader counts;
+ * - the stay the line is lit up to while its fast-forward ring stands for
+ *   it, faded below HIDDEN_ALPHA (see setLapShown);
+ * - a stretch another ship's line draws.
+ *
+ * The rest of what the shader does only dims, or (the return fade) hides by
+ * distance from a body, which a check per part cannot know cheaply: those
+ * segments are drawn, and the shader throws away what it should, as before.
+ * Each stretch left out keeps `margin` segments drawn at each end.
+ */
+export function segmentsDrawn(
+  fade: FadeInForce,
+  margin = DRAWN_MARGIN_SEGMENTS,
+): Array<[number, number]> {
+  const last = fade.segments - 1;
+  if (last < 0 || fade.opacity < HIDDEN_ALPHA) return [];
+  let drawn: Array<[number, number]> = [];
+  // Outside the stays nothing fades; in each, the laps either side of now.
+  let next = 0;
+  fade.stays.forEach(([stayFirst, stayLast], k) => {
+    const start = Math.max(0, stayFirst);
+    const end = Math.min(last, stayLast);
+    if (start > end) return;
+    if (next < start) drawn.push([next, start - 1]);
+    next = Math.max(next, end + 1);
+    const shown = lapsDrawn(fade, k, start, end, margin);
+    if (shown) drawn.push(shown);
+  });
+  if (next <= last) drawn.push([next, last]);
+  // The shader throws away a pixel strictly inside a hidden stretch, so a
+  // segment from i to i + 1 goes when i is past the stretch's start and
+  // i + 1 short of its end.
+  for (let h = 0; h < fade.hidden.length; h += 1) {
+    const { x, y } = fade.hidden[h] as Pair;
+    drawn = without(drawn, Math.floor(x) + 1 + margin, Math.ceil(y) - 2 - margin);
+  }
+  return joined(drawn);
+}
+
+/**
+ * The segments of stay `k` (segments `start` to `end`) that can show
+ * anything, or null for none: a segment runs from revolutions[i] to
+ * revolutions[i + 1], and shows only where some of that lies within the
+ * fade's reach of now (see segmentsDrawn).
+ */
+function lapsDrawn(
+  fade: FadeInForce,
+  k: number,
+  start: number,
+  end: number,
+  margin: number,
+): [number, number] | null {
+  if (k === fade.stayNow && fade.lapShown * fade.opacity < HIDDEN_ALPHA) return null;
+  const bound = fade.bounds[k];
+  if (!bound) return [start, end];
+  const now = Math.min(Math.max(fade.revolutionsNow, bound.x), bound.y);
+  const ahead = fade.future.y;
+  const behind = fade.past.z < HIDDEN_ALPHA ? Math.min(fade.past.y, fade.gone.y) : fade.gone.y;
+  // The first segment whose end is less than `behind` back, and the last whose start is less than `ahead` on.
+  const firstShown = firstAbove(fade.revolutions, now - behind, start + 1, end + 1) - 1;
+  const lastShown = firstAtLeast(fade.revolutions, now + ahead, start, end) - 1;
+  const from = Math.max(start, firstShown - margin);
+  const to = Math.min(end, lastShown + margin);
+  return from <= to ? [from, to] : null;
+}
+
+/** The first index from `from` to `to` whose value is above `value` (to + 1 for none), in a never-decreasing array. */
+function firstAbove(values: ArrayLike<number>, value: number, from: number, to: number): number {
+  let lo = from;
+  let hi = to + 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((values[mid] as number) > value) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** The first index from `from` to `to` whose value is `value` or more (to + 1 for none), in a never-decreasing array. */
+function firstAtLeast(values: ArrayLike<number>, value: number, from: number, to: number): number {
+  let lo = from;
+  let hi = to + 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((values[mid] as number) >= value) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** Ranges [first, last] with `from` to `to` taken out of them (nothing when from > to). */
+function without(
+  ranges: Array<[number, number]>,
+  from: number,
+  to: number,
+): Array<[number, number]> {
+  if (from > to) return ranges;
+  const out: Array<[number, number]> = [];
+  for (const [first, last] of ranges) {
+    if (last < from || first > to) {
+      out.push([first, last]);
+      continue;
+    }
+    if (first < from) out.push([first, from - 1]);
+    if (last > to) out.push([to + 1, last]);
+  }
+  return out;
+}
+
+/** Ranges in order, with those that touch or overlap made one. */
+function joined(ranges: Array<[number, number]>): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const [first, last] of ranges) {
+    const previous = out[out.length - 1];
+    if (previous && first <= previous[1] + 1) previous[1] = Math.max(previous[1], last);
+    else out.push([first, last]);
+  }
+  return out;
+}
+
+/**
+ * Which parts of a line to draw, into `shown` (one entry per part, each
+ * part `partSegments` segments, the last perhaps fewer): those holding any
+ * segment of `ranges` (see segmentsDrawn).
+ */
+export function partsDrawn(
+  ranges: ReadonlyArray<readonly [number, number]>,
+  partSegments: number,
+  shown: boolean[],
+): void {
+  shown.fill(false);
+  for (const [first, last] of ranges) {
+    const to = Math.min(shown.length - 1, Math.floor(last / partSegments));
+    for (let k = Math.max(0, Math.floor(first / partSegments)); k <= to; k += 1) shown[k] = true;
+  }
 }
