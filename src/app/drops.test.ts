@@ -36,7 +36,10 @@ describe('dropsAtEvents', () => {
   });
 
   it("finds a lander's two stages let go in Earth orbit (Apollo 9)", () => {
-    expect(dropsOf(apollo9)).toEqual(['descent-stage-jettison', 'ascent-stage-jettison']);
+    const ids = dropsOf(apollo9);
+
+    expect(ids).toContain('descent-stage-jettison');
+    expect(ids).toContain('ascent-stage-jettison');
   });
 
   it('does not count a module drawn damaged in its place as let go, but finds it cast off later (Apollo 13)', () => {

@@ -7,8 +7,8 @@ export const sources = {
     publisher:
       "NASA Manned Spacecraft Center (NASA's own copy, as saved by the Internet Archive; NASA's link to it no longer works)",
     url: 'https://web.archive.org/web/20250815162504/https://www.nasa.gov/wp-content/uploads/static/history/alsj/a410/A09_MissionReport.pdf',
-    checked: '2026-11-19',
-    use: "Apollo 9 event times (Table 3-I, the sequence of events), the spacewalk's timeline (section 4.2), the rendezvous maneuvers and orbits (section 5 and Table 5-II), positions at each maneuver (Table 7-II), the orbit after each firing (Table 7-III), the entry interface and drogue parachute point (Table 7-IV), the descent stage's fall from orbit (section 7.3.2), and the crew's report of staging (section 10).",
+    checked: '2026-11-27',
+    use: "Apollo 9 event times (Table 3-I, the sequence of events), that its miles are nautical miles (section 2.0), the spacewalk's timeline (section 4.2), the rendezvous maneuvers and orbits (section 5 and Table 5-II), station keeping after undocking and the terminal phase (section 5.3), the launch and the separation from the S-IVB (sections 7.1 and 7.2), positions at each maneuver (Table 7-II), the orbit after each firing (Table 7-III), the descent stage's fall from orbit (section 7.3.2), the service module's separation and the peak load in entry (section 7.4), the entry interface and drogue parachute point (Table 7-IV), the parachutes (section 8.1.2), and the crew's own report of the separation from the S-IVB, the spacewalk, staging, the rendezvous, entry and landing (section 10).",
   },
   'nasa-apollo-9-completes-its-mission': {
     title: '50 Years Ago: Apollo 9 Completes its Mission',
