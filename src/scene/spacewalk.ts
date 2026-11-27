@@ -1,0 +1,205 @@
+/**
+ * The ship view's spacewalk close-up: while the craft it follows has an
+ * astronaut outside, it is drawn larger, from more to the side, centered on
+ * the spacewalk (see Stage.updateFleet). How far it is drawn so, from 0 to 1,
+ * is worked out here, frame by frame.
+ *
+ * As the clock plays (Explore) it comes in when the astronaut does and goes
+ * when they are back inside, easing in real time. A guided tour's stop rests
+ * on its event, and its event can be the astronaut coming out or going back
+ * in. Eased from there, the close-up came after the clock had stopped: at a
+ * stop where an astronaut goes outside the picture swung for a second or two
+ * (the camera turning at up to 137 degrees a second, the craft growing from
+ * about 40 to 560 pixels), and at the stop where they are back inside the
+ * craft shrank to a dot with them still outside, never seen going in. So on a
+ * tour's trip to a stop where the craft has an astronaut outside, the
+ * close-up comes in over the trip's last seconds and is all there as the
+ * clock stops; the astronaut then comes out under the stop's own card. And
+ * at a stop the clock came to rest on, the close-up stays until the stop is
+ * left, so the astronaut is seen going back in; it then eases out.
+ */
+
+import type { Quaternion, Vector3 } from 'three';
+import { easeInOutCubic } from './tween';
+
+/** How quickly the close-up comes and goes as the clock plays, in seconds of real time (at once on a leap of the clock or under reduced motion). */
+export const SPACEWALK_SECONDS = 0.7;
+
+/**
+ * A clock at rest within this many mission seconds of a tour's stop ahead has
+ * come to rest on it (a stop rests on its event, which a trip reaches by a
+ * small seek at most).
+ */
+const ARRIVED_SECONDS = 1;
+
+/** The close-up as it is drawn, kept from frame to frame. */
+export interface CloseUp {
+  /** How far it is drawn close up, 0 to 1. */
+  level: number;
+  /** Where it is heading now: 1 or 0, or held where it is. */
+  wanted: number;
+  /** On a trip to a stop with an astronaut outside: when its ease in began and is to end (frame time, ms), and from what level; NaN when none. */
+  rampMs: number;
+  rampEndMs: number;
+  rampFrom: number;
+  /** The mission time of the tour's stop ahead, as last seen; NaN when none. */
+  stopAt: number;
+  /** Held at a tour's stop the clock came to rest on, until the stop is left. */
+  held: boolean;
+  /** Leaving a stop it was held at: when its ease out began (frame time, ms) and from what level; NaN when not. */
+  leaveMs: number;
+  leaveFrom: number;
+  /** False until the first frame (a link that opens during a spacewalk shows it at once). */
+  primed: boolean;
+}
+
+/** A close-up not drawn. */
+export function closeUpAtRest(): CloseUp {
+  return {
+    level: 0,
+    wanted: 0,
+    rampMs: Number.NaN,
+    rampEndMs: Number.NaN,
+    rampFrom: 0,
+    stopAt: Number.NaN,
+    held: false,
+    leaveMs: Number.NaN,
+    leaveFrom: 0,
+    primed: false,
+  };
+}
+
+/** What the close-up needs to know about one frame. */
+export interface CloseUpFrame {
+  /** Frame time, ms (performance.now's clock, as Stage.expectStop's). */
+  nowMs: number;
+  /** Real seconds since the last frame. */
+  dt: number;
+  /** The mission time now. */
+  time: number;
+  /** True while the clock runs. */
+  playing: boolean;
+  /** True when the clock leapt this frame (a seek: a skip, Back, a step to an event). */
+  leapt: boolean;
+  reducedMotion: boolean;
+  /** True while the ship view shows its craft at its true place (not another view, not its time-lapse). */
+  shown: boolean;
+  /** True when that craft has an astronaut outside now. */
+  walking: boolean;
+  /**
+   * The tour's stop ahead (see Stage.expectStop), while the clock runs toward
+   * it in the ship view: its mission time, when the close-up is to be all
+   * there (frame time, ms: by the time the clock is due there, less what the
+   * model's own easing to its size needs), and whether the craft followed
+   * then has an astronaut outside
+   * there, or until it gets there (one who goes back in at the stop); false
+   * when the ship view will follow another craft there. Null when there is
+   * none.
+   */
+  stop: { at: number; readyMs: number; walks: boolean } | null;
+}
+
+/**
+ * Step the close-up to this frame, and return its level. On a trip to a stop
+ * with an astronaut outside it comes in over the `leadSeconds` before it is
+ * to be all there (or from when the stop is told, if that is later, or from
+ * when an astronaut comes out on the way, if that is sooner), linear in
+ * level, which the close-up eases again, so it starts and ends at rest;
+ * leaving a stop it was held at, it goes out over as long again.
+ */
+export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: number): number {
+  const wasHeld = closeUp.held;
+  // Left: the clock plays again (Next), leaps (Back, a seek), or the view changes.
+  if (closeUp.held && (frame.playing || frame.leapt || !frame.shown)) {
+    closeUp.held = false;
+    if (frame.shown) {
+      closeUp.leaveMs = frame.nowMs;
+      closeUp.leaveFrom = closeUp.level;
+    }
+  }
+  // Coming to rest on the stop a trip was heading for, still close up: held there.
+  let arriving = false;
+  if (frame.stop) closeUp.stopAt = frame.stop.at;
+  else if (!Number.isNaN(closeUp.stopAt)) {
+    const near = Math.abs(frame.time - closeUp.stopAt) < ARRIVED_SECONDS;
+    arriving = near && !frame.leapt && frame.shown && closeUp.level > 0;
+    if (!frame.playing && arriving) closeUp.held = true;
+    // Kept for a frame the clock reaches the stop still running, as it pauses there.
+    if (!arriving || !frame.playing) closeUp.stopAt = Number.NaN;
+  }
+
+  const target = frame.walking ? 1 : 0;
+  // A leap of the clock shows the close-up as it is then, at once; one that leaves a stop held
+  // close up eases out of it, as Next does.
+  const atOnce = !closeUp.primed || frame.reducedMotion || (frame.leapt && !wasHeld);
+  closeUp.primed = true;
+  let level = atOnce
+    ? target
+    : closeUp.level + (target - closeUp.level) * (1 - Math.exp(-frame.dt / SPACEWALK_SECONDS));
+
+  // On a trip to a stop with an astronaut outside: all of it there as the clock stops. It comes in
+  // over the lead, or from when an astronaut comes out on the way if that is sooner (Gemini 4's
+  // stands up in the hatch first), done by the stop; one who comes out a long way off brings it in
+  // over the lead from then.
+  const stop = frame.stop;
+  let ramping = false;
+  if (stop && stop.walks && !atOnce && frame.shown) {
+    const left = stop.readyMs - frame.nowMs;
+    const due = left <= leadSeconds * 1000 || frame.walking;
+    if (Number.isNaN(closeUp.rampMs) && closeUp.level < 1 && due) {
+      closeUp.rampMs = frame.nowMs;
+      closeUp.rampEndMs =
+        left <= 2 * leadSeconds * 1000 ? stop.readyMs : frame.nowMs + leadSeconds * 1000;
+      closeUp.rampFrom = closeUp.level;
+    }
+    if (!Number.isNaN(closeUp.rampMs)) {
+      const span = closeUp.rampEndMs - closeUp.rampMs;
+      const share = span > 0 ? Math.min(1, Math.max(0, (frame.nowMs - closeUp.rampMs) / span)) : 1;
+      level = closeUp.rampFrom + (1 - closeUp.rampFrom) * share;
+      ramping = share < 1;
+    }
+  } else {
+    closeUp.rampMs = Number.NaN;
+  }
+  // Leaving a stop it was held at: out as calmly as it came in.
+  if (!Number.isNaN(closeUp.leaveMs)) {
+    const share = (frame.nowMs - closeUp.leaveMs) / (leadSeconds * 1000);
+    if (share >= 1 || target >= 1 || frame.reducedMotion || !frame.shown) {
+      if (share >= 1 && target < 1) level = target;
+      closeUp.leaveMs = Number.NaN;
+    } else {
+      level = closeUp.leaveFrom * (1 - Math.max(0, share));
+    }
+  }
+  // Held at a stop, or on the way to one with an astronaut outside: never less close up than it
+  // is (an astronaut going back in is seen from it, and one still outside has no move at all).
+  const holds = closeUp.held || arriving || (stop?.walks === true && !atOnce && frame.shown);
+  if (holds) level = Math.max(level, closeUp.level);
+
+  closeUp.wanted = ramping ? 1 : holds ? Math.max(target, closeUp.level) : target;
+  if (Math.abs(level - closeUp.wanted) < 0.002) level = closeUp.wanted;
+  closeUp.level = Math.min(1, Math.max(0, level));
+  return closeUp.level;
+}
+
+/**
+ * Turn a direction in the chase's frame toward a spacewalk's view by a
+ * close-up drawn `walk` of the way: by none of `full` (the turn from the
+ * chase's usual direction to the spacewalk's) at 0 and all of it at 1, eased
+ * as the close-up is; or back again (`undo`). The chase's own direction is
+ * kept without it, so the turn is made once and undone as the close-up goes,
+ * and a visitor's turn of the camera is kept through a spacewalk. `scratch`
+ * is room to work the turn out in.
+ */
+export function turnForWalk(
+  direction: Vector3,
+  full: Quaternion,
+  walk: number,
+  scratch: Quaternion,
+  undo = false,
+): Vector3 {
+  if (walk <= 0) return direction;
+  scratch.identity().slerp(full, easeInOutCubic(Math.min(1, walk)));
+  if (undo) scratch.invert();
+  return direction.applyQuaternion(scratch);
+}

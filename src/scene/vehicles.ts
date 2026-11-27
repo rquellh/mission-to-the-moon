@@ -2093,6 +2093,12 @@ export interface PoseContext {
   glow: number;
   /** How far to center the model on its spacewalk close-up's middle instead of its point on the path, 0 to 1. */
   focus: number;
+  /**
+   * The shape whose spacewalk the close-up centers on, when not the one drawn
+   * (a tour's stop ahead, where the astronaut is still to come out, or a
+   * spacewalk just ended); -1 or left out for the one drawn.
+   */
+  focusShape?: number;
 }
 
 /**
@@ -2974,7 +2980,7 @@ export class ShipModel {
     }
     shape.group.position.y = -pivot;
     // A spacewalk close-up centers between the craft and the figure.
-    const focus = shape.walkerFocus;
+    const focus = (this.shapes[context.focusShape ?? -1] ?? shape).walkerFocus;
     if (focus && context.focus > 0)
       this.spin.position.copy(focus.center).multiplyScalar(-context.focus);
     else this.spin.position.set(0, 0, 0);
