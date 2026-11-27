@@ -46,8 +46,8 @@ describe('dropsAtEvents', () => {
     expect(ids).toContain('service-module-separation');
   });
 
-  it('finds none where a part comes off at no event (Gemini 3)', () => {
-    expect(dropsOf(gemini3)).toEqual([]);
+  it('counts a part only where an event is at its change (Gemini 3: the first stage has a stop, the second stage and the sections let go before entry do not)', () => {
+    expect(dropsOf(gemini3)).toEqual(['first-stage-falls-away']);
   });
 
   it('finds none when no event is at the change', () => {
