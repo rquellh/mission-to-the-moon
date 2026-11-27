@@ -15,10 +15,13 @@
  * Section 2.0). Liftoff itself came 0.67 seconds later.
  *
  * Unit conversions in the text (nautical miles to miles and kilometers, feet
- * per second to miles and kilometers per hour) and Eastern times worked out
- * from GMT are our arithmetic on the cited values. So is writing durations
- * of a minute or more as minutes and seconds: the source's 246.9 seconds is
- * "4 minutes 6.9 seconds" here.
+ * per second to miles and kilometers per hour, feet to meters) and Eastern
+ * times worked out from GMT are our arithmetic on the cited values. So is
+ * writing durations of a minute or more as minutes and seconds: the source's
+ * 246.9 seconds is "4 minutes 6.9 seconds" here. So is a gap between two
+ * cited times written as words: at "Moving away from the third stage", the
+ * stage began venting at 003:55:56.16, 15 minutes 55.16 seconds after the
+ * firing at 003:40:01 ("about a quarter of an hour later").
  *
  * Apollo 8 had no call signs: Apollo by the Numbers' Call Signs table gives
  * the command module's as "Apollo 8.", so `callSigns` is left out.
@@ -414,13 +417,11 @@ export const story: Mission = {
       utc: '1968-12-21T16:11:59Z',
       text: {
         short:
-          "The spacecraft separates from the rocket's third stage and turns around to take pictures of it. With no lunar module to pick up, Apollo 8 then flies on alone.",
-        more: 'A small thruster firing pushed the command and service module off the third stage 3 hours 20 minutes 59.3 seconds after launch, and the high-gain antenna, a set of four dishes for talking with Earth from far away, swung out from the service module. In the adapter on the stage was a 19,900-pound test article standing in for the lunar module, which had not been ready in time. The crew flew alongside the stage, then fired thrusters at 3 hours 40 minutes and 4 hours 45 minutes to move farther away. The stage then dumped its leftover propellant to send itself past the Moon and into orbit around the Sun.',
+          "The spacecraft separates from the rocket's third stage and turns around to take pictures of it. There is no lunar module to pick up.",
+        more: 'A small thruster firing pushed the command and service module off the third stage 3 hours 20 minutes 59.3 seconds after launch, and the high-gain antenna, a set of four dishes for talking with Earth from far away, swung out from the service module. In the adapter on the stage was a 19,900-pound test article standing in for the lunar module, which had not been ready in time. The crew flew alongside the stage.',
       },
       citations: [
         timeline('CSM separated from S-IVB.'),
-        timeline('1 st CSM evasive maneuver from S-IVB (RCS).'),
-        timeline('2nd CSM evasive maneuver from S-IVB (RCS).'),
         sequence('Spacecraft/S-IVB separation'),
         summary('Background'),
         summary('Translunar Phase'),
@@ -439,6 +440,116 @@ export const story: Mission = {
       ),
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'moving-away-from-stage',
+      title: 'Moving away from the third stage',
+      chapter: 'outbound',
+      elapsed: '003:40:01',
+      utc: '1968-12-21T16:31:01Z',
+      text: {
+        short:
+          "Apollo 8 gives a gentle push with its small thrusters to move away from the rocket's third stage. The crew keeps watching the stage as the gap slowly grows.",
+        more: 'The firing came 3 hours 40 minutes 1 second after launch and changed Apollo 8\'s speed by 1.1 feet per second, out away from Earth. About a quarter of an hour later the stage began letting off leftover hydrogen, and Frank Borman reported, "It\'s spewing out from all sides like a huge water sprinkler." He guessed they were between 500 and 1,000 feet (about 150 to 300 meters) from it.',
+      },
+      citations: [
+        timeline('1 st CSM evasive maneuver from S-IVB (RCS).'),
+        sequence('First separation maneuver'),
+        report(
+          '3.0, Mission Description',
+          '3-1',
+          10,
+          '"After separation and transposition, the crew observed and photographed the S-IVB, then performed reaction control system maneuvers at 3:40:01 and at 4:45:01 to increase the separation distance"',
+        ),
+        report(
+          '5.3, Translunar Injection',
+          '5-2',
+          45,
+          '"At 3:40:01, a 1.1-ft/sec separation maneuver was performed prior to injecting the S-IVB into a solar orbit"',
+        ),
+        report(
+          "7.2.4, Translunar Coast (Pilots' Report)",
+          '7-17',
+          166,
+          '"a 1.5 ft/sec separation maneuver radially outward from the earth was conducted"',
+        ),
+        {
+          source: 'apollo-by-the-numbers',
+          locator:
+            'Apollo 8 mission summary, "Translunar Phase" section: "At 003:40:01, a 1.1 ft/sec maneuver was performed using the service module reaction control system to increase the distance between the spacecraft and the S-IVB."',
+          url: ABTN_SUMMARY,
+        },
+        {
+          source: 'apollo-by-the-numbers',
+          locator:
+            'Apollo 8 Timeline, row "S-IVB LH2 tank latch relief valve open." at 003:55:56.16, 16:46:56 GMT, 21 Dec 1968 (the second of three rows with these words)',
+          url: ABTN_TIMELINE,
+        },
+        {
+          source: 'apollo-8-technical-transcript',
+          locator:
+            'Tape 5, page 9 (PDF page 35): CDR, "Boy, it\'s starting to vent now, blowing down." at 00 03 56 01; CDR, "That is the nonpropulsive vent, but it\'s pretty spectacular. It\'s spewing out from all sides like a huge water sprinkler." at 00 03 56 35; and CDR, "I guess we are between 500 to 1000 feet." at 00 03 58 48',
+        },
+      ],
+      discrepancy:
+        "The Mission Report's Pilots' Report (Section 7.2.4, page 7-17) gives this firing as 1.5 ft/sec, \"approximately 20 minutes after separation\", and the Apollo Flight Journal's commentary (apollojournals.org/afj/ap08fj/03day1_green_sep.html) also gives 1.5 feet per second, at 003:40:00. We follow the Mission Report's trajectory section (Section 5.3, page 5-2) and Apollo by the Numbers' mission summary, which both give 1.1 ft/sec at 3:40:01.",
+      view: 'spacecraft',
+    },
+    {
+      id: 'second-push-away',
+      title: 'One more push away',
+      chapter: 'outbound',
+      elapsed: '004:45:01',
+      utc: '1968-12-21T17:36:01Z',
+      text: {
+        short:
+          'The gap from the stage is still growing too slowly, so Mission Control asks for a bigger push. The thrusters fire again and carry Apollo 8 farther away.',
+        more: 'Mission Control asked for 8 feet per second "radially upward", straight out away from Earth, "because of the separation distance we would like to achieve between now and the time of S-IVB blowdown", when the stage would dump its leftover oxygen. Frank Borman thought he could get away from the stage "a lot simpler than that", but made the firing 4 hours 45 minutes 1 second after launch: 7.7 feet per second. It had not been planned. Soon after, the stage dumped its leftover propellant, which sent it past the Moon and into orbit around the Sun.',
+      },
+      citations: [
+        timeline('2nd CSM evasive maneuver from S-IVB (RCS).'),
+        sequence('Second separation maneuver'),
+        report(
+          '5.3, Translunar Injection',
+          '5-2',
+          45,
+          '"The S-IVB/spacecraft separation distance did not appear to be increasing as rapidly as the crew expected; consequently, an additional separation maneuver (7.7 ft/sec) was performed at 4:45:01 to increase the separation rate before the S-IVB maneuver"',
+        ),
+        report(
+          '3.0, Mission Description',
+          '3-1',
+          10,
+          '"the unplanned maneuver of 7.7 ft/sec at 4:45:01"; and "At 4:55:56, a liquid-oxygen dump procedure was initiated in the S-IVB to provide impulse for changing its path to a trailing-edge lunar flyby and for insertion into solar orbit"',
+        ),
+        {
+          source: 'apollo-by-the-numbers',
+          locator:
+            'Apollo 8 mission summary, "Translunar Phase" section: "The distance did not increase as rapidly as desired, and a second, 7.7 ft/sec maneuver was performed at 004:45:01", and the "slingshot" maneuver that "targeted the S-IVB to go past the trailing edge of the Moon" and left it in "a solar orbit"',
+          url: ABTN_SUMMARY,
+        },
+        {
+          source: 'apollo-by-the-numbers',
+          locator:
+            'Apollo 8 Timeline, row "S-IVB lunar slingshot maneuver - LOX dump started." at 005:07:55.82, 17:58:55 GMT, 21 Dec 1968',
+          url: ABTN_TIMELINE,
+        },
+        {
+          source: 'apollo-8-technical-transcript',
+          locator:
+            'Tape 5, page 9 (PDF page 35): CC, "The big blowdown maneuver, it starts maneuvering to blowdown attitude at 04:44:55, and the vent occurs at 05:07:55." at 00 03 56 13',
+        },
+        {
+          source: 'apollo-8-technical-transcript',
+          locator:
+            'Tape 5, page 18 (PDF page 44): CC, "Frank, what we want on this burn is 8 feet per second now, 8 feet per second. We want it radially upward, and we want you to use whatever thrusters are required to burn radially upward at 8 feet per second." at 00 04 37 22, and CC, "Because of the separation distance we would like to achieve between now and the time of S-IVB blowdown." at 00 04 37 42',
+        },
+        {
+          source: 'apollo-8-technical-transcript',
+          locator:
+            'Tape 5, page 19 (PDF page 45): CDR, "Okay. I don\'t understand why you want so many feet per second on it, but I think I can - with just a little maneuvering, I can get away from it a lot simpler than that." at 00 04 39 11',
+        },
+      ],
+      view: 'spacecraft',
     },
     {
       id: 'midcourse-correction',
