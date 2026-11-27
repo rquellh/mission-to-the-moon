@@ -334,12 +334,11 @@ export const story: Mission = {
       text: {
         short:
           'A Saturn V rocket lifts Apollo 9 off the launch pad in Florida. Packed inside is a lunar module, the craft built to land astronauts on the Moon.',
-        more: 'Apollo 9 lifted off from Launch Complex 39, Pad A, at Kennedy Space Center at 11:00 a.m. Eastern Standard Time on March 3, 1969. The launch had been set for February 28, but the crew had come down with a mild viral illness, so it was put off three days. James McDivitt was the commander, David Scott the command module pilot, and Rusty Schweickart the lunar module pilot. About 11 minutes after liftoff they were in orbit around Earth.',
+        more: 'Apollo 9 lifted off from Launch Complex 39, Pad A, at Kennedy Space Center at 11:00 a.m. Eastern Standard Time on March 3, 1969. The launch had been set for February 28, but the crew had come down with a mild viral illness, so it was put off three days. James McDivitt was the commander, David Scott the command module pilot, and Rusty Schweickart the lunar module pilot.',
       },
       citations: [
         timeline('Liftoff (umbilical disconnected).'),
         sequence('Lift-off', '3-4'),
-        timeline('Earth orbit insertion. S-IVB 1st burn maximum Earth-fixed velocity.'),
         summary('Background'),
         summary('Launch Preparations'),
         summary('Ascent Phase'),
@@ -445,27 +444,19 @@ export const story: Mission = {
       utc: '1969-03-03T19:01:59Z',
       text: {
         short:
-          "Gumdrop, the crew's command module, pulls away from the rocket, turns around, and docks nose to nose with Spider, the lunar module still sitting on top of the rocket's third stage.",
-        more: "At 2 hours 41 minutes, the command and service module separated from the S-IVB, the rocket's third stage, and the panels that had covered the lunar module during launch were thrown off. The crew turned their spacecraft around and docked with Spider about 3 hours after launch. At 4 hours 8 minutes, an ejection mechanism, used for the first time, pushed the two docked spacecraft free of the stage. The empty S-IVB then fired its engine twice more and went into orbit around the Sun.",
+          "Gumdrop, the crew's command module, turns around and docks nose to nose with Spider, the lunar module still sitting on top of the rocket's third stage.",
+        more: 'The crew turned their spacecraft around and docked with Spider about 3 hours after launch.',
       },
       citations: [
         sequence('Docking', '3-4'),
-        sequence('Command and service module/S-IVB separation command', '3-4'),
-        sequence('Spacecraft ejection from S-IVB', '3-4'),
         timeline('Formation flying. CSM docked with LM/S-IVB.'),
         summary('Earth Orbit Phase'),
-        report(
-          '3.0, "Mission Description"',
-          'page 3-1, PDF page 11: "an ejection mechanism, used for the first time on this mission, ejected the docked spacecraft from the S-IVB"',
-        ),
         report('7.2, "Spacecraft/S-IVB Separation"', 'pages 7-1 and 7-2, PDF pages 83 and 84'),
         caption(
           'as9-19-2919',
           '"The Lunar Module (LM) "Spider", still attached to the Saturn V third (S-IVB) stage, is photographed from the Command and Service Modules (CSM) "Gumdrop"" and "The Spacecraft Lunar Module Adapter (SLA) panels have already been jettisoned"',
         ),
       ],
-      discrepancy:
-        'The mission report gives the ejection from the S-IVB at 4:08:06 (Table 3-I and section 7.2). Apollo by the Numbers (Timeline, "CSM/LM ejected from S-IVB.", and its mission summary) gives 004:08:09. We follow the mission report.',
       photo: nasaPhoto(
         'as9-19-2919',
         1600,
@@ -484,7 +475,7 @@ export const story: Mission = {
       text: {
         short:
           'With Spider docked to its nose, Gumdrop is pushed free of the rocket stage and draws Spider out with it. Now the two spacecraft fly on together.',
-        more: 'At 4 hours 8 minutes 6 seconds, the ejection mechanism separated the docked spacecraft from the S-IVB, and the crew watched Spider come out of the adapter ring on the stage. Two short thruster firings then moved them clear. When the S-IVB fired its engine again, at 4 hours 45 minutes, Gumdrop and Spider were about 1,500 feet (460 meters) behind it, and the crew watched it go.',
+        more: 'At 4 hours 8 minutes 6 seconds, an ejection mechanism, used for the first time on this mission, separated the docked spacecraft from the S-IVB, and the crew watched Spider come out of the adapter ring on the stage. Two short thruster firings then moved them clear. When the S-IVB fired its engine again, at 4 hours 45 minutes, Gumdrop and Spider were about 1,500 feet (460 meters) behind it, and the crew watched it go. Its next firing, at 6 hours 7 minutes, sent the empty stage into orbit around the Sun.',
       },
       citations: [
         sequence('Spacecraft ejection from S-IVB', '3-4'),
@@ -729,12 +720,10 @@ export const story: Mission = {
       text: {
         short:
           "Spider's top half catches up with Gumdrop, and the two dock again. It is the same chase a lunar module makes when coming back from the Moon.",
-        more: 'A thruster firing just before 98 hours set Spider on its final approach. It braked, then flew in formation with Gumdrop while both crews took pictures, and docked 99 hours 2 minutes after launch. Spider had been apart from Gumdrop for 6 hours 22 minutes 50 seconds. A tracking light on Spider had failed, so Scott could not spot it that way, but the radar and the equipment in both spacecraft did their job.',
+        more: 'Spider flew in formation with Gumdrop while both crews took pictures, and docked 99 hours 2 minutes after launch. Spider had been apart from Gumdrop for 6 hours 22 minutes 50 seconds. A tracking light on Spider had failed, so Scott could not spot it that way, but the radar and the equipment in both spacecraft did their job.',
       },
       citations: [
         sequence('Docking', '3-5'),
-        sequence('Terminal phase initiation', '3-5'),
-        timeline('Terminal phase braking.'),
         {
           source: 'apollo-by-the-numbers',
           locator: 'Apollo 9 Timeline, row "Formation flying and photography." at 098:40',
@@ -794,20 +783,17 @@ export const story: Mission = {
       text: {
         short:
           'After ten days and 151 trips around Earth, Gumdrop fires its main engine one last time to slow down and drop out of orbit.',
-        more: 'In the last days in orbit, the crew photographed the southern United States, Mexico, Brazil, and Africa for the four-camera experiment. The final firing, over Hawaii, lasted 11.74 seconds. It came one revolution later than planned because of bad weather in the planned landing area. Almost 5 minutes later the command module let go of the service module, and it reached the top of the atmosphere, 400,000 feet up, at 240 hours 44 minutes.',
+        more: 'In the last days in orbit, the crew photographed the southern United States, Mexico, Brazil, and Africa for the four-camera experiment. The final firing, over Hawaii, lasted 11.74 seconds. It came one revolution later than planned because of bad weather in the planned landing area.',
       },
       citations: [
         timeline('8th SPS ignition (deorbit).'),
         sequence('Eighth service propulsion maneuver (deorbit)', '3-5'),
-        sequence('Command module/service module separation', '3-5'),
-        sequence('Entry interface (400 000 feet altitude)', '3-5'),
         {
           source: 'apollo-by-the-numbers',
           locator: 'Apollo 9 Earth Orbit Phase table, "8th SPS cutoff" row, Event Duration (sec)',
           url: ABTN_EARTH_ORBIT,
         },
         summary('Earth Orbit Phase'),
-        summary('Recovery'),
         report(
           '7.3.2, "Undocked Firings"',
           'page 7-4, PDF page 86: the deorbit firing "occurred at 240:31:14.9 over Hawaii"',
