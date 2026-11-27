@@ -103,6 +103,7 @@ import {
   type Spot,
   type SwingWay,
 } from './framing';
+import { farApart, handOverStep } from './handover';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
 import {
@@ -614,7 +615,12 @@ const JOURNEY_LEFT_BEHIND_MAX_PX = 30;
 const SHIP_EDGE_PX = 28;
 /** In the Earth view, keep the camera at least this many degrees off the line behind Earth from the Moon. */
 const EARTH_VIEW_MOON_CLEARANCE_DEG = 50;
-/** The ship view moves the camera when the ship it follows changes to one at least this far away, in Earth radii. */
+/**
+ * The ship view moves the camera when the ship it follows changes to one at
+ * least this far away, in Earth radii. To one far off (see
+ * HANDOVER_FAR_RADII in handover.ts) it dissolves rather than flies, and on
+ * a tour's trip it changes on the way to the stop (see handsOverForStop).
+ */
 const HANDOVER_DISTANCE = 0.02;
 /** Meters per scene unit (one Earth mean radius). */
 const METERS_PER_UNIT = EARTH_MEAN_RADIUS_KM * 1000;
@@ -1105,9 +1111,26 @@ export class Stage implements Director {
    * A dissolve to a new view (see DISSOLVE_OUT_MS): fading out to the cut, or
    * in after it; when its phase began, in frame time (NaN until the first
    * frame of the new view is drawn); and the mission time the view is framed for.
+   * `handOver`: the mission time of a tour's stop whose craft the cut hands the
+   * chase to (see handsOverForStop), or null.
    */
-  private dissolve: { phase: 'out' | 'in'; fromMs: number; at: number; chase: boolean } | null =
-    null;
+  private dissolve: {
+    phase: 'out' | 'in';
+    fromMs: number;
+    at: number;
+    chase: boolean;
+    handOver: number | null;
+  } | null = null;
+  /** True when the followed ship has just changed to one far from the one chased: the move there dissolves (see noteHandOver). */
+  private farHandOver = false;
+  /**
+   * The craft the ship view was handed to early (see handOverEarly): while it
+   * is still the one chased, it is the ship view's subject, drawn larger, and
+   * the one it was handed from is drawn as any other craft is.
+   */
+  private earlySubject: ShipState | null = null;
+  private readonly handOverHere = new Vector3();
+  private readonly handOverThere = new Vector3();
   /** True while the steady view holds for a dissolve to the chase as its craft stops racing (see CUT_LOST_MS). */
   private cutPending = false;
   /** True from that dissolve's cut until the clock stops: the ship view travels with its craft, not in the steady view. */
@@ -2113,6 +2136,7 @@ export class Stage implements Director {
     if (!handOver || this.viewNow !== 'spacecraft' || this.pendingView) return;
     if (before.position.distanceTo(this.followed.position) > HANDOVER_DISTANCE) {
       this.pendingView = this.running && !this.reducedMotion ? 'tween' : 'instant';
+      this.noteHandOver(before, this.followed);
     }
   }
 
@@ -2341,7 +2365,44 @@ export class Stage implements Director {
       if (far && followed !== chased && this.viewNow === 'spacecraft' && !this.pendingView) {
         this.pendingView = this.running && !this.reducedMotion ? 'tween' : 'instant';
       }
+      this.noteHandOver(chased, followed);
     }
+  }
+
+  /**
+   * The ship view's camera changes from `from` to `to`: when the two are far
+   * apart (see HANDOVER_FAR_RADII), the move there dissolves rather than
+   * flies (see applyFraming). Both must be where the scene puts them now: a
+   * lander before it undocks has no place yet.
+   */
+  private noteHandOver(from: ShipState, to: ShipState): void {
+    if (from === to || this.viewNow !== 'spacecraft') return;
+    if (!this.canChase(from) || !this.canChase(to)) return;
+    if (farApart(from.position.distanceTo(to.position))) this.farHandOver = true;
+  }
+
+  /** True when the ship view can look at `ship` now: it flies, or waits on its pad to lift off. */
+  private canChase(ship: ShipState): boolean {
+    return ship.exists || (ship.launch !== null && this.player.time < ship.launch.time);
+  }
+
+  /**
+   * The ship followed at mission time `at`, when that is a change from the
+   * one chased now to one far off (see HANDOVER_FAR_RADII), judged where the
+   * two will be then, and one the ship view can look at now (see canChase);
+   * otherwise null.
+   */
+  private farHandOverAt(at: number): ShipState | null {
+    const ship = this.followedAt(at);
+    const chased = this.chased();
+    if (ship === chased || !this.canChase(ship) || !this.canChase(chased)) return null;
+    const there = this.path.position(ship.id, at, this.mix, this.scratch)
+      ? this.handOverThere.fromArray(this.scratch)
+      : this.handOverThere.copy(ship.position);
+    const here = this.path.position(chased.id, at, this.mix, this.scratch)
+      ? this.handOverHere.fromArray(this.scratch)
+      : this.handOverHere.copy(chased.position);
+    return farApart(here.distanceTo(there)) ? ship : null;
   }
 
   /** Unit vector away from the nearer body (by height in body radii). */
@@ -3329,11 +3390,14 @@ export class Stage implements Director {
 
   /** Frame the current view for mission time `at` (now unless given): instantly, or with a camera move. */
   private applyFraming(instant: boolean, at = this.player.time): void {
+    // A change to a craft far off is a cut, whatever the move would be (see noteHandOver).
+    const handOver = this.farHandOver;
+    this.farHandOver = false;
     if (instant) {
       this.endDissolve();
       this.framingOffset(this.settledOffset, this.mix, at);
       this.jumpToSettled();
-    } else if (this.dissolve?.phase === 'out' || this.farMove(at)) {
+    } else if (this.dissolve?.phase === 'out' || handOver || this.farMove(at)) {
       this.startDissolve(at);
     } else {
       this.endDissolve();
@@ -3357,7 +3421,7 @@ export class Stage implements Director {
    * DISSOLVE_OUT_MS), or carry on with one fading out already. One fading in
    * fades out again from where it is.
    */
-  private startDissolve(at: number, chase = false): void {
+  private startDissolve(at: number, chase = false, handOver: number | null = null): void {
     this.cameraTween?.cancel();
     this.cameraTween = null;
     this.cameraMove = false;
@@ -3365,10 +3429,11 @@ export class Stage implements Director {
     if (this.dissolve?.phase === 'out') {
       this.dissolve.at = at;
       this.dissolve.chase = chase;
+      this.dissolve.handOver = handOver;
     } else {
       // From the picture as faded as it is now, so it never brightens on the way out.
       const fromMs = this.nowMs - (1 - shown) * DISSOLVE_OUT_MS;
-      this.dissolve = { phase: 'out', fromMs, at, chase };
+      this.dissolve = { phase: 'out', fromMs, at, chase, handOver };
     }
     this.needsRender = true;
   }
@@ -3402,8 +3467,15 @@ export class Stage implements Director {
         // Out of the steady view, onto the chase of the craft where it is now (see CUT_LOST_MS).
         this.fastView.on = false;
         this.fastMove = false;
+        // Or of the craft a tour's stop ahead is about, far off, as it will be there (see handsOverForStop).
+        if (d.handOver !== null) this.handOverEarly(d.handOver);
         this.snapChase();
         this.cutToChase = true;
+      } else if (this.viewNow === 'spacecraft' && this.fastView.on && !this.wantsFastView()) {
+        // A cut made once the clock has stopped (a change of craft at a stop, or a skip to it,
+        // while the dissolve away from the steady view was under way) lands on the chase.
+        this.fastView.on = false;
+        this.fastMove = false;
       }
       this.offsetNow = { ...this.offsetTarget };
       this.applyViewOffset();
@@ -3793,6 +3865,16 @@ export class Stage implements Director {
       const at = this.pendingAt ?? this.player.time;
       this.pendingView = null;
       this.pendingAt = null;
+      // A ship view framed for a later moment, once the seek made with it is in place (a tour's
+      // run-up): when the craft followed then is far from the one followed now, it is the one
+      // chased from the start, so the clock does not stop on a change of craft (see setView).
+      if (
+        shipView &&
+        at > this.player.time &&
+        this.chaseOverride === null &&
+        this.farHandOverAt(at)
+      )
+        this.handOverEarly(at);
       this.applyFraming(instant, at);
       moved = true;
     }
@@ -3807,6 +3889,8 @@ export class Stage implements Director {
     if (this.stepDissolve()) return true;
     if (moved) {
       // The view asked for is framed: nothing below starts another move this frame.
+    } else if (shipView && this.chaseReady && this.handsOverForStop()) {
+      // The tour's stop ahead is about a craft far off: the picture dissolves to it on the way.
     } else if (shipView && this.chaseReady && this.fastView.on && this.cutsForStop()) {
       // The craft stops racing: the picture dissolves from the steady view to its chase (see CUT_LOST_MS).
     } else if (shipView && this.chaseReady && this.fastView.on && this.leavesForStop()) {
@@ -4037,6 +4121,50 @@ export class Stage implements Director {
     this.cutPending = false;
     this.startDissolve(this.player.time, true);
     return true;
+  }
+
+  /**
+   * On a tour's trip whose stop is about a craft far from the one chased now
+   * (see HANDOVER_FAR_RADII; Gemini 8's trip from the Agena in orbit to the
+   * crew's liftoff): change craft on the way, through a dissolve, so the stop
+   * arrives with the camera at rest on the craft its card is about. Made at
+   * the stop, the change flew the camera across Earth with the clock stopped.
+   * Under the time-lapse the steady view holds, moving nowhere, and the
+   * dissolve out of it goes to that craft as the one followed now stops
+   * racing; with none, it comes in time to end before the clock stops (see
+   * handOverStep). Returns true when the dissolve starts.
+   */
+  private handsOverForStop(): boolean {
+    if (this.reducedMotion || this.dissolve || this.chaseAt !== null) return false;
+    const stop = this.usableStop();
+    if (!stop || !this.farHandOverAt(stop.at)) return false;
+    const step = handOverStep({
+      leftMs: stop.endMs - this.nowMs,
+      dissolveMs: DISSOLVE_OUT_MS + DISSOLVE_IN_MS,
+      timeLapse: this.fastView.on,
+      racing: this.followed.fast,
+    });
+    if (step === 'wait') return false;
+    if (step === 'hold') {
+      // No move out of the steady view toward the craft followed now (see leavesForStop).
+      this.cutPending = true;
+      return false;
+    }
+    this.cutPending = false;
+    this.startDissolve(this.player.time, true, stop.at);
+    return true;
+  }
+
+  /**
+   * Chase the ship followed at mission time `at` as it will be then, from
+   * now until the clock stops or gets there (see chaseAt): a change of craft
+   * made before the clock gets to it.
+   */
+  private handOverEarly(at: number): void {
+    this.chaseAt = at;
+    this.chaseOverride = this.followedAt(at);
+    this.earlySubject = this.chaseOverride;
+    this.holdRest = false;
   }
 
   /**
@@ -4916,8 +5044,11 @@ export class Stage implements Director {
     this.camera.getWorldDirection(this.cameraForward);
     const tanHalf = Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
     const subjectScale = this.orbitMission ? ORBIT_SUBJECT_SCALE : SUBJECT_SCALE;
+    // Handed over early, the ship view's subject is the craft it chases (see earlySubject).
+    const early = this.earlySubject !== null && this.earlySubject === this.chaseOverride;
+    const subject = early ? this.earlySubject : this.followed;
     const sizeScaleOf = (ship: ShipState): number =>
-      screenScale * (this.viewNow === 'spacecraft' && ship === this.followed ? subjectScale : 1);
+      screenScale * (this.viewNow === 'spacecraft' && ship === subject ? subjectScale : 1);
 
     const models = this.fleet.ships;
     // A spacewalk under way on the followed craft: draw it close up in the ship view.
