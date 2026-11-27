@@ -97,9 +97,12 @@ async function measure(missionId, near, even, usualTrips) {
     showsDrops: false,
     pageTurns: false,
   };
-  const drops = rules.showsDrops
-    ? (await import('/src/app/drops.ts')).dropsAtEvents(bundle, eventTimes)
-    : [];
+  // Parts let go and turns, as src/main.ts hands them to the tour (prepareFlight); the tour
+  // rests at them only on a style that shows drops (see Tour.restFor).
+  const dropsModule = rules.showsDrops ? await import('/src/app/drops.ts') : null;
+  const drops = dropsModule ? dropsModule.dropsAtEvents(bundle, eventTimes) : [];
+  const turns = dropsModule?.turnsAtEvents?.(bundle, eventTimes, partings) ?? [];
+  const { TURN_AROUND_STORY_SECONDS } = await import('/src/content/vehicle-types.ts');
   const stays = rules.pageTurns ? sim.staysOnSurface(path) : [];
 
   /**
@@ -347,12 +350,16 @@ async function measure(missionId, near, even, usualTrips) {
       const after = Math.min(tour.PARTING_REST_STORY_SECONDS, tour.PARTING_REST_MAX_SHARE * beside);
       return story.toStory(story.toMission(event.story + after));
     }
-    if (drops.some(at)) {
+    // A mirror of Tour.restFor in src/app/tour.ts, line for line.
+    const drop = drops.some(at);
+    const turn = turns.some(at);
+    if (rules.showsDrops && (drop || turn)) {
       const next = stops.find((stop) => stop.story > event.story + 1e-6)?.story ?? story.length;
-      const after = Math.min(
-        tour.DROP_REST_STORY_SECONDS,
-        tour.PARTING_REST_MAX_SHARE * (next - event.story),
+      const rest = Math.max(
+        drop ? tour.DROP_REST_STORY_SECONDS : 0,
+        turn ? TURN_AROUND_STORY_SECONDS : 0,
       );
+      const after = Math.min(rest, tour.PARTING_REST_MAX_SHARE * (next - event.story));
       if (after > 1e-6) return story.toStory(story.toMission(event.story + after));
     }
     return event.story;
