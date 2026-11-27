@@ -115,6 +115,14 @@ export function appearsBeside(realPixels: number, restPixels: number): boolean {
 /** How much farther out than its resting place an appearing craft begins, as a share of that distance. */
 export const ARRIVAL_EASE_SHARE = 0.2;
 
+/**
+ * The share of the pair's forming by which an appearing craft is fully in
+ * sight. A stop can rest while a pair forms: Gemini 9A's "The jaws are
+ * open", about the target it arrives at, rests halfway through, and a fade
+ * over the whole forming left the target at half strength there.
+ */
+export const ARRIVAL_SEEN_SHARE = 0.5;
+
 /** Where and how an appearing craft is drawn as its pair forms (see arrivalStep). */
 export interface ArrivalStep {
   /** Its distance from the followed craft, as a share of the resting distance. */
@@ -125,12 +133,14 @@ export interface ArrivalStep {
 
 /**
  * Where and how an appearing craft is drawn as its pair forms (`arranged`, 0
- * to 1, already eased): its reach eases in from 1 + ARRIVAL_EASE_SHARE, and
- * it fades in from nothing. At 1 it is where and as the pair then keeps it.
+ * to 1, already eased): its reach eases in from 1 + ARRIVAL_EASE_SHARE over
+ * the whole forming, and it fades in from nothing over the first
+ * ARRIVAL_SEEN_SHARE of it. At 1 it is where and as the pair then keeps it.
  */
 export function arrivalStep(arranged: number): ArrivalStep {
   const a = Math.min(1, Math.max(0, arranged));
-  return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: a };
+  const seen = Math.min(1, a / ARRIVAL_SEEN_SHARE);
+  return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: seen * seen * (3 - 2 * seen) };
 }
 
 /**

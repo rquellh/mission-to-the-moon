@@ -17,6 +17,7 @@ import type { VehicleChange } from '../content/vehicle-types.ts';
 import {
   appearsBeside,
   ARRIVAL_EASE_SHARE,
+  ARRIVAL_SEEN_SHARE,
   arrivalStep,
   dipsWithPartner,
   hiddenByOutline,
@@ -193,8 +194,14 @@ describe('arrivalStep', () => {
       const travel = (steps[i - 1]!.reach - steps[i]!.reach) * RESTING_PX;
       expect(travel).toBeGreaterThan(0);
       expect(travel).toBeLessThan(3);
-      expect(steps[i]!.opacity).toBeGreaterThan(steps[i - 1]!.opacity);
+      expect(steps[i]!.opacity).toBeGreaterThanOrEqual(steps[i - 1]!.opacity);
+      expect(steps[i]!.opacity - steps[i - 1]!.opacity).toBeLessThan(0.2);
     }
+  });
+
+  it('is in full sight by the middle of the forming, where a stop can rest (Gemini 9A, "The jaws are open")', () => {
+    expect(arrivalStep(ARRIVAL_SEEN_SHARE).opacity).toBe(1);
+    expect(arrivalStep(ARRIVAL_SEEN_SHARE).reach).toBeGreaterThan(1);
   });
 });
 
