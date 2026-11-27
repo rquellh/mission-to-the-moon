@@ -132,12 +132,17 @@ function eventOf(mission: Mission, id: string): number {
 /** The mission time of an Apollo 11 event, by its id. */
 const apollo11Event = (id: string): number => eventOf(apollo11, id);
 
+/** A flight told with only some of its events, named by id. */
+function toldWith(mission: Mission, ids: readonly string[]): Mission {
+  return { ...mission, events: mission.events.filter((event) => ids.includes(event.id)) };
+}
+
 /**
  * Apollo 12 told with only the ten events it had before every drawn change
  * got a stop: a flight with no event between its liftoff from the Moon and
  * its splashdown, so none at its burn for home.
  */
-const APOLLO_12_FIRST_EVENTS: ReadonlySet<string> = new Set([
+const apollo12Sparse = toldWith(apollo12, [
   'liftoff',
   'lightning',
   'translunar-injection',
@@ -149,10 +154,23 @@ const APOLLO_12_FIRST_EVENTS: ReadonlySet<string> = new Set([
   'lunar-liftoff',
   'splashdown',
 ]);
-const apollo12Sparse: Mission = {
-  ...apollo12,
-  events: apollo12.events.filter((event) => APOLLO_12_FIRST_EVENTS.has(event.id)),
-};
+
+/**
+ * Apollo 16 told with only the ten events it had before every drawn change
+ * got a stop: a lander that undocks and docks with no event at either.
+ */
+const apollo16Sparse = toldWith(apollo16, [
+  'liftoff',
+  'translunar-injection',
+  'engine-problem',
+  'landing',
+  'first-moonwalk',
+  'second-moonwalk',
+  'third-moonwalk',
+  'lunar-liftoff',
+  'spacewalk',
+  'splashdown',
+]);
 
 describe('partings at events', () => {
   it('find Eagle undocking from Columbia, with the end of its station keeping beside it (Apollo 11)', () => {
@@ -165,7 +183,7 @@ describe('partings at events', () => {
 
   it.each([
     ['a flight with no lander (Apollo 8)', apollo8Flight, apollo8],
-    ['a lander that undocks with no event there (Apollo 16)', apollo16Flight, apollo16],
+    ['a lander that undocks with no event there (Apollo 16)', apollo16Flight, apollo16Sparse],
     ['a main ship that undocks into station keeping (Gemini 12)', gemini12Flight, gemini12],
   ])('find none for %s', (_name, plan, mission) => {
     const { path, events } = keysOf(plan, mission);
@@ -221,7 +239,7 @@ describe('approaches at events', () => {
 
   it.each([
     ['a flight with no docking (Apollo 8)', apollo8Flight, apollo8],
-    ['a docking with no event there (Apollo 16)', apollo16Flight, apollo16],
+    ['a docking with no event there (Apollo 16)', apollo16Flight, apollo16Sparse],
     ['a rendezvous with no docking (Gemini 6A)', gemini6aFlight, gemini6a],
   ])('find none for %s', (_name, plan, mission) => {
     const { path, events } = keysOf(plan, mission);
@@ -302,7 +320,7 @@ describe('story keys', () => {
   });
 
   it('add nothing for a lander that undocks and docks with no event there (Apollo 16)', () => {
-    const { path, events, keys } = keysOf(apollo16Flight, apollo16);
+    const { path, events, keys } = keysOf(apollo16Flight, apollo16Sparse);
 
     expect(keys.times).toEqual([path.start, path.end, ...events]);
     expect(keys.held).toEqual([]);
