@@ -68,6 +68,11 @@ Read it as a worklist:
 - **`over cap`, `short` and short run-ups** are pacing risks to look at in the recording. A `short` trip means two events less than two story seconds apart: ask whether both deserve a stop.
 - **The longest stretch with no event** is where the tour will hurry. A coast of two days with nothing to tell is honest; a stretch that hides a docking is not.
 - **Flight data that looks wrong shows here first:** a part "dropped" that was only swapped for another, a lander with no phase beside the ship it leaves. Note it for step 4.
+- **Every event is a key in the story clock.** Adding one stretches the clock around it, so story seconds shift and a change that was `told` can turn `UNTOLD` (or the reverse) after an edit. Run the audit again after each batch of events.
+- **A change just before a stop is seen on the way to it**, under the card of the stop just left. Where it is a step of the stop it leads to (the turn before a docking, the closing burn before a meeting), leave it `UNTOLD` and make sure that stop's card names it. Apollo 11 does this with its own turnaround.
+- **A stop at a part falling away rests 1.5 story seconds after it**, taken from the next trip. So a card for a part let go under a minute before another stop comes out `short`. Name the part in the neighbouring card instead (the two sections a Gemini spacecraft lets go around retrofire).
+- **For that rest, the event must sit exactly on the time the flight data drops the part.** The app matches the two to a millionth of a second; the audit's `=` allows a second. A stop two-thirds of a second early shows the part still attached.
+- **A burn between two orbits draws nothing new**, so an event at one is words-only however real the firing.
 
 Run it on `apollo-11` once to see what the reference looks like.
 
@@ -76,6 +81,8 @@ Run it on `apollo-11` once to see what the reference looks like.
 Work from primary sources: the mission report, the flight journal, the press kit, NASA's own history pages. [references/new-flight-checklist.md](references/new-flight-checklist.md) says where sources are registered. Three rules, because the site's promise is that its facts are real:
 
 - **Open the page.** A source goes in only after its page has been opened and the fact found on it; the `checked` field records when. A fact recalled from memory, however sure it feels, is not cited.
+- **Read the page itself, not a summary of it.** A web fetch tool's summary of a table can be shifted by a row: on Apollo 9 and Apollo 16 it gave each time against the wrong event. Download the page with curl into a scratch directory outside the repository, read the raw text row by row, and quote the row's own words in the locator. In scanned PDFs (the Gemini mission reports, the transcripts) the text layer misreads digits, so read the page image for every number. Pages on web.archive.org need curl; the Apollo Flight Journal now lives at apollojournals.org.
+- **A citation already in the flight's `flight.ts` or `vehicle.ts` may be reused** for the same moment. It gives the time and the plain name of what happened, and nothing more.
 - **Keep the source's precision** and say when a number is our own arithmetic (a unit conversion, a difference of two times). Each story's header comment records these.
 - **When sources disagree, say so** (`discrepancy` on the event) and do not pick one silently.
 
@@ -91,11 +98,15 @@ What earns a stop is in [references/event-model.md](references/event-model.md), 
 
 Keep `keyMoment: true` on the handful of events that mark the flight's turning points. Explore's timeline still shows them, and a flight not yet switched over still tours by them.
 
-Then write each event: `short`, `more`, `citations`, `view`, a photo or audio clip where a real one exists. Give every event the `view` Explore should open it in; the every-event tour itself stays in the Ship view.
+Then write each event: `short`, `more`, `citations`, `view`, a photo or audio clip where a real one exists. Give every event the `view` Explore should open it in; the every-event tour itself stays in the Ship view. `short` is in the present tense and `more` in the past, on every flight.
+
+**Trim the older cards.** A card written when the flight had ten events tells several steps at once ("Leaving the Moon" going on to the docking and the burn for home). Once a step has its own stop, cut it from the older card and move its facts and citations to the new one, so each card describes its own moment and none names a moment the clock has not reached. Keep ids, times and `keyMoment` as they are.
 
 ### 4. Give each stop its picture
 
 For each event that names something visible, the flight data must change at that time, from the same sources: a phase beginning in `flight.ts`, a part falling away or a layout changing in `vehicle.ts`. Two craft are drawn apart only while one has a `station` phase beside the other (or a `rendezvous` past `alongside`), and docked while it has a `docked` phase, so an undocking with no `station` phase after it shows nothing. [references/new-craft-and-paths.md](references/new-craft-and-paths.md) has the phase kinds.
+
+A lander's `station` phase beside the ship it left ends where the sources say the two went their own ways: a separation burn, or, on flights where undocking and separation were one step (Apollo 14, 15, 17), the command ship's burn into its own orbit. The clock holds a parting at a calm pace for its first 40 minutes at most (`PARTING_HOLD_MAX_MISSION_SECONDS` in `src/sim/story-time.ts`), so a longer station phase needs an event at its end, or the two part with no card. A very short orbit left after a new station phase can break the tests' limit on bending an orbit to its fixes.
 
 Run the audit again. Stop when nothing is `untold` that should be told. `npm test` builds every flight's path and will say if a phase list no longer joins up.
 
@@ -103,7 +114,7 @@ Run the audit again. Stop when nothing is `untold` that should be told. `npm tes
 
 Add `tour: 'every-event'` to the mission in `story.ts`. That is the whole switch: `tourRules` in `src/app/tour.ts` reads it.
 
-- Some tests use a flight as their example of the key-moments tour and pin its stop count (`src/ui/tour-panel.test.ts` and `src/ui/interface.test.ts` use Gemini 3; the browser tests' `TOUR.mission` in `tests/utils/vars.ts` is Gemini 6A). When you switch one of those flights, give the test a copy of the story with `tour: 'key-moments'`, as `src/app/tour.test.ts` does for Apollo 11, rather than rewriting what it checks.
+- Many tests use a real flight as their example, and new events or a new phase change what they see. Search `src/` and `tests/` for the flight's id before you start. A test of the key-moments style, or of one trip's arithmetic, keeps checking the same thing on a copy of the flight: with `tour: 'key-moments'`, or told with only its earlier events (`toldWith` in `src/sim/test/story-time.test.ts`; the events a flight had before 2026-11-27 are in git at commit `2af4cdc`). A test of what a visitor sees (the interface and browser tests, which mount the real flights) follows the real tour: update its counts, and check that the stop or trip it uses still exercises what its name says. Known ones: `src/app/drops.test.ts`, `src/app/related.test.ts`, `src/app/tour.test.ts`, `src/sim/test/story-time.test.ts`, `src/ui/tour-panel.test.ts`, `src/ui/interface.test.ts`, and `TOUR` in `tests/utils/vars.ts`.
 - Print the pace table (`animation-review`'s `scripts/pace.mjs <mission-id>`, which needs the dev server). Look for a craft lapping its body faster than that skill allows, and for trips over the cap.
 
 ### 6. Prove it on screen
@@ -133,44 +144,59 @@ Read every stop's report and sheets against that skill's standards, on both scre
 - Update the table below, and add to "Things that have gone wrong before" whatever would have saved you time.
 - The flight is done when the owner has watched it and said so.
 
+## Doing several flights at once
+
+Steps 1 to 4 for one flight touch only that flight's folder, so several flights can be written at the same time, one agent to a flight. On 2026-11-27 all twenty were done this way in an afternoon. What made it work:
+
+- **One brief for every agent**, [references/flight-brief.md](references/flight-brief.md), plus a few lines on what the audit says about that flight. The agent edits only its flight's four files and does not commit.
+- **Shared files stay with whoever is running the job:** tests, `src/sim`, `src/app`, the skill. Review each flight's report and its cards, then commit that flight's folder. Commit a flight's data change (`flight.ts`) apart from its words.
+- **Start with a few flights of different shapes** and correct the brief from what they show before starting the rest. The first five showed that `short` is in the present tense, that fetch summaries of tables cannot be trusted, and that older cards needed trimming.
+- **Tell running agents when a shared rule changes under them** (the 40-minute parting rule changed three flights' audits while they were being written).
+- **One file with a syntax error stops every agent's tests and type check**, because the test file imports every flight. It clears when that agent finishes its edit; a check on a scratch copy of the tree works meanwhile.
+- **Steps 5 to 8 are not parallel in the same way.** The switch, the tests that pinned the old tour, the recordings and any rule fix reach every flight.
+
 ## Where each flight stands
 
-From the audit on 2026-11-27. "Untold" is the number of drawn changes with no event near them, so it measures how much story is missing; one missing event often accounts for two or three. The last column is from each flight's phases, with lap counts estimated from the flight's length, and has not been checked on screen. Run `audit.mjs --all` for today's numbers, and update this table when a flight is switched.
+From the audit on 2026-11-27, after every flight's story was brought up to the standard and its tour switched. "Untold" is the number of drawn changes with no event near them; each one left is explained below the table. Run `audit.mjs --all` for today's numbers, and update this table when a flight changes or is watched.
 
-| Flight    | Events | Untold | Tour        | What it has that no switched flight has shown                            |
-| --------- | ------ | ------ | ----------- | ------------------------------------------------------------------------ |
-| Apollo 11 | 25     | 0      | every-event | The reference. Accepted by the owner on 2026-11-27.                      |
-| Apollo 12 | 10     | 13     | key moments | The same shape as Apollo 11; two moonwalks.                              |
-| Apollo 14 | 10     | 14     | key moments | The same shape as Apollo 11; two moonwalks.                              |
-| Apollo 15 | 20     | 9      | key moments | A three-day stay with a rover; a spacewalk on the way home.              |
-| Apollo 16 | 10     | 20     | key moments | The same, and a long wait beside the command ship before the landing.    |
-| Apollo 17 | 17     | 6      | key moments | The same as Apollo 15.                                                   |
-| Apollo 8  | 19     | 2      | key moments | One craft, no lander. The simplest lunar flight to switch.               |
-| Apollo 10 | 10     | 6      | key moments | A lander that goes down toward the Moon and comes back without landing.  |
-| Apollo 13 | 17     | 2      | key moments | Round the Moon with no orbit; events aboard a craft that looks the same. |
-| Apollo 7  | 10     | 7      | key moments | About 160 laps of Earth; flying beside the spent stage.                  |
-| Apollo 9  | 10     | 8      | key moments | About 150 laps of Earth; a lander flown in Earth orbit.                  |
-| Gemini 8  | 19     | 2      | key moments | A target launched before the crew; docking in Earth orbit; a spin.       |
-| Gemini 10 | 10     | 9      | key moments | Two targets.                                                             |
-| Gemini 11 | 10     | 15     | key moments | A target, a tether, and a second meeting with the target.                |
-| Gemini 12 | 10     | 9      | key moments | A target and a tether.                                                   |
-| Gemini 9A | 10     | 7      | key moments | A target it could not dock with; three stretches flying beside it.       |
-| Gemini 6A | 19     | 0      | key moments | Two crewed craft flying beside each other.                               |
-| Gemini 7  | 10     | 8      | key moments | The same meeting from the other craft; about 200 laps of Earth.          |
-| Gemini 3  | 9      | 1      | key moments | One craft, three laps of Earth.                                          |
-| Gemini 4  | 18     | 0      | key moments | One craft; a spacewalk.                                                  |
-| Gemini 5  | 9      | 1      | key moments | One craft; about 120 laps of Earth.                                      |
+| Flight    | Events | Untold | On screen             | What to look at when it is watched                                                                 |
+| --------- | ------ | ------ | --------------------- | -------------------------------------------------------------------------------------------------- |
+| Apollo 11 | 25     | 0      | Accepted by the owner | The reference.                                                                                     |
+| Apollo 12 | 21     | 0      | Not yet recorded      | Intrepid beside Yankee Clipper at the undocking, which is new.                                     |
+| Apollo 14 | 23     | 2      | Not yet recorded      | Antares beside Kitty Hawk for 84 minutes, held for the first 40; the stop where Kitty Hawk leaves. |
+| Apollo 15 | 29     | 1      | Not yet recorded      | A three-day stay with seven words-only stops; Falcon beside Endeavour for an hour.                 |
+| Apollo 16 | 29     | 3      | Not yet recorded      | Orion's six-hour wait beside Casper (096:53 to 102:30): the pair while the clock hurries.          |
+| Apollo 17 | 26     | 1      | Not yet recorded      | Challenger beside America for 90 minutes; "Going separate ways".                                   |
+| Apollo 8  | 21     | 0      | Not yet recorded      | Three stops in a row about leaving the third stage.                                                |
+| Apollo 10 | 17     | 1      | Not yet recorded      | A lander that goes down toward the Moon and comes back without landing.                            |
+| Apollo 13 | 21     | 1      | Not yet recorded      | Round the Moon with no orbit; the service module drawn damaged in place at "A loud bang".          |
+| Apollo 7  | 19     | 0      | Not yet recorded      | About 160 laps of Earth; three words-only stops in a row on the second day.                        |
+| Apollo 9  | 19     | 0      | Not yet recorded      | About 150 laps of Earth; Spider beside Gumdrop at the undocking.                                   |
+| Gemini 8  | 23     | 0      | Not yet recorded      | A target launched before the crew; the spin slowing while the card still says it is growing.       |
+| Gemini 10 | 19     | 3      | Not yet recorded      | Two targets; the closing burns before each meeting.                                                |
+| Gemini 11 | 24     | 2      | Not yet recorded      | The tether, the high orbit, and a second meeting with the target.                                  |
+| Gemini 12 | 20     | 0      | Not yet recorded      | The trip into "In orbit", 2.7 story seconds, is the shortest on any flight.                        |
+| Gemini 9A | 19     | 0      | Not yet recorded      | Three stretches beside a target it could not dock with.                                            |
+| Gemini 6A | 21     | 0      | Not yet recorded      | The closing-in on Gemini 7, drawn as one 37-minute burn; eleven words-only stops.                  |
+| Gemini 7  | 15     | 4      | Not yet recorded      | About 200 laps of Earth; Gemini 6A arriving and leaving.                                           |
+| Gemini 3  | 12     | 0      | Not yet recorded      | One craft, three laps of Earth.                                                                    |
+| Gemini 4  | 19     | 0      | Not yet recorded      | One craft; a spacewalk.                                                                            |
+| Gemini 5  | 12     | 0      | Not yet recorded      | About 120 laps of Earth; the pod it released is told and not drawn.                                |
 
-Take the nearest flight to one already done first, so each new flight brings one new thing and not five. A flight with few untold changes needs little writing and still needs every stop recorded and watched.
+### What is left untold, and why
 
-### Gaps in the flight data found by that audit
+- **The turnaround before the docking with the lander** (Apollo 10, 13, 15, 16, 17): three story seconds or a little more before the docking stop, whose card names it. Apollo 11's is the same step at 2.7 seconds.
+- **The closing burn before a meeting** (Apollo 16's before "Back together", Gemini 10's before each Agena): part of the trip to the meeting's stop, which names it.
+- **Apollo 14's small trim just after liftoff from the Moon:** twelve seconds of thrusters that a visitor will not notice.
+- **Gemini 11's equipment hatch:** open for a hundredth of a story second.
+- **Gemini 7:** Gemini 6A's own entry, parachutes and splashdown happen hundreds of kilometres from Gemini 7, which the tour follows. "Alone again" tells them.
 
-None of these has been looked at on screen. Each is a step 4 job for its flight.
+### Known and left for the owner
 
-- **Apollo 12, 14, 15, 17 (and Apollo 9):** the lander's plan begins with an `orbit` phase at the undocking. Apollo 11's begins with a `station` phase ("Beside Columbia"), which is what makes the app hold on the two craft side by side at "Eagle undocks". Without it the undocking stop shows no parting.
-- **Apollo 16:** the lander has a `station` phase beside the command ship, but no event where it ends.
-- **Apollo 13:** when the oxygen tank fails, `vehicle.ts` swaps the service module for a damaged one. The app reads that as the service module falling away, so an every-event tour would rest for a dropped part at "A loud bang", and the scene may draw a service module drifting off.
-- **Gemini 6A and 7:** the whole closing-in on the other craft is one burn of about 37 minutes (reported by the audit's author from the phases; not looked at further).
+- **Told and not drawn**, because the models have no part for them: Gemini 5's pod, the science bay door and the small satellite on Apollo 15 and 16.
+- **Gemini 11's test firing of the docked Agena** would fill a 22-hour gap, and needs new phases for the Agena.
+- **Gemini 6A and 7:** no source gives the times that would divide the 37-minute closing-in the way Gemini 8's approach is divided.
+- **Gemini 11:** the mission commentary has the Agena's shroud coming off about 15 minutes after its launch; `vehicle.ts` drops it when the Agena reaches orbit.
 
 ## Tools
 
@@ -188,3 +214,7 @@ None of these has been looked at on screen. Each is a step 4 job for its flight.
 - **Writing from memory.** A time recalled to the second is still uncited. Open the page.
 - **Fixing one flight's motion in that flight.** Every round of Apollo 11's camera work that treated a problem as one moment's had to be done again as a rule.
 - **Calling a flight done from its checks.** Every broken round of Apollo 11 had passed lint, types, the unit tests and the browser suite.
+- **Trusting a fetch tool's summary of a table.** It gave times against the wrong rows on two flights. Read the page.
+- **Leaving the old cards as they were.** New stops beside a card that still tells three steps at once make the tour repeat itself and name moments it has not reached.
+- **A rule that fit Apollo 11 and not its neighbours.** Holding the clock through a whole parting suits 28 minutes beside Columbia; Apollo 16's lander waited six hours beside its ship, and the stretch played for 83 seconds. Look at what a shared rule does on the longest and oddest flight, not the reference.
+- **Writing down a convention without checking it.** This skill first said `short` was in the past tense. Every flight writes it in the present.
