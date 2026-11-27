@@ -30,6 +30,7 @@ import { story as gemini12 } from '../../content/missions/gemini-12/story.ts';
 import { elapsedToSeconds, type ElapsedTime, type Mission } from '../../content/types.ts';
 import { buildFlightPath } from '../build.ts';
 import {
+  APPROACH_HOLD_MAX_MISSION_SECONDS,
   approachesAtEvents,
   CALM_LAP_STORY_SECONDS,
   createStoryTime,
@@ -215,10 +216,10 @@ describe('approaches at events', () => {
       '128:03:00',
     ],
     [
-      'a lunar module closing in, from the end of its terminal phase initiation burn (Apollo 10)',
+      'a lunar module closing in for an hour, for its last 40 minutes only (Apollo 10)',
       apollo10Flight,
       apollo10,
-      '105:23:12.08',
+      '105:42:02',
       '106:22:02',
     ],
     [
@@ -247,6 +248,20 @@ describe('approaches at events', () => {
 
     expect(approachesAtEvents(path, events)).toEqual([
       { start: elapsedToSeconds(start), end: elapsedToSeconds(end) },
+    ]);
+  });
+
+  it('begin a lander closing in for over an hour APPROACH_HOLD_MAX_MISSION_SECONDS before it docks, not when the closing in begins (Apollo 17)', () => {
+    const { path, events } = keysOf(apollo17Flight, apollo17);
+    const phases = path.ships.find((ship) => ship.role === 'lander')!.phases;
+    const closing = phases[phases.length - 2];
+    const docking = eventOf(apollo17, 'docking');
+
+    expect(closing).toMatchObject({ kind: 'rendezvous', target: 'csm' });
+    expect(elapsedToSeconds(closing!.end.value)).toBe(docking);
+    expect(docking - elapsedToSeconds(closing!.start.value)).toBeGreaterThan(80 * 60);
+    expect(approachesAtEvents(path, events)).toEqual([
+      { start: docking - APPROACH_HOLD_MAX_MISSION_SECONDS, end: docking },
     ]);
   });
 
@@ -352,6 +367,25 @@ describe('story keys', () => {
       [engineProblem, cleared],
     ]);
     expect(rest.map((one) => one.play)).not.toContain('held');
+  });
+
+  it('hold only the end of a lander closing in for over an hour, and play the time before it as other stretches (Apollo 17)', () => {
+    const { keys } = keysOf(apollo17Flight, apollo17);
+    const liftoff = eventOf(apollo17, 'lunar-liftoff');
+    const docking = eventOf(apollo17, 'docking');
+    const heldFrom = docking - APPROACH_HOLD_MAX_MISSION_SECONDS;
+    const story = createStoryTime(keys);
+    const before = story.stretches.filter((one) => one.from >= liftoff && one.to <= heldFrom);
+
+    expect(story.keyTimes).toContain(heldFrom);
+    // Where the closing in begins, at the end of its last burn: no key there now.
+    expect(story.keyTimes).not.toContain(elapsedToSeconds('186:16:01.2'));
+    expect(story.stretches.find((one) => one.to === docking)).toMatchObject({
+      from: heldFrom,
+      play: 'held',
+    });
+    expect(before.map((one) => [one.from, one.to])).toEqual([[liftoff, heldFrom]]);
+    expect(before.map((one) => one.play)).not.toContain('held');
   });
 
   it('add nothing for a lander that undocks and docks with no event there (Apollo 16)', () => {
@@ -568,6 +602,24 @@ describe('a held stretch', () => {
     // seconds; held all through, it would play for 64.
     expect(wait).toHaveLength(3);
     expect(Math.max(...wait.map((one) => one.length))).toBeLessThan(12);
+  });
+
+  it('keeps a lander closing in for over an hour from playing as a near-still frame: no stretch from its liftoff from the Moon to its docking plays longer than the longest of Apollo 11 on the same way (Apollo 17)', () => {
+    const lengthsOf = (plan: FlightPlan, mission: Mission): number[] => {
+      const liftoff = eventOf(mission, 'lunar-liftoff');
+      const docking = eventOf(mission, 'docking');
+      return createStoryTime(keysOf(plan, mission).keys)
+        .stretches.filter((one) => one.from >= liftoff && one.to <= docking)
+        .map((one) => one.length);
+    };
+    const apollo11Longest = Math.max(...lengthsOf(apollo11Flight, apollo11));
+    const apollo17Lengths = lengthsOf(apollo17Flight, apollo17);
+
+    // Apollo 11's longest, from its liftoff to the start of its approach, plays for about 9.6 story
+    // seconds. Apollo 17's approach, held all through its 81 minutes, played for 16.9; now the
+    // time before its last 40 minutes plays for about 8.6, and the last 40 for about 8.1.
+    expect(apollo17Lengths).toHaveLength(2);
+    expect(Math.max(...apollo17Lengths)).toBeLessThan(apollo11Longest);
   });
 });
 

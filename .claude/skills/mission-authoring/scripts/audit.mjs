@@ -51,7 +51,9 @@ const REFERENCE = 'apollo-11';
  * - it falls in a parting or a docking approach that the story clock holds
  *   for an event (partingsAtEvents, approachesAtEvents): the two craft
  *   flying side by side after an undocking, and closing in before a docking,
- *   are that event's own action, played as its own calm stretch;
+ *   are that event's own action, played as its own calm stretch (a parting's
+ *   first 40 minutes at most, an approach's last 40: a change before those,
+ *   such as Apollo 17's last burn 81 minutes before its docking, is not in it);
  * - it is one end of a burn that an event falls in, or whose other end is
  *   told: a burn is one happening, named at its ignition ("Burn toward the
  *   Moon"), part way through (Gemini 7's "Visitors", half an hour into
