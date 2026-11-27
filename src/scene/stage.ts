@@ -5162,13 +5162,8 @@ export class Stage implements Director {
       this.walkStopMs = Number.NaN;
     }
     const at = this.walkStopAt;
-    const usable =
-      shown &&
-      !Number.isNaN(at) &&
-      !jumped &&
-      this.player.playing &&
-      t < at &&
-      this.followedAt(at) === this.followed;
+    const onTrip = shown && !Number.isNaN(at) && !jumped && this.player.playing && t < at;
+    const usable = onTrip && this.followedAt(at) === this.followed;
     // The spacewalk at the stop: one under way there, or one that ends there (the astronaut is back
     // in, and the hatch shuts, under the stop's card, seen close up).
     const there = usable ? walkAtStop(model, at) : -1;
@@ -5186,6 +5181,8 @@ export class Stage implements Director {
         shown,
         walking,
         stop,
+        // A stop the ship view follows another craft at (Apollo 9's "Spider flies on its own").
+        tripReadyMs: onTrip ? readyMs : Number.NaN,
       },
       SPACEWALK_STOP_SECONDS - SPACEWALK_SETTLE_SECONDS,
     );

@@ -15,6 +15,7 @@ import { elapsedToSeconds } from '../content/types.ts';
 import { modelOf, shapeLabelled } from '../test/fleet.ts';
 import {
   closeUpAtRest,
+  SPACEWALK_LEAVE_SECONDS,
   SPACEWALK_SECONDS,
   stepCloseUp,
   turnForWalk,
@@ -221,11 +222,67 @@ describe('the spacewalk close-up on a guided tour', () => {
     // Ten seconds at the stop, the astronaut back inside: still close up, so they are seen going in.
     const resting = drive.run(10, () => ({ time: 2000 }));
     expect(new Set(resting)).toEqual(new Set([1]));
-    // Next: the clock plays on, and the close-up goes out as calmly as it came in.
-    const leaving = drive.run(LEAD_SECONDS + 0.5, () => ({ playing: true, time: 2100 }));
+    // Next: the clock plays on, and the close-up goes out more calmly than it came in.
+    const leaving = drive.run(SPACEWALK_LEAVE_SECONDS + 0.5, () => ({
+      playing: true,
+      time: 2100,
+    }));
     expect(leaving[0]).toBeGreaterThan(0.99);
-    expect(largestStep(leaving)).toBeLessThan((2 * FRAME_MS) / (LEAD_SECONDS * 1000));
+    expect(largestStep(leaving)).toBeLessThan((1.5 * FRAME_MS) / (SPACEWALK_LEAVE_SECONDS * 1000));
     expect(leaving.at(-1)).toBe(0);
+  });
+
+  it('goes out as calmly where the spacewalk ends on the way of the trip from such a stop (Gemini 10, Apollo 9)', () => {
+    const drive = closeUpDriver();
+    drive.run(0.1, () => ({ walking: true }));
+    const stop = { at: 2000, readyMs: drive.nowMs + 1000, walks: true };
+    drive.run(1, () => ({ playing: true, time: 1999, walking: true, stop }));
+    drive.run(1, () => ({ time: 2000, walking: true }));
+    // Next: the hatch is still open for a second of the trip, then shut, long before the next stop.
+    const startMs = drive.nowMs;
+    const next = { at: 3000, readyMs: startMs + 12_000, walks: false };
+    const trip = drive.run(8, (ms) => ({
+      playing: true,
+      time: 2500,
+      walking: ms < startMs + 1000,
+      stop: next,
+    }));
+
+    expect(Math.min(...trip.slice(0, Math.floor(1000 / FRAME_MS)))).toBe(1);
+    expect(largestStep(trip)).toBeLessThan((1.5 * FRAME_MS) / (SPACEWALK_LEAVE_SECONDS * 1000));
+    expect(trip.at(-1)).toBe(0);
+  });
+
+  it('goes out as calmly on the way to a stop where the ship view follows another craft (Apollo 9’s Spider)', () => {
+    const drive = closeUpDriver();
+    drive.run(0.1, () => ({ walking: true }));
+    const stop = { at: 2000, readyMs: drive.nowMs + 1000, walks: true };
+    drive.run(1, () => ({ playing: true, time: 1999, walking: true, stop }));
+    drive.run(1, () => ({ time: 2000, walking: true }));
+    const startMs = drive.nowMs;
+    const trip = drive.run(8, (ms) => ({
+      playing: true,
+      time: 2500,
+      walking: ms < startMs + 1000,
+      tripReadyMs: startMs + 12_000,
+    }));
+
+    expect(largestStep(trip)).toBeLessThan((1.5 * FRAME_MS) / (SPACEWALK_LEAVE_SECONDS * 1000));
+    expect(trip.at(-1)).toBe(0);
+  });
+
+  it('is out by the time the clock is due at the next stop, when that comes sooner, though no faster than it came in', () => {
+    const drive = closeUpDriver();
+    drive.run(0.1, () => ({ walking: true }));
+    const stop = { at: 2000, readyMs: drive.nowMs + 1000, walks: true };
+    drive.run(1, () => ({ playing: true, time: 1999, walking: true, stop }));
+    drive.run(1, () => ({ time: 2000 }));
+    // Next: a trip of four seconds to a stop with no spacewalk.
+    const next = { at: 2100, readyMs: drive.nowMs + 4000, walks: false };
+    const trip = drive.run(4, () => ({ playing: true, time: 2050, stop: next }));
+
+    expect(trip.at(-1)).toBe(0);
+    expect(largestStep(trip)).toBeLessThan((1.5 * FRAME_MS) / (4 * 1000));
   });
 
   it('is all there as the clock stops at a stop where the astronaut goes back in, though they came out only just before', () => {
@@ -263,13 +320,13 @@ describe('the spacewalk close-up on a guided tour', () => {
     drive.run(1, () => ({ time: 2000 }));
     // Back: the clock leaps to a run-up before the spacewalk, and plays.
     const leapMs = drive.nowMs + FRAME_MS;
-    const back = drive.run(LEAD_SECONDS + 0.5, (ms) => ({
+    const back = drive.run(SPACEWALK_LEAVE_SECONDS + 0.5, (ms) => ({
       playing: true,
       time: 1000,
       leapt: ms <= leapMs,
     }));
     expect(back[0]).toBeGreaterThan(0.99);
-    expect(largestStep(back)).toBeLessThan((2 * FRAME_MS) / (LEAD_SECONDS * 1000));
+    expect(largestStep(back)).toBeLessThan((1.5 * FRAME_MS) / (SPACEWALK_LEAVE_SECONDS * 1000));
     expect(back.at(-1)).toBe(0);
   });
 
@@ -357,11 +414,11 @@ describe('the spacewalk close-up from the hatch opening to its closing (Gemini 4
     const { trip, rest } = tour.next(at('hatch-locked'), 8, 10);
     expect(new Set([...trip, ...rest])).toEqual(new Set([1]));
 
-    // Next: a trip to a stop with the hatch shut, out as calmly as it came in.
+    // Next: a trip to a stop with the hatch shut, out more calmly than it came in.
     const leaving = tour.next(at('sleep'), 10, 1).trip;
     expect(leaving[0]).toBeGreaterThan(0.99);
-    expect(largestStep(leaving)).toBeLessThan((2 * FRAME_MS) / (LEAD_SECONDS * 1000));
-    expect(leaving[Math.ceil(((LEAD_SECONDS + 0.1) * 1000) / FRAME_MS)]).toBe(0);
+    expect(largestStep(leaving)).toBeLessThan((1.5 * FRAME_MS) / (SPACEWALK_LEAVE_SECONDS * 1000));
+    expect(leaving[Math.ceil(((SPACEWALK_LEAVE_SECONDS + 0.1) * 1000) / FRAME_MS)]).toBe(0);
   });
 
   it('stays in through the open hatch, the pilot standing, floating, standing, and the open hatch again, until the hatch is shut', () => {

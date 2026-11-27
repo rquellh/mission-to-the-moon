@@ -32,6 +32,19 @@ import { easeInOutCubic } from './tween';
 export const SPACEWALK_SECONDS = 0.7;
 
 /**
+ * On a guided tour the close-up goes out over this many seconds of real time
+ * (leaving a stop it was held at, or on a trip where the spacewalk ends on
+ * the way), or by the time the clock is due at the stop ahead if that is
+ * sooner, but never faster than it came in. Out over the 2.5 seconds it comes
+ * in by, the camera turned at up to 32 degrees a second and rolled at up to
+ * 22 leaving Gemini 4's "The stubborn hatch" (Gemini 9A, 11 and 12 alike);
+ * and a spacewalk that ended on the way went out over SPACEWALK_SECONDS,
+ * rolling at up to 23 (Gemini 10 after "Throwing out the spacewalk gear",
+ * Apollo 9 after "Spacewalk ends").
+ */
+export const SPACEWALK_LEAVE_SECONDS = 5;
+
+/**
  * A clock at rest within this many mission seconds of a tour's stop ahead has
  * come to rest on it (a stop rests on its event, which a trip reaches by a
  * small seek at most).
@@ -76,8 +89,9 @@ export interface CloseUp {
   stopAt: number;
   /** Held at a tour's stop the clock came to rest on, until the stop is left. */
   held: boolean;
-  /** Leaving a stop it was held at: when its ease out began (frame time, ms) and from what level; NaN when not. */
+  /** Going out on a tour (see SPACEWALK_LEAVE_SECONDS): when its ease out began and is to end (frame time, ms), and from what level; NaN when not. */
   leaveMs: number;
+  leaveEndMs: number;
   leaveFrom: number;
   /** False until the first frame (a link that opens during a spacewalk shows it at once). */
   primed: boolean;
@@ -94,6 +108,7 @@ export function closeUpAtRest(): CloseUp {
     stopAt: Number.NaN,
     held: false,
     leaveMs: Number.NaN,
+    leaveEndMs: Number.NaN,
     leaveFrom: 0,
     primed: false,
   };
@@ -126,6 +141,12 @@ export interface CloseUpFrame {
    * craft there. Null when there is none.
    */
   stop: { at: number; readyMs: number; walks: boolean } | null;
+  /**
+   * On a tour's trip whose stop ahead the ship view follows another craft at
+   * (so `stop` is null): when the clock is due there, as `stop.readyMs`. A
+   * close-up going out is gone by then. NaN, or left out, when none.
+   */
+  tripReadyMs?: number;
 }
 
 /**
@@ -134,17 +155,15 @@ export interface CloseUpFrame {
  * there (or from when the stop is told, if that is later, or from when the
  * spacewalk begins on the way, if that is sooner), linear in level, which
  * the close-up eases again, so it starts and ends at rest; leaving a stop it
- * was held at, it goes out over as long again.
+ * was held at, or where the spacewalk ends on the way, it goes out the same
+ * way over SPACEWALK_LEAVE_SECONDS.
  */
 export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: number): number {
   const wasHeld = closeUp.held;
   // Left: the clock plays again (Next), leaps (Back, a seek), or the view changes.
   if (closeUp.held && (frame.playing || frame.leapt || !frame.shown)) {
     closeUp.held = false;
-    if (frame.shown) {
-      closeUp.leaveMs = frame.nowMs;
-      closeUp.leaveFrom = closeUp.level;
-    }
+    if (frame.shown) startLeave(closeUp, frame);
   }
   // Coming to rest on the stop a trip was heading for, still close up: held there.
   let arriving = false;
@@ -190,9 +209,27 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
   } else {
     closeUp.rampMs = Number.NaN;
   }
-  // Leaving a stop it was held at: out as calmly as it came in.
+  // On a tour's trip (to a stop of this craft's or another's), a spacewalk that ends on the way goes
+  // out as calmly as one left at a stop.
+  const tripReadyMs = stop ? stop.readyMs : (frame.tripReadyMs ?? Number.NaN);
+  const ends =
+    !Number.isNaN(tripReadyMs) &&
+    stop?.walks !== true &&
+    target < 1 &&
+    closeUp.wanted >= 1 &&
+    closeUp.level > 0 &&
+    Number.isNaN(closeUp.leaveMs) &&
+    !atOnce &&
+    frame.shown;
+  if (ends) startLeave(closeUp, frame);
+  // Going out: done by the time the clock is due at the stop ahead if that is sooner, but no faster
+  // than it came in.
   if (!Number.isNaN(closeUp.leaveMs)) {
-    const share = (frame.nowMs - closeUp.leaveMs) / (leadSeconds * 1000);
+    if (!Number.isNaN(tripReadyMs)) {
+      const soonest = closeUp.leaveMs + leadSeconds * 1000;
+      closeUp.leaveEndMs = Math.min(closeUp.leaveEndMs, Math.max(soonest, tripReadyMs));
+    }
+    const share = (frame.nowMs - closeUp.leaveMs) / (closeUp.leaveEndMs - closeUp.leaveMs);
     if (share >= 1 || target >= 1 || frame.reducedMotion || !frame.shown) {
       if (share >= 1 && target < 1) level = target;
       closeUp.leaveMs = Number.NaN;
@@ -210,6 +247,13 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
   if (Math.abs(level - closeUp.wanted) < 0.002) level = closeUp.wanted;
   closeUp.level = Math.min(1, Math.max(0, level));
   return closeUp.level;
+}
+
+/** Begin going out from where the close-up is now, over SPACEWALK_LEAVE_SECONDS at most. */
+function startLeave(closeUp: CloseUp, frame: CloseUpFrame): void {
+  closeUp.leaveMs = frame.nowMs;
+  closeUp.leaveEndMs = frame.nowMs + SPACEWALK_LEAVE_SECONDS * 1000;
+  closeUp.leaveFrom = closeUp.level;
 }
 
 /**
