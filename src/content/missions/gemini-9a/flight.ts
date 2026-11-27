@@ -27,7 +27,13 @@ import type { FlightPlan } from '../../../sim/types.ts';
  *   first catch-up firing, the spacecraft's lead overnight, and the orbit
  *   after the orbit-shaping firing on the third day.
  * - NSSDCA: lift-off in UT, and the ATDA's inclination.
+ * - NASA's article "Gemini IX and the Angry Alligator": the height at which
+ *   the drogue parachute opened.
  * - JPL Horizons: where the Moon and Sun were, and how Earth was turned.
+ *
+ * The transcript's scan has no printed page 302, so its PDF page is one more
+ * than the printed page up to page 301 and the same from page 303 on (the
+ * `transcript` helper below does this).
  *
  * The mission clock is Gemini IX-A's ground elapsed time, zero at lift-off,
  * 13:39:33.335 UT on June 3, 1966 (NSSDCA; Appendix 1 of the chronology
@@ -88,8 +94,9 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * - While station keeping, the spacecraft is drawn at the ATDA's position
  *   (the scene draws the two a little apart).
  * - The entry: a smooth ground track to the landing point and a smooth
- *   descent to the drogue parachute at an illustrative height (no height
- *   was found in a source we follow). Retrofire is drawn from its start to
+ *   descent to the drogue parachute at the height NASA's article "Gemini IX
+ *   and the Angry Alligator" gives, 26,000 feet (4.28 nautical miles, our
+ *   conversion at 1 foot = 0.3048 m). Retrofire is drawn from its start to
  *   the crew's "4 good Retros", by which time all four had fired.
  * - After landing, the spacecraft is drawn floating at the landing point
  *   until the carrier lifted it aboard (the crew stayed inside).
@@ -127,11 +134,16 @@ function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cite
   return { value: elapsed, citations: [citation, ...more] };
 }
 
-/** A line of the Gemini IX-A transcript: its time as printed, who spoke, and the words (printed page; the PDF page is one more). */
+/**
+ * A line of the Gemini IX-A transcript: its time as printed, who spoke, and
+ * the words, by printed page. The scan has no page 302: up to printed page
+ * 301 the PDF page is one more, and from printed page 303 on it is the same.
+ */
 function transcript(time: string, words: string, page: number): Citation {
+  const pdfPage = page <= 301 ? page + 1 : page;
   return {
     source: 'gemini-9a-voice-transcript',
-    locator: `Page ${page} (PDF page ${page + 1}), ${time}: "${words}"`,
+    locator: `Page ${page} (PDF page ${pdfPage}), ${time}: "${words}"`,
     url: TRANSCRIPT,
   };
 }
@@ -335,7 +347,7 @@ const ORBIT_SHAPING_END = at(
 const RETROFIRE = at(
   '071:46:44',
   tableA('Retrofire & reentry, "G.E.T. to retrofire (hr; min; sec)" row, 71:46:44'),
-  transcript('71:46:44, capsule communicator', 'RETROFIRE!', 330),
+  transcript('71:46:44, capsule communicator', 'RETROFIRE!', 331),
   {
     source: 'nssdca-master-catalog',
     locator:
@@ -344,11 +356,11 @@ const RETROFIRE = at(
   },
 );
 /** Not the end of the burn itself: the pilot's report that all four retrorockets had fired. */
-const RETROFIRE_DONE = at('071:47:09', transcript('71:47:09, pilot', '4 good Retros.', 330));
+const RETROFIRE_DONE = at('071:47:09', transcript('71:47:09, pilot', '4 good Retros.', 331));
 const DROGUE = at(
   '072:15:48',
-  transcript('72:15:48, command pilot', 'Drogue.', 343),
-  transcript('72:15:53, command pilot', "We've got the drogue out. Coming down.", 343),
+  transcript('72:15:48, command pilot', 'Drogue.', 344),
+  transcript('72:15:53, command pilot', "We've got the drogue out. Coming down.", 344),
 );
 const LANDING = {
   ...at(
@@ -360,7 +372,7 @@ const LANDING = {
     },
   ),
   discrepancy:
-    'The transcript logs the pilot\'s "SPLASHDOWN!" at 72:20:43 (page 347). We follow the chronology, whose time NASA\'s Gemini IX page and NSSDCA repeat.',
+    'The transcript logs the pilot\'s "SPLASHDOWN!" at 72:20:43 (page 348). We follow the chronology, whose time NASA\'s Gemini IX page and NSSDCA repeat.',
 };
 /** The carrier lifted the spacecraft aboard, crew inside, at 9:53 a.m. e.s.t. (to the minute). */
 const ABOARD = at(
@@ -882,7 +894,7 @@ export const flight: FlightPlan = {
             transcript(
               '71:47:19, command pilot',
               "Okay. IVI's read 296 aft, 4 right, 125 down.",
-              331,
+              332,
             ),
           ),
         },
@@ -892,6 +904,12 @@ export const flight: FlightPlan = {
           start: RETROFIRE_DONE,
           end: LANDING,
           drogue: DROGUE,
+          // 26,000 feet, in nautical miles (our conversion).
+          drogueAltitude: cite(4.28, {
+            source: 'gemini-9a-nasa-angry-alligator',
+            locator:
+              '"A small drogue parachute opened at 26,000 feet to slow and stabilize the spacecraft, followed by the larger main chute at 16,000 feet."',
+          }),
           splashdown: SPLASHDOWN,
         },
         {

@@ -69,11 +69,16 @@ const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cite
   citations: [citation, ...more],
 });
 
-/** A line of the Gemini IX-A transcript: its time as printed, who spoke, and the words (printed page; the PDF page is one more). */
+/**
+ * A line of the Gemini IX-A transcript: its time as printed, who spoke, and
+ * the words, by printed page. The scan has no page 302: up to printed page
+ * 301 the PDF page is one more, and from printed page 303 on it is the same.
+ */
 function transcript(time: string, words: string, page: number): Citation {
+  const pdfPage = page <= 301 ? page + 1 : page;
   return {
     source: 'gemini-9a-voice-transcript',
-    locator: `Page ${page} (PDF page ${page + 1}), ${time}: "${words}"`,
+    locator: `Page ${page} (PDF page ${pdfPage}), ${time}: "${words}"`,
     url: TRANSCRIPT,
   };
 }
@@ -264,7 +269,7 @@ export const vehicle: readonly VehicleChange[] = [
     ship: 'gemini',
     at: at(
       '071:43:37',
-      transcript('71:43:37, pilot', 'Control Spacecraft to Retro-Attitude; ...', 328),
+      transcript('71:43:37, pilot', 'Control Spacecraft to Retro-Attitude; ...', 329),
     ),
     label: 'Blunt end forward for retrofire',
     layout: 'alone',
@@ -278,7 +283,7 @@ export const vehicle: readonly VehicleChange[] = [
       transcript(
         '71:45:48, pilot',
         "There's OAMS; there's Electric; and here goes Adapter. Wow! That went all right.",
-        330,
+        331,
       ),
     ),
     label: 'The equipment section comes off',
@@ -293,9 +298,9 @@ export const vehicle: readonly VehicleChange[] = [
       transcript(
         '71:47:57, pilot',
         'Okay. Retro jettison armed. Retro-Jett was pushed and we got RETRO JETT.',
-        331,
+        332,
       ),
-      transcript('71:47:36, pilot', 'Okay, Tom. Here goes the Retro Adapter.', 331),
+      transcript('71:47:36, pilot', 'Okay, Tom. Here goes the Retro Adapter.', 332),
     ),
     label: 'The retrograde section comes off',
     layout: 'alone',
@@ -305,8 +310,8 @@ export const vehicle: readonly VehicleChange[] = [
     ship: 'gemini',
     at: at(
       '072:15:48',
-      transcript('72:15:48, command pilot', 'Drogue.', 343),
-      transcript('72:15:53, command pilot', "We've got the drogue out. Coming down.", 343),
+      transcript('72:15:48, command pilot', 'Drogue.', 344),
+      transcript('72:15:53, command pilot', "We've got the drogue out. Coming down.", 344),
     ),
     label: 'Drogue parachute',
     layout: 'alone',
@@ -316,7 +321,7 @@ export const vehicle: readonly VehicleChange[] = [
     ship: 'gemini',
     at: at(
       '072:17:22',
-      transcript('72:17:22, pilot', "Gemini IX. We're on the main chute at this time.", 344),
+      transcript('72:17:22, pilot', "Gemini IX. We're on the main chute at this time.", 345),
     ),
     label: 'Main parachute',
     layout: 'alone',
