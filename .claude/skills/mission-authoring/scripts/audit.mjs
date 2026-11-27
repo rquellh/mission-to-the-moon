@@ -27,7 +27,7 @@
  * story clock (storyKeyTimes, createStoryTime), partings (partingsAtEvents),
  * docking approaches (approachesAtEvents), stays on a surface
  * (staysOnSurface), dropped parts (dropsAtEvents, FALLING_PARTS,
- * swappedInPlace), and the
+ * swappedInPlace), turns and craft leaving another (turnsAtEvents), and the
  * tour itself: the real Tour and MissionPlayer are driven through every stop
  * (see tourAsEveryEvent), so its rest points, trips and page turns are the
  * app's own.
@@ -382,8 +382,9 @@ function fromSpan(time, start, end) {
  * (MissionPlayer) and a stand-in scene that stays in the Ship view. Nothing
  * plays: each trip is asked of the clock, noted, and skipped to where the
  * stop rests, as Next on the way does (Tour.next). So each stop's rest point
- * (after a parting or a part let go), each trip's story seconds and real
- * seconds, and each page turn are the tour's own:
+ * (after a parting, a part let go, a turn or a craft leaving another), each
+ * trip's story seconds and real seconds, and each page turn are the tour's
+ * own:
  *
  * - the clock is asked to play the trip in StyleRules.tripSeconds
  *   (everyEventTripSeconds) real seconds (MissionPlayer.playTo);
@@ -392,7 +393,7 @@ function fromSpan(time, start, end) {
  *   (Director.expectStop, from planTrip);
  * - a page turn jumps the clock without either.
  */
-function tourAsEveryEvent(app, mission, story, keys, flightPath, partings, drops, stays) {
+function tourAsEveryEvent(app, mission, story, keys, flightPath, partings, drops, turns, stays) {
   // The player and the tour ask for animation frames only to play the clock, which never plays here.
   globalThis.requestAnimationFrame ??= () => 0;
   globalThis.cancelAnimationFrame ??= () => {};
@@ -425,6 +426,7 @@ function tourAsEveryEvent(app, mission, story, keys, flightPath, partings, drops
   const tour = new app.Tour({ ...mission, tour: 'every-event' }, player, director, {
     partings,
     drops,
+    turns,
     stays,
     now,
   });
@@ -469,7 +471,7 @@ function tourAsEveryEvent(app, mission, story, keys, flightPath, partings, drops
 
 /**
  * A stop's run-up in story seconds, as the tour measures it (Tour.runUpFrom
- * in src/app/tour.ts, lines 655-662, which is private): the last
+ * in src/app/tour.ts, lines 667-674, which is private): the last
  * RUN_UP_STORY_SECONDS before the stop, or less to cover no more than
  * RUN_UP_MAX_MISSION_SECONDS. Copied from the all-missions test's rule
  * (src/sim/test/all-missions.test.ts, lines 455-470), which reads it the
@@ -499,15 +501,16 @@ async function auditFlight(app, id) {
   const { mission } = bundle;
   const sec = (time) => app.elapsedToSeconds(time);
 
-  // As src/main.ts builds them (prepareFlight, lines 60-73).
+  // As src/main.ts builds them (prepareFlight, lines 61-76).
   const flightPath = app.buildFlightPath(bundle.flight);
   const eventTimes = mission.events.map((event) => sec(event.elapsed));
   const storyTime = app.createStoryTime(app.storyKeyTimes(flightPath, eventTimes));
   const partings = app.partingsAtEvents(flightPath, eventTimes);
   const approaches = app.approachesAtEvents(flightPath, eventTimes);
   const drops = app.dropsAtEvents(bundle, eventTimes);
+  const turns = app.turnsAtEvents(bundle, eventTimes, partings);
   const stays = app.staysOnSurface(flightPath);
-  // As src/main.ts lines 143-148.
+  // As src/main.ts lines 146-151.
   const story = {
     duration: storyTime.length,
     toStory: (seconds) => storyTime.toStory(seconds),
@@ -647,7 +650,17 @@ async function auditFlight(app, id) {
 
   // The tour, every event a stop, in the order the tour takes them (the story's own order).
   const keys = storyTime.keyTimes;
-  const toured = tourAsEveryEvent(app, mission, story, keys, flightPath, partings, drops, stays);
+  const toured = tourAsEveryEvent(
+    app,
+    mission,
+    story,
+    keys,
+    flightPath,
+    partings,
+    drops,
+    turns,
+    stays,
+  );
   const cap = app.EVERY_EVENT_TRIP_MAX_SECONDS;
   const stops = mission.events.map((event, index) => {
     const seconds = sec(event.elapsed);

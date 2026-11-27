@@ -19,11 +19,16 @@ import { flight as apollo12Flight } from '../content/missions/apollo-12/flight.t
 import { story as apollo12Story } from '../content/missions/apollo-12/story.ts';
 import { flight as apollo15Flight } from '../content/missions/apollo-15/flight.ts';
 import { story as apollo15Story } from '../content/missions/apollo-15/story.ts';
+import type { MissionBundle } from '../content/missions/bundle.ts';
+import { bundle as gemini3Bundle } from '../content/missions/gemini-3/index.ts';
 import { flight as gemini7Flight } from '../content/missions/gemini-7/flight.ts';
+import { bundle as gemini7Bundle } from '../content/missions/gemini-7/index.ts';
 import { story as gemini7Story } from '../content/missions/gemini-7/story.ts';
+import { bundle as gemini8Bundle } from '../content/missions/gemini-8/index.ts';
 import { flight as gemini10Flight } from '../content/missions/gemini-10/flight.ts';
 import { story as gemini10Story } from '../content/missions/gemini-10/story.ts';
 import { elapsedToSeconds, type EventView, type Mission } from '../content/types.ts';
+import { TURN_AROUND_STORY_SECONDS } from '../content/vehicle-types.ts';
 import {
   buildFlightPath,
   createStoryTime,
@@ -34,7 +39,7 @@ import {
 } from '../sim/index.ts';
 import type { FlightPlan } from '../sim/types.ts';
 import type { Director, StoryMap } from './contract.ts';
-import { dropsAtEvents } from './drops.ts';
+import { dropsAtEvents, turnsAtEvents } from './drops.ts';
 import {
   MissionPlayer,
   planTrip,
@@ -1807,14 +1812,25 @@ describe("the mission clock's playTo", () => {
   });
 });
 
+/**
+ * A flight's own every-event tour, built as main.ts builds it: with the parts
+ * its craft let go of, and where they turn round or leave the craft they
+ * were docked to.
+ */
+function everyEventOf(bundle: MissionBundle, screen: Screen, options: TourOptions = {}) {
+  const times = bundle.mission.events.map((event) => elapsedToSeconds(event.elapsed));
+  const partings = partingsAtEvents(buildFlightPath(bundle.flight), times);
+  return setUp(bundle.mission, bundle.flight, screen, {
+    drops: dropsAtEvents(bundle, times),
+    turns: turnsAtEvents(bundle, times, partings),
+    ...options,
+  });
+}
+
 describe("Apollo 11's tour of every event", () => {
-  /** Apollo 11's own tour, built as main.ts builds it, with the parts its craft let go of. */
+  /** Apollo 11's own tour, built as main.ts builds it (see everyEventOf). */
   function everyEvent(screen: Screen, options: TourOptions = {}) {
-    const times = apollo11Story.events.map((event) => elapsedToSeconds(event.elapsed));
-    return setUp(apollo11Story, apollo11Flight, screen, {
-      drops: dropsAtEvents(apollo11Bundle, times),
-      ...options,
-    });
+    return everyEventOf(apollo11Bundle, screen, options);
   }
 
   /** Story seconds of a stop's event. */
@@ -2029,5 +2045,101 @@ describe("Apollo 11's tour of every event", () => {
     assertAtStop(tour, player, 'back to the program alarm');
 
     expect(new Set(views.map(({ view }) => view))).toEqual(new Set(['spacecraft']));
+  });
+});
+
+describe('an every-event stop where a craft turns round or leaves the craft it was docked to', () => {
+  /**
+   * Arrive at stop `id` of a flight's every-event tour from the stop before.
+   * What the tour said on the way and from the clock's hold on the event on,
+   * how long it held there, and where the clock rests, in story seconds
+   * after the event, with the story seconds to the next stop.
+   */
+  function arrive(bundle: MissionBundle, id: string) {
+    const screen = fakeScreen(1000 / 60);
+    const { player, tour } = everyEventOf(bundle, screen);
+    const at = tour.stops.findIndex((stop) => stop.id === id);
+    tour.start(at - 1);
+    travel(tour, screen, 40);
+    const event = storyOf(player, tour, at);
+    tour.next();
+
+    const onTheWay: boolean[] = [];
+    const atTheStop: string[] = [];
+    while (player.storyTime < event) {
+      onTheWay.push(tour.onTheWay);
+      screen.frame();
+    }
+    const reachedMs = screen.now();
+    const note = (): void => {
+      atTheStop.push(`${String(tour.onTheWay)} ${tour.shownStop?.id ?? 'none'}`);
+      screen.frame();
+    };
+    while (!player.playing && tour.phase === 'traveling') note();
+    const held = (screen.now() - reachedMs) / 1000;
+    while (tour.phase === 'traveling') note();
+    return {
+      tour,
+      onTheWay: new Set(onTheWay),
+      atTheStop: new Set(atTheStop),
+      held,
+      rest: player.storyTime - event,
+      toNext: storyOf(player, tour, at + 1) - event,
+    };
+  }
+
+  it('holds on the event with its card, then plays on and rests once the turn has played (Gemini 3, turning around for the trip home)', () => {
+    const { tour, onTheWay, atTheStop, held, rest, toNext } = arrive(
+      gemini3Bundle,
+      'blunt-end-forward',
+    );
+
+    expect(onTheWay).toEqual(new Set([true]));
+    expect(atTheStop).toEqual(new Set(['false blunt-end-forward']));
+    expect(held).toBeGreaterThanOrEqual(PARTING_HOLD_SECONDS - 1e-6);
+    expect(tour.phase).toBe('stopped');
+    expect(tour.stop?.id).toBe('blunt-end-forward');
+    expect(PARTING_REST_MAX_SHARE * toNext).toBeGreaterThan(TURN_AROUND_STORY_SECONDS);
+    expect(rest).toBeCloseTo(TURN_AROUND_STORY_SECONDS, 6);
+  });
+
+  it('rests at most 60% of the way to a next stop close by, so a trip is left (Gemini 8, undocking from the Agena)', () => {
+    const { tour, atTheStop, rest, toNext } = arrive(gemini8Bundle, 'undocking');
+
+    expect(atTheStop).toEqual(new Set(['false undocking']));
+    expect(tour.stop?.id).toBe('undocking');
+    expect(PARTING_REST_MAX_SHARE * toNext).toBeLessThan(TURN_AROUND_STORY_SECONDS);
+    expect(rest).toBeCloseTo(PARTING_REST_MAX_SHARE * toNext, 6);
+  });
+
+  it('takes the longer rest where a part also falls away (Gemini 7, retrofire)', () => {
+    const { tour, rest, toNext } = arrive(gemini7Bundle, 'retrofire');
+
+    expect(tour.stop?.id).toBe('retrofire');
+    expect(PARTING_REST_MAX_SHARE * toNext).toBeGreaterThan(TURN_AROUND_STORY_SECONDS);
+    expect(TURN_AROUND_STORY_SECONDS).toBeGreaterThan(DROP_REST_STORY_SECONDS);
+    expect(rest).toBeCloseTo(TURN_AROUND_STORY_SECONDS, 6);
+  });
+
+  it('rests on the event itself on a key-moments tour', () => {
+    const everyMoment: MissionBundle = {
+      ...gemini3Bundle,
+      mission: {
+        ...gemini3Bundle.mission,
+        tour: 'key-moments',
+        events: gemini3Bundle.mission.events.map((event) => ({ ...event, keyMoment: true })),
+      },
+    };
+    const screen = fakeScreen(1000 / 60);
+    const { player, tour } = everyEventOf(everyMoment, screen);
+    const at = tour.stops.findIndex((stop) => stop.id === 'blunt-end-forward');
+    tour.start(at - 1);
+    travel(tour, screen);
+
+    tour.next();
+    travel(tour, screen);
+
+    expect(tour.stop?.id).toBe('blunt-end-forward');
+    assertAtStop(tour, player, 'the turn, on a key-moments tour');
   });
 });

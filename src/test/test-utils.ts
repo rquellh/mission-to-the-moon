@@ -18,7 +18,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import page from '../../index.html?raw';
 import type { StoryMap } from '../app/contract.ts';
-import { dropsAtEvents } from '../app/drops.ts';
+import { dropsAtEvents, turnsAtEvents } from '../app/drops.ts';
 import { outlineOf, sourcesCitedBy } from '../app/outline.ts';
 import { MissionPlayer } from '../app/player.ts';
 import { homeView, nearestView } from '../app/views.ts';
@@ -110,6 +110,7 @@ interface Prepared {
   end: number;
   partings: Parting[];
   drops: number[];
+  turns: number[];
   stays: Stay[];
 }
 
@@ -129,13 +130,15 @@ function prepare(id: string): Promise<Prepared> {
         toStory: (seconds) => storyTime.toStory(seconds),
         toElapsed: (seconds) => storyTime.toMission(seconds),
       };
+      const partings = partingsAtEvents(path, eventTimes);
       return {
         bundle,
         story,
         start: keys[0] ?? path.start,
         end: keys[keys.length - 1] ?? path.end,
-        partings: partingsAtEvents(path, eventTimes),
+        partings,
         drops: dropsAtEvents(bundle, eventTimes),
+        turns: turnsAtEvents(bundle, eventTimes, partings),
         stays: staysOnSurface(path),
       };
     });
@@ -191,7 +194,7 @@ export async function mountMission(
   id: string,
   options: MountOptions = {},
 ): Promise<MountedMission> {
-  const { bundle, story, start, end, partings, drops, stays } = await prepare(id);
+  const { bundle, story, start, end, partings, drops, turns, stays } = await prepare(id);
   const mission = options.story ? options.story(bundle.mission) : bundle.mission;
   setScreen({ wide: options.wide ?? false });
   freshPage();
@@ -234,6 +237,7 @@ export async function mountMission(
     player,
     partings,
     drops,
+    turns,
     stays,
     director,
     has3D: !options.no3D,

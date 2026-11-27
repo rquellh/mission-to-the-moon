@@ -1,7 +1,7 @@
 import './styles/main.css';
 import type { Director, StoryMap } from './app/contract';
 import { readDeepLink } from './app/deep-link';
-import { dropsAtEvents } from './app/drops';
+import { dropsAtEvents, turnsAtEvents } from './app/drops';
 import { outlineOf, sourcesCitedBy } from './app/outline';
 import { MissionPlayer } from './app/player';
 import { homeView, nearestView } from './app/views';
@@ -53,21 +53,24 @@ function addressOf(id: string): string {
 /**
  * Load a flight and build its path and story time. Story time gives every
  * stretch between two events a watchable length (see storyKeyTimes). The
- * partings and drops are where the tour stops to show a lander leave its
- * ship, or a craft let go of a part; the stays, where it turns straight to
- * the next stop (see staysOnSurface).
+ * partings, drops and turns are where the tour stops to show a lander leave
+ * its ship, a craft let go of a part, or a craft turn end for end or leave
+ * the craft it was docked to; the stays, where it turns straight to the next
+ * stop (see staysOnSurface).
  */
 async function prepareFlight(id: string) {
   const bundle = await loadBundle(id);
   const path = buildFlightPath(bundle.flight);
   const eventTimes = bundle.mission.events.map((event) => elapsedToSeconds(event.elapsed));
   const storyTime = createStoryTime(storyKeyTimes(path, eventTimes));
+  const partings = partingsAtEvents(path, eventTimes);
   return {
     bundle,
     path,
     storyTime,
-    partings: partingsAtEvents(path, eventTimes),
+    partings,
     drops: dropsAtEvents(bundle, eventTimes),
+    turns: turnsAtEvents(bundle, eventTimes, partings),
     stays: staysOnSurface(path),
   };
 }
@@ -138,7 +141,7 @@ async function main(): Promise<void> {
     );
     return;
   }
-  const { bundle, path, storyTime, partings, drops, stays } = flight;
+  const { bundle, path, storyTime, partings, drops, turns, stays } = flight;
   const mission = bundle.mission;
   const story: StoryMap = {
     duration: storyTime.length,
@@ -170,6 +173,7 @@ async function main(): Promise<void> {
     player,
     partings,
     drops,
+    turns,
     stays,
   };
 

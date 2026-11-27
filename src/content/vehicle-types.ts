@@ -190,6 +190,16 @@ export function swappedInPlace(part: VehiclePart, nextParts: readonly VehiclePar
   return nextParts.some((next) => next === base || VARIANT_OF.get(next) === part);
 }
 
+/**
+ * Story seconds over which a craft turns end for end when its main body's
+ * nose changes ends: at a change of `facing` (see VehicleChange), or as
+ * after pulling Eagle free. The scene plays the turn over these moments
+ * just after the change (src/scene/vehicles.ts reads this), and an
+ * every-event tour that stops at a change of `facing` rests until it has
+ * played (see src/app/drops.ts).
+ */
+export const TURN_AROUND_STORY_SECONDS = 2.2;
+
 /** How the parts are put together. */
 export type VehicleLayout =
   /** Stacked as they flew on their launch vehicle (for Apollo, the lunar module inside the adapter). */

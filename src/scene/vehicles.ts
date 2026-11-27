@@ -31,6 +31,7 @@ import {
 import {
   FALLING_PARTS,
   swappedInPlace,
+  TURN_AROUND_STORY_SECONDS,
   type LeftBehind,
   type VehicleChange,
   type VehicleLayout,
@@ -81,8 +82,6 @@ const DROP_STORY_SECONDS = 1.1;
  */
 const DROP_MISSION_SECONDS = 80;
 const DROP_MIN_SECONDS = 0.5;
-/** Story seconds over which a craft turns end for end when its main body's nose changes ends (as after pulling Eagle free). */
-const TURN_AROUND_STORY_SECONDS = 2.2;
 /**
  * A turn of the path of more than SUDDEN_TURN_DEG (or SUDDEN_TURN_DEG_PER_S)
  * between two frames, where one phase of a climb meets the next, eases over
