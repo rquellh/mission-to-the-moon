@@ -898,11 +898,13 @@ export const story: Mission = {
       elapsed: '093:59:58',
       utc: '1966-11-15T18:46:31Z',
       text: {
-        short: 'Four small rockets fire to slow Gemini 12 so it drops out of orbit.',
-        more: "Retrofire, the engine firing that starts the trip home, began automatically at exactly the planned time, 93 hours 59 minutes 58 seconds, over the tracking station on Canton Island in the Pacific Ocean, at the end of Gemini 12's 59th trip around Earth.",
+        short:
+          'Four small rockets fire to slow Gemini 12 so it drops out of orbit. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
+        more: "Retrofire, the engine firing that starts the trip home, began automatically at exactly the planned time, 93 hours 59 minutes 58 seconds, over the tracking station on Canton Island in the Pacific Ocean, at the end of Gemini 12's 59th trip around Earth. The equipment section at the back of the spacecraft had been cast off at 93 hours 59 minutes 3 seconds, and after the firing the section that had held the retrorockets was dropped too, uncovering the heat shield.",
       },
       citations: [
         sequence('Retrofire initiation'),
+        sequence('Equipment adapter separation'),
         ACTUAL_MISSION('4-5'),
         SUMMARY('1-4'),
         report('Section 7.1.1.6, "Retrofire and reentry"', '7-7'),
@@ -918,6 +920,12 @@ export const story: Mission = {
           source: 'nssdca-master-catalog',
           locator:
             '"Gemini 12" (1966-104A), Reentry: "The retrorockets consisted of four spherical-case polysulfide ammonium perchlorate solid-propellant motors"',
+          url: 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1966-104A',
+        },
+        {
+          source: 'nssdca-master-catalog',
+          locator:
+            '"Gemini 12" (1966-104A), Reentry: "The retrorocket module would then be jettisonned, exposing the heat shield"',
           url: 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1966-104A',
         },
       ],

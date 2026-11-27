@@ -828,7 +828,7 @@ export const story: Mission = {
       utc: '1966-03-17T02:45:49Z',
       text: {
         short:
-          'Over Africa, four small rockets fire to slow Gemini 8 down, so it drops out of orbit and heads for the Pacific.',
+          'Over Africa, four small rockets fire to slow Gemini 8 down, so it drops out of orbit and heads for the Pacific. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
         more: 'About a minute before, at 10 hours 3 minutes 48 seconds, the equipment section at the back of the spacecraft was cast off. Retrofire began exactly on time, at 10 hours 4 minutes 47 seconds, in darkness, and all four retrorockets fired in the automatic sequence. Afterward the section that had held the retrorockets was dropped as well, uncovering the heat shield for the plunge through the atmosphere.',
       },
       citations: [
@@ -837,6 +837,10 @@ export const story: Mission = {
         report('1.0, "Mission Summary"', '1-3'),
         report('4.1, "Actual Mission"', '4-5'),
         report('7.1.2.11, "Retrofire"', '7-22'),
+        report(
+          '7.1.2.11, "Retrofire": "No change in these values was noted as the retro adapter was jettisoned" (after retrofire; no time is printed)',
+          '7-22',
+        ),
         report(
           '6.1.4, "Reentry": "Retrofire occurred on time at 02:45:49 G.m.t. (10:04:47 g.e.t.) March 17, 1966."',
           '6-11',

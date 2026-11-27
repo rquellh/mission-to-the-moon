@@ -891,8 +891,8 @@ export const story: Mission = {
       elapsed: '070:10:24',
       text: {
         short:
-          'Four small rockets fire one after another to slow Gemini 10 down, and it begins its fall toward the Atlantic Ocean.',
-        more: "On the third day, at 51 hours 38 minutes 52 seconds, a firing of the thrusters had lowered the orbit's low point to 157.9 nautical miles, to make the landing more accurate. Retrofire, the engine firing that starts the trip home, came 70 hours 10 minutes 24 seconds after liftoff, in darkness on the 43rd trip around Earth. The crew flew blunt end forward, and the retrorockets changed their speed by 325.5 feet per second (99.2 meters per second).",
+          'Four small rockets fire one after another to slow Gemini 10 down, and it begins its fall toward the Atlantic Ocean. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: "On the third day, at 51 hours 38 minutes 52 seconds, a firing of the thrusters had lowered the orbit's low point to 157.9 nautical miles, to make the landing more accurate. Retrofire, the engine firing that starts the trip home, came 70 hours 10 minutes 24 seconds after liftoff, in darkness on the 43rd trip around Earth. The equipment section at the back of the spacecraft had been cast off at 70 hours 8 minutes 37 seconds. The crew flew blunt end forward, and the retrorockets changed their speed by 325.5 feet per second (99.2 meters per second). After the firing, the section that had held the retrorockets was dropped too.",
       },
       citations: [
         sequence('Retrofire initiation'),
@@ -913,6 +913,10 @@ export const story: Mission = {
         ),
         SUMMARY('1-3'),
         report('Section 7.1.1.8, "Retrofire and reentry"', '7-9', '7-10'),
+        report(
+          'Section 7.1.1.8, "Retrofire and reentry": "After jettison of the adapter retrograde section, the crew selected single-ring operation of the Reentry Control System" (no time is printed)',
+          '7-10',
+        ),
         report(
           'Table 5.1.5-XII, "Translation Maneuvers - Concluded", "Retrofire" row, "Delta V total, ft/sec" column',
           '5-48',

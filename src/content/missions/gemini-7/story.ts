@@ -782,8 +782,8 @@ export const story: Mission = {
       utc: '1965-12-18T13:28:07Z',
       text: {
         short:
-          'In the dark over the Pacific Ocean, four small rockets fire one after another to slow Gemini 7 down, and it starts the long fall home.',
-        more: 'Retrofire, the engine firing that starts the trip home, came exactly on time at 329 hours 58 minutes 4 seconds, at the end of the 206th revolution. "That\'s one big hurdle over with, tiger!" Lovell said, and Borman answered, "You\'re right, ace." The section that had held the retrorockets was cast off 45 seconds later, uncovering the heat shield. On the way down Borman steered by banking left and right to follow his computer\'s needles, while Lovell watched for the horizon.',
+          'In the dark over the Pacific Ocean, four small rockets fire one after another to slow Gemini 7 down, and it starts the long fall home. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
+        more: 'Retrofire, the engine firing that starts the trip home, came exactly on time at 329 hours 58 minutes 4 seconds, at the end of the 206th revolution. Before it, the equipment section at the back of the spacecraft had been cast off, which made a large noise and gave the spacecraft a noticeable push. "That\'s one big hurdle over with, tiger!" Lovell said, and Borman answered, "You\'re right, ace." The section that had held the retrorockets was cast off 45 seconds later, uncovering the heat shield. On the way down Borman steered by banking left and right to follow his computer\'s needles, while Lovell watched for the horizon.',
       },
       citations: [
         sequence('Retrofire initiation', '4-13 (PDF page 91)'),
@@ -805,6 +805,9 @@ export const story: Mission = {
         ),
         report(
           'Section 7.1.2.4, "Preretrofire and retrofire" (page 7-57, PDF page 313): "The retrograde section of the adapter was jettisoned at TR + 45 seconds"',
+        ),
+        report(
+          'Section 7.1.2.4, "Preretrofire and retrofire" (page 7-57, PDF page 313): the separation of the adapter equipment section "produced not only a large noise but also a significant thrust", before retrofire (no time printed)',
         ),
         nmc(
           'Spacecraft description: "The retrorocket module would then be jettisonned, exposing the heat shield"',

@@ -972,8 +972,8 @@ export const story: Mission = {
       utc: '1966-06-06T13:26:17Z',
       text: {
         short:
-          'In darkness over the Pacific Ocean, four small rockets fire to slow Gemini 9A down, and it starts falling toward the Atlantic.',
-        more: 'On the 45th trip around Earth, the equipment section at the back of the spacecraft was cast off, and at 71 hours 46 minutes 44 seconds retrofire began, the engine firing that starts the trip home. "4 good Retros," Cernan reported. Then the section that had held the retrorockets was dropped too. Plunging into the air, the spacecraft was wrapped in a glowing sheath of hot gas that cut off radio contact for a while. "What a fireball!" Cernan said.',
+          'In darkness over the Pacific Ocean, four small rockets fire to slow Gemini 9A down, and it starts falling toward the Atlantic. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: 'On the 45th trip around Earth, the equipment section at the back of the spacecraft was cast off; "here goes Adapter," Cernan called at 71 hours 45 minutes 48 seconds. At 71 hours 46 minutes 44 seconds retrofire began, the engine firing that starts the trip home. "4 good Retros," Cernan reported. Then the section that had held the retrorockets was dropped too, and at 71 hours 47 minutes 57 seconds he reported, "we got RETRO JETT." Plunging into the air, the spacecraft was wrapped in a glowing sheath of hot gas that cut off radio contact for a while. "What a fireball!" Cernan said.',
       },
       citations: [
         chronologyTable(

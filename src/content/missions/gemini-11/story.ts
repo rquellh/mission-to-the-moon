@@ -1345,8 +1345,8 @@ export const story: Mission = {
       utc: '1966-09-15T13:24:03Z',
       text: {
         short:
-          "Small rockets fire to slow Gemini 11 down so it falls out of orbit. This time the spacecraft's computer, not the pilot, steers it down through the air.",
-        more: "Retrofire, the firing of small rockets that starts the trip home, came at 70 hours 41 minutes 36 seconds, at the end of the 44th trip around Earth. Just before, the crew cast off the equipment section at the back of the spacecraft. Then Conrad let the onboard computer fly the reentry: its commands went straight to the thrusters, changing the spacecraft's bank to steer it toward the landing point, while Conrad and Gordon watched the computer closely. It was the first closed-loop automatic reentry, guided by the computer's commands to the thrusters, in the American space program.",
+          "The equipment section at the back comes off, and then small rockets fire to slow Gemini 11 down so it falls out of orbit. This time the spacecraft's computer, not the pilot, steers it down through the air.",
+        more: "Retrofire, the firing of small rockets that starts the trip home, came at 70 hours 41 minutes 36 seconds, at the end of the 44th trip around Earth. Just before, the crew cast off the equipment section at the back of the spacecraft; Mission Control announced it 30 seconds before retrofire. Then Conrad let the onboard computer fly the reentry: its commands went straight to the thrusters, changing the spacecraft's bank to steer it toward the landing point, while Conrad and Gordon watched the computer closely. It was the first closed-loop automatic reentry, guided by the computer's commands to the thrusters, in the American space program.",
       },
       citations: [
         chronologyTable('A', '"G.E.T. to retrofire (hr; min; sec)" row: 70:41:36'),

@@ -563,8 +563,8 @@ export const story: Mission = {
       utc: '1965-03-23T18:57:23Z',
       text: {
         short:
-          'Four small rockets fire one after another to slow Gemini 3 down, and it starts to fall back toward Earth.',
-        more: 'Retrofire, the firing that starts the trip home, came 4 hours 33 minutes 23 seconds after liftoff. Just before it, the crew cast off the back section of the spacecraft, and Grissom said, "you can really feel it kick off." After the four retrorockets had fired, the section that held them was dropped too, uncovering the heat shield. In the fall through the air, a sheath of hot, glowing gas formed around the spacecraft and blocked its radio. Young switched on an experiment that sprayed water into it, and ground stations picked up signals from the spacecraft.',
+          'Four small rockets fire one after another to slow Gemini 3 down, and it starts to fall back toward Earth. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
+        more: 'Retrofire, the firing that starts the trip home, came 4 hours 33 minutes 23 seconds after liftoff. Just before it, the crew cast off the equipment section at the back of the spacecraft. Grissom reported it at 4 hours 32 minutes 29 seconds and said, "you can really feel it kick off." After the four retrorockets had fired, the section that had held them was dropped too, uncovering the heat shield, and Young reported it gone at 4 hours 34 minutes 15 seconds. In the fall through the air, a sheath of hot, glowing gas formed around the spacecraft and blocked its radio. Young switched on an experiment that sprayed water into it, and ground stations picked up signals from the spacecraft.',
       },
       citations: [
         transcript(

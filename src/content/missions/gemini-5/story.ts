@@ -555,8 +555,8 @@ export const story: Mission = {
       utc: '1965-08-29T12:27:42Z',
       text: {
         short:
-          'In darkness near Hawaii, four small rockets fire one after another to slow Gemini 5 down, and it starts to fall toward the Atlantic Ocean.',
-        more: 'Retrofire, the engine firing that starts the trip home, came exactly on time, at 190 hours 27 minutes 43 seconds. Flight controllers had moved the landing one revolution earlier to stay clear of bad weather from Hurricane Betsy. Just before retrofire, the equipment section at the back of the spacecraft was cast off; just after, the section that had held the retrorockets was dropped too, uncovering the heat shield.',
+          'In darkness near Hawaii, four small rockets fire one after another to slow Gemini 5 down, and it starts to fall toward the Atlantic Ocean. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
+        more: 'Retrofire, the engine firing that starts the trip home, came exactly on time, at 190 hours 27 minutes 43 seconds. Flight controllers had moved the landing one revolution earlier to stay clear of bad weather from Hurricane Betsy. Just before retrofire, at 190 hours 26 minutes 47 seconds, the equipment section at the back of the spacecraft was cast off; just after, at 190 hours 28 minutes 30 seconds, the section that had held the retrorockets was dropped too, uncovering the heat shield.',
       },
       citations: [
         sequence('Initiate retrorocket 1', '4-11'),

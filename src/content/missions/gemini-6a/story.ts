@@ -890,8 +890,8 @@ export const story: Mission = {
       utc: '1965-12-16T14:53:24Z',
       text: {
         short:
-          'Four small rockets fire to slow Gemini 6A down, and it starts falling out of orbit toward the Atlantic Ocean.',
-        more: '"Really a good job, Frank and Jim. We\'ll see you on the beach," Schirra told the Gemini 7 crew. He turned the spacecraft blunt end first, the equipment section at the back was cast off, and retrofire, the engine firing that starts the trip home, followed automatically as Houston counted down to zero. About two minutes later the crew reported that the section that had held the retrorockets was gone too.',
+          'Four small rockets fire to slow Gemini 6A down, and it starts falling out of orbit toward the Atlantic Ocean. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: '"Really a good job, Frank and Jim. We\'ll see you on the beach," Schirra told the Gemini 7 crew. He turned the spacecraft blunt end first, the equipment section at the back was cast off, and retrofire, the engine firing that starts the trip home, followed automatically as Houston counted down to zero. About two minutes later, at 25 hours 18 minutes 12 seconds, the crew reported that the section that had held the retrorockets was gone too.',
       },
       citations: [
         chronologyTable('A', '"G.E.T. to retrofire (hr; min; sec)" row, 25:15:58'),
@@ -906,6 +906,7 @@ export const story: Mission = {
           "Hawaii, we're all clean and Reentry Attitude now.",
           123,
         ),
+        transcript('25:18:02, capsule communicator', 'Very good. Advise retrojett.', 123),
         nmc(
           'Spacecraft description, Reentry section: "The retrorockets consisted of four spherical-case polysulfide ammonium perchlorate solid-propellant motors mounted near the center of the reentry adaptor module"',
         ),
