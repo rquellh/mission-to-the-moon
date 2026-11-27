@@ -958,14 +958,27 @@ export const flight: FlightPlan = {
       role: 'lander',
       phases: [
         {
+          // From undocking until Yankee Clipper's separation firing about
+          // half an hour later, the two shared one orbit (the "undocking"
+          // event in story.ts, and its sources): drawn as flying beside
+          // Yankee Clipper. This plan gives no distance between them for this
+          // stretch; the scene draws them a little apart.
+          kind: 'station',
+          label: 'Beside Yankee Clipper',
+          start: UNDOCKING,
+          end: SEPARATION_IGNITION,
+          target: 'csm',
+        },
+        {
+          // It starts on Yankee Clipper's orbit, which it kept until its
+          // descent orbit insertion burn.
           kind: 'orbit',
           label: 'Undocked',
           body: 'moon',
-          start: UNDOCKING,
+          start: SEPARATION_IGNITION,
           end: DOI_IGNITION,
           ...CSM_PARKING_ORBIT,
           sense: RETROGRADE,
-          from: 'csm',
           endFix: { longitude: cite(172.21, trajectoryTable('Descent orbit insertion, Ignition')) },
         },
         {
