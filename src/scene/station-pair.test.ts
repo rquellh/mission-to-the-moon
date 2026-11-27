@@ -18,10 +18,12 @@ import {
   appearsBeside,
   ARRIVAL_EASE_SHARE,
   arrivalStep,
+  dipsWithPartner,
   hiddenByOutline,
   OUTLINE_CLEAR_PX,
   outlineMeters,
   pairFace,
+  ridesPartner,
   turnedOnly,
   type ShapeHistory,
 } from './station-pair.ts';
@@ -193,5 +195,37 @@ describe('arrivalStep', () => {
       expect(travel).toBeLessThan(3);
       expect(steps[i]!.opacity).toBeGreaterThan(steps[i - 1]!.opacity);
     }
+  });
+});
+
+/**
+ * A pair drawn round a stand-in. After Gemini 8's undocking the Agena stays
+ * in orbit and the capsule comes down; the two remained a pair, not arranged
+ * at all, and the capsule floating on the sea was drawn riding the Agena's
+ * stand-in round Earth while the camera stayed on the sea.
+ */
+describe('ridesPartner', () => {
+  it("draws the capsule on the sea from its own place while the Agena's stand-in glides (Gemini 8)", () => {
+    expect(ridesPartner(0, false, true)).toBe(false);
+  });
+
+  it("draws one of a pair being arranged round its partner's stand-in, as at an undocking", () => {
+    expect(ridesPartner(0.4, false, true)).toBe(true);
+    expect(ridesPartner(1, false, true)).toBe(true);
+  });
+
+  it('draws each from its own place when both have a stand-in, or neither does', () => {
+    expect(ridesPartner(1, true, true)).toBe(false);
+    expect(ridesPartner(1, false, false)).toBe(false);
+  });
+});
+
+describe('dipsWithPartner', () => {
+  it("leaves a craft at full strength through a far partner's hand-back", () => {
+    expect(dipsWithPartner(0)).toBe(false);
+  });
+
+  it('dips the two together while they are drawn as a pair', () => {
+    expect(dipsWithPartner(0.01)).toBe(true);
   });
 });

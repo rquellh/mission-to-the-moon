@@ -1,8 +1,9 @@
 /**
  * Two craft drawn side by side in the ship view (see Stage.pairNow and
- * Stage.updateFleet): which side of a craft the other one sits on, and how a
+ * Stage.updateFleet): which side of a craft the other one sits on, how a
  * craft that arrives to keep station beside the one the ship view follows
- * comes into the picture.
+ * comes into the picture, and when one of two is drawn from the other's
+ * place (see ridesPartner).
  *
  * The side. Keeping station without docking, the other craft is drawn off the end of
  * the followed one that its shape says meets a partner (its nose, see
@@ -130,4 +131,29 @@ export interface ArrivalStep {
 export function arrivalStep(arranged: number): ArrivalStep {
   const a = Math.min(1, Math.max(0, arranged));
   return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: a };
+}
+
+/**
+ * Whether one of a pair is drawn from its partner's place (see
+ * Stage.pairPose): only while the two are drawn together at all (`arranged`
+ * above 0, which includes the moments around a docking or an undocking), and
+ * only one with no stand-in of its own whose partner has one. The two are in
+ * one orbit then, and the one without a ring would be drawn racing round the
+ * body at its true place. A target and the crew's craft are a pair whenever
+ * the target has its own shape next to a docking or undocking, however far
+ * apart they are: after Gemini 8's undocking the capsule, floating on the
+ * sea, was drawn riding the Agena's stand-in round Earth, off the picture,
+ * while the camera stayed on the sea. Each is now drawn from its own place.
+ */
+export function ridesPartner(arranged: number, standIn: boolean, partnerStandIn: boolean): boolean {
+  return arranged > 0 && !standIn && partnerStandIn;
+}
+
+/**
+ * Whether one of a pair fades with its partner as the partner's stand-in
+ * hands back to its true place (see Stage.opacityOf): only while the two are
+ * drawn together at all, as one is drawn from the other's place only then.
+ */
+export function dipsWithPartner(arranged: number): boolean {
+  return arranged > 0;
 }

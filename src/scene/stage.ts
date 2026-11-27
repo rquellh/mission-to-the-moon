@@ -129,9 +129,11 @@ import { createStarfield, type Starfield } from './stars';
 import {
   appearsBeside,
   arrivalStep,
+  dipsWithPartner,
   hiddenByOutline,
   outlineMeters,
   pairFace,
+  ridesPartner,
 } from './station-pair';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
@@ -5163,10 +5165,12 @@ export class Stage implements Director {
    * the other's model) would otherwise be drawn from its true place, which
    * races round the body with its partner's. Each of the two dips with the
    * other as it hands back (see opacityOf's `partner`), since each is drawn
-   * from where the other is.
+   * from where the other is. Only while the pair is drawn together at all
+   * (see ridesPartner): a pairing not arranged at all draws each from its
+   * own place.
    */
-  private pairPose(ship: ShipState, partner: ShipState, out: ShipPose): ShipPose {
-    if (ship.standIn || !partner.standIn) return this.drawnOf(ship);
+  private pairPose(pair: PairNow, ship: ShipState, partner: ShipState, out: ShipPose): ShipPose {
+    if (!ridesPartner(pair.arranged, ship.standIn, partner.standIn)) return this.drawnOf(ship);
     const lead = partner.standInPose;
     out.exists = ship.exists;
     out.position.subVectors(ship.position, partner.position).add(lead.position);
@@ -5499,12 +5503,21 @@ export class Stage implements Director {
     let anchorSizeScale = 1;
     /** The scale the pair shares, meters per CSS pixel (0 when there is no pair). */
     let pairScale = 0;
-    // A pair is drawn round whichever of the two stands in, and dips with it as it hands back (see pairPose).
+    // A pair is drawn round whichever of the two stands in, and dips with it as it hands back (see
+    // pairPose), while it is drawn together at all (see dipsWithPartner).
     const anchorShip = this.ships[anchorIndex] as ShipState;
     const anchorPose = pair
-      ? this.pairPose(pair.anchor, pair.mover, this.pairPoses[0])
+      ? this.pairPose(pair, pair.anchor, pair.mover, this.pairPoses[0])
       : this.drawnOf(anchorShip);
-    const moverPose = pair ? this.pairPose(pair.mover, pair.anchor, this.pairPoses[1]) : null;
+    const moverPose = pair ? this.pairPose(pair, pair.mover, pair.anchor, this.pairPoses[1]) : null;
+    const partnerOf = (ship: ShipState): ShipState | undefined =>
+      !pair || !dipsWithPartner(pair.arranged)
+        ? undefined
+        : pair.anchor === ship
+          ? pair.mover
+          : pair.mover === ship
+            ? pair.anchor
+            : undefined;
     if (anchorModel) {
       const ship = anchorShip;
       const pose = anchorPose;
@@ -5520,7 +5533,7 @@ export class Stage implements Director {
         snap,
       );
       context.metersPerPixel = 0;
-      context.opacity = this.opacityOf(ship, pair?.mover) * modelShare(ship);
+      context.opacity = this.opacityOf(ship, partnerOf(ship)) * modelShare(ship);
       if (pair && moverModel) {
         // Grow or shrink toward the size the two share: the docked pair's, or the larger of their
         // own, but large enough to show the smaller one (see PAIR_SMALL_SHARE).
@@ -5633,7 +5646,7 @@ export class Stage implements Director {
         context.unitsPerPixel = this.shipUnitsPerPixel(ship, itself.position, tanHalf, dt, snap);
       }
       context.opacity =
-        this.opacityOf(ship, i === moverIndex ? pair?.anchor : undefined) *
+        this.opacityOf(ship, partnerOf(ship)) *
         (i === moverIndex && appearing >= 0 ? appearing : modelShare(ship));
       if (context.metersPerPixel <= 0) context.metersPerPixel = this.liftoffScale(ship, model, t);
       model.update(closeUp(ship, model, pose), context);
@@ -5651,12 +5664,10 @@ export class Stage implements Director {
       if (!marker || !at) return;
       // Fading behind a body and dipping as it hands back with its partner (see opacityOf), and
       // not within the followed craft's outline. Appearing, what is left at its own place is a dot.
-      const partner =
-        pair?.anchor === ship ? pair.mover : pair?.mover === ship ? pair.anchor : undefined;
       const level =
         (arriving ? ownShare(ship) : companion(ship)) *
         (1 - hidden(ship)) *
-        this.opacityOf(ship, partner);
+        this.opacityOf(ship, partnerOf(ship));
       const units = level > 0.01 ? this.depthUnitsPerPixel(at, tanHalf) : 0;
       marker.visible = units > 0;
       if (!marker.visible) return;
