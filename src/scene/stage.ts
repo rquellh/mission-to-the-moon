@@ -104,6 +104,7 @@ import {
   type SwingWay,
 } from './framing';
 import { farApart, handOverStep } from './handover';
+import { calmFits, leaveForStop } from './leave-time-lapse';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
 import {
@@ -274,6 +275,8 @@ interface StopAhead {
   at: number;
   endMs: number;
   needMs: number;
+  /** How long that move's turn and roll alone need at the calm limits, with no bound (see Stage.calmRollMs). */
+  rollMs?: number;
   /** When the chase began to head for the stop, in frame time (see Stage.headForStop). */
   fromMs?: number;
   /**
@@ -1007,6 +1010,14 @@ export class Stage implements Director {
   private readonly calmPose = orientedPose();
   private readonly calmLook = new Vector3();
   private readonly calmNext = new Vector3();
+  /**
+   * How long the way round the last calm move planned (see calmMs) needs for
+   * its turn and roll alone at the calm limits, in milliseconds, with no
+   * bound: NaN when no way keeps the body small enough in the picture. A move
+   * between the steady view and the chase on a tour's trip is flown only where
+   * that fits (see leaveForStop).
+   */
+  private calmRollMs = Number.NaN;
   /** The chase as it will be at a tour's stop (see expectStop and leavesForStop). */
   private readonly stopLater: ChaseLater = {
     pose: orientedPose(),
@@ -3034,7 +3045,8 @@ export class Stage implements Director {
    * milliseconds, the way round it goes taking least (see
    * CALM_ROLL_DEG_PER_S), which it leaves in swingWay: no less than the
    * shortest move, and no more than CALM_MOVE_MAX_MS. Measured on the swing
-   * alone, without the turns that keep a craft in sight or the body up.
+   * alone, without the turns that keep a craft in sight or the body up. What
+   * its turn and roll need, unbounded, it leaves in calmRollMs.
    */
   private calmMs(from: OrientedPose, to: OrientedPose, body: 'earth' | 'moon'): number {
     const center = this.bodyCenter(body);
@@ -3049,6 +3061,7 @@ export class Stage implements Director {
     const look = this.calmLook;
     let best = Number.POSITIVE_INFINITY;
     let bestWay = this.swingWays[0] as SwingWay;
+    this.calmRollMs = Number.NaN;
     for (const way of this.swingWays) {
       way.twist = Number.NaN;
       carryUp((t, out) => swingAround(from, to, center, t, out, way), to.up, this.calmUp);
@@ -3073,14 +3086,15 @@ export class Stage implements Director {
       way.twist = Number.NaN;
       if (largest > most) continue;
       const roll = (Math.abs(this.calmUp.left) * Math.PI) / 2;
-      const seconds = Math.max(
+      const turning = Math.max(
         turn / MathUtils.degToRad(CALM_TURN_DEG_PER_S),
         roll / MathUtils.degToRad(CALM_ROLL_DEG_PER_S),
-        rise / CALM_SHARE_PER_S,
       );
+      const seconds = Math.max(turning, rise / CALM_SHARE_PER_S);
       if (seconds < best - 0.01) {
         best = seconds;
         bestWay = way;
+        this.calmRollMs = turning * 1000;
       }
     }
     this.swingWay = bestWay;
@@ -4015,14 +4029,17 @@ export class Stage implements Director {
    * and the limits beside it), up to CALM_MOVE_MAX_MS, which `moving`
    * reports. With a tour's stop ahead too soon for that move back to the
    * chase as it follows its craft, it heads for the chase as it will be at
-   * the stop, in the time left (see setOffForStop). Going in, it sets off
-   * from where the camera is, not from the chase, which then follows a craft
-   * lapping its body too fast to watch; coming out it keeps the craft, drawn
-   * again, in sight. Either way the body's top edge never sinks lower in the
-   * picture than it is at either end (see keepBodyUp), so the body does not
-   * drop out of the bottom of the picture, behind the card, as the camera
-   * backs away from it. After a jump of the clock, or under reduced motion,
-   * it is there at once.
+   * the stop, in the time left (see setOffForStop). On a tour's trip a move
+   * back whose turn and roll would not keep to the calm limits in its time,
+   * or that would set off with the craft hidden from the steady view, is not
+   * flown: the picture dissolves to the chase instead (see leaveForStop).
+   * Going in, it sets off from where the camera is, not from the chase, which
+   * then follows a craft lapping its body too fast to watch; coming out it
+   * keeps the craft, drawn again, in sight. Either way the body's top edge
+   * never sinks lower in the picture than it is at either end (see
+   * keepBodyUp), so the body does not drop out of the bottom of the picture,
+   * behind the card, as the camera backs away from it. After a jump of the
+   * clock, or under reduced motion, it is there at once.
    */
   private setFastView(on: boolean, jumped: boolean): void {
     if (on) this.updateFastView();
@@ -4032,10 +4049,22 @@ export class Stage implements Director {
     const end = stop ? this.chaseAtTime(stop.at, this.stopLater)?.pose : null;
     if (stop && end) {
       // A tour's stop ahead too soon for the move back to the chase as it follows its craft: to the
-      // chase as it will be at the stop, in the time left (see leavesForStop).
-      const left = stop.endMs - this.nowMs;
-      if (left < this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody())) {
-        this.setOffForStop(stop, Math.max(left, CAMERA_MOVE_MS[0]));
+      // chase as it will be at the stop, in the time left, where a calm move fits; where none does,
+      // or the craft is hidden from the steady view, a dissolve (see leavesForStop).
+      const step = leaveForStop({
+        leftMs: stop.endMs - this.nowMs,
+        needMs: this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody()),
+        rollMs: this.calmRollMs,
+        shortestMs: CAMERA_MOVE_MS[0],
+        racing: false,
+        hidden: this.shipHidden(this.followed),
+      });
+      if (step.way === 'fly') {
+        this.setOffForStop(stop, step.ms);
+        return;
+      }
+      if (step.way === 'dissolve') {
+        this.startDissolve(this.player.time, true);
         return;
       }
     }
@@ -4046,6 +4075,12 @@ export class Stage implements Director {
     }
     this.startTween(this.mix, { keepOffset: true, sight: !on, body: true, calm: true });
     this.fastMove = this.cameraTween !== null;
+    if (stop && this.calmMove && !calmFits(this.calmRollMs, CALM_MOVE_MAX_MS)) {
+      // On a tour's trip, back to the chase as it follows its craft only where that keeps to the
+      // calm limits too: else the picture dissolves there.
+      this.startDissolve(this.player.time, true);
+      this.endMove();
+    }
   }
 
   /**
@@ -4078,7 +4113,13 @@ export class Stage implements Director {
    * get there in time, so the camera comes to rest as the clock stops however
    * far round its ring the craft will be by then. Fast forward may still be
    * on: the move heads for where the craft will be, held still, never for
-   * where it races round now. Returns true when it sets off.
+   * where it races round now. Where the move's turn and roll would not keep
+   * to the calm limits in the time it would have (the time-lapse ended late
+   * in a short trip, or the chase's horizon stands far from the steady
+   * view's), or the craft has stopped racing where the steady view cannot see
+   * it, the steady view holds for a dissolve to the chase instead (see
+   * leaveForStop and cutsForStop). Returns true when it sets off, or the
+   * dissolve starts.
    */
   private leavesForStop(): boolean {
     if (this.cameraTween || this.reducedMotion || this.cutPending) return false;
@@ -4091,11 +4132,25 @@ export class Stage implements Director {
         return false;
       }
       stop.needMs = this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody());
+      stop.rollMs = this.calmRollMs;
     }
-    const left = stop.endMs - this.nowMs;
-    if (left > stop.needMs) return false;
+    const racing = this.followed.fast;
+    const step = leaveForStop({
+      leftMs: stop.endMs - this.nowMs,
+      needMs: stop.needMs,
+      rollMs: stop.rollMs ?? Number.NaN,
+      shortestMs: CAMERA_MOVE_MS[0],
+      racing,
+      hidden: !racing && this.shipHidden(this.followed),
+    });
+    if (step.way === 'wait') return false;
+    if (step.way === 'dissolve') {
+      // No calm move fits: the steady view holds for a dissolve to the chase as its craft stops racing.
+      this.cutPending = true;
+      return this.cutsForStop();
+    }
     const [chaseAt, chaseOverride, holdRest] = [this.chaseAt, this.chaseOverride, this.holdRest];
-    const ms = Math.max(left, CAMERA_MOVE_MS[0]);
+    const ms = step.ms;
     this.setOffForStop(stop, ms);
     if (!this.losesCraft(stop, ms)) return true;
     // Not flown: the steady view holds for a dissolve to the chase (see CUT_LOST_MS).
@@ -4112,7 +4167,7 @@ export class Stage implements Director {
   }
 
   /**
-   * The steady view holding for a dissolve to the chase (see CUT_LOST_MS):
+   * The steady view holding for a dissolve to the chase (see CUT_LOST_MS and leaveForStop):
    * start it as the followed craft stops racing, its stand-in fading out.
    * Returns true when it starts.
    */
