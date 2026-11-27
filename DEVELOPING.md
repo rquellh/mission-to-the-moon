@@ -108,7 +108,7 @@ A mission folder holds:
 
 Apollo 1's folder has `memorial.ts` in place of the story, flight plan, and vehicle file.
 
-Adding a mission means adding a folder. Nothing else needs editing: the mission list and the loader find folders by themselves, and `summary.ts` can carry `status: "draft"` to keep an unfinished mission off the published list (it still opens by address on the dev server).
+Adding a mission means adding a folder. The mission list and the loader find folders by themselves, and `summary.ts` can carry `status: "draft"` to keep an unfinished mission off the published list (it still opens by address on the dev server). Two registrations are still needed: the mission's sources in `src/content/sources.ts`, and its id in `tests/utils/vars.ts` for the browser tests. The `mission-authoring` skill in `.claude/skills/` has the full checklist and the procedure for a new flight.
 
 ### An extra
 
