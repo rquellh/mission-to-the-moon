@@ -305,7 +305,7 @@ function drawnItems(app, bundle, flightPath) {
     items.push({
       at: parting.start,
       kind: 'parting',
-      text: `parting: side by side until ${clock(parting.end)}`,
+      text: `parting: held to a calm pace until ${clock(parting.end)}`,
     });
   }
   for (const stay of app.staysOnSurface(flightPath)) {

@@ -451,13 +451,28 @@ export function partsFromDocked(phases: readonly Phase[], k: number): boolean {
 }
 
 /**
+ * The longest a parting is held, in mission seconds: 40 minutes. A parting
+ * shorter than this is held to its end, as Eagle's 28 minutes beside Columbia
+ * are. A lander that stays longer beside the other ship (an hour or more on
+ * some landings; over six hours on Apollo 16, while an engine problem was
+ * looked at) is seen parting for its first 40 minutes, and the rest of the
+ * wait plays like any other stretch: held all through, two craft side by
+ * side would play for over a minute.
+ */
+export const PARTING_HOLD_MAX_MISSION_SECONDS = 2400;
+
+/**
  * A lander parting from the ship it was docked to, at one of the flight's
  * events, and then keeping station beside it. Both times are mission seconds.
  */
 export interface Parting {
   /** The event's time, when the two part. */
   readonly start: number;
-  /** When the station keeping ends and the two go their own ways. */
+  /**
+   * When the clock stops holding the two: the end of the station keeping, when
+   * they go their own ways, or PARTING_HOLD_MAX_MISSION_SECONDS after the
+   * event if that is sooner.
+   */
   readonly end: number;
 }
 
@@ -478,8 +493,10 @@ export function partingsAtEvents(
     if (ship.role !== 'lander') continue;
     ship.phases.forEach((phase, k) => {
       const start = elapsedToSeconds(phase.start.value);
-      if (partsFromDocked(ship.phases, k) && isEvent(start))
-        partings.push({ start, end: elapsedToSeconds(phase.end.value) });
+      if (partsFromDocked(ship.phases, k) && isEvent(start)) {
+        const end = elapsedToSeconds(phase.end.value);
+        partings.push({ start, end: Math.min(end, start + PARTING_HOLD_MAX_MISSION_SECONDS) });
+      }
     });
   }
   return partings;
@@ -553,10 +570,11 @@ export interface StoryKeys {
 /**
  * What a flight's story clock is built from: the path's two ends and every
  * event, so each stretch between two events plays for a watchable length.
- * One more key for each parting (see partingsAtEvents): the end of its
- * station keeping, so the two flying side by side play as their own stretch
- * rather than the first moments of a long one. (Other station keeping adds
- * no key: as keys, it would lengthen some flights by 10 to 34 seconds.) And
+ * One more key for each parting (see partingsAtEvents): its end (the end of
+ * its station keeping, or PARTING_HOLD_MAX_MISSION_SECONDS on), so the two
+ * flying side by side play as their own stretch rather than the first
+ * moments of a long one. (Other station keeping adds no key: as keys, it
+ * would lengthen some flights by 10 to 34 seconds.) And
  * one for each docking at an event (see approachesAtEvents): the start of
  * its final approach, so the two closing in play as their own stretch rather
  * than the last moments of a long one. Both stretches are held to a calm

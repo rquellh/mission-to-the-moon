@@ -40,6 +40,7 @@ import {
   EASE_SHOULDER_STORY_SECONDS,
   EASE_START_PACE,
   onNoClosedLap,
+  PARTING_HOLD_MAX_MISSION_SECONDS,
   partingsAtEvents,
   PLAIN_ORBIT_SECONDS,
   storyIntervalLength,
@@ -181,6 +182,18 @@ describe('partings at events', () => {
     ]);
   });
 
+  it('end a lander waiting hours beside its ship PARTING_HOLD_MAX_MISSION_SECONDS after it undocks, not when the wait ends (Apollo 16)', () => {
+    const { path, events } = keysOf(apollo16Flight, apollo16);
+    const beside = path.ships.find((ship) => ship.role === 'lander')?.phases[0];
+    const undocking = eventOf(apollo16, 'undocking');
+
+    expect(beside).toMatchObject({ kind: 'station', target: 'csm' });
+    expect(elapsedToSeconds(beside!.end.value) - undocking).toBeGreaterThan(6 * 3600);
+    expect(partingsAtEvents(path, events)).toEqual([
+      { start: undocking, end: undocking + PARTING_HOLD_MAX_MISSION_SECONDS },
+    ]);
+  });
+
   it.each([
     ['a flight with no lander (Apollo 8)', apollo8Flight, apollo8],
     ['a lander that undocks with no event there (Apollo 16)', apollo16Flight, apollo16Sparse],
@@ -317,6 +330,28 @@ describe('story keys', () => {
     expect(story.toStory(apart) - story.toStory(undocking)).toBeCloseTo(
       storyIntervalLength(apart - undocking),
     );
+  });
+
+  it('hold only the start of a lander waiting hours beside its ship, and play the rest of the wait as other stretches (Apollo 16)', () => {
+    const { keys } = keysOf(apollo16Flight, apollo16);
+    const undocking = eventOf(apollo16, 'undocking');
+    const heldTo = undocking + PARTING_HOLD_MAX_MISSION_SECONDS;
+    const engineProblem = eventOf(apollo16, 'engine-problem');
+    const cleared = eventOf(apollo16, 'go-for-landing');
+    const story = createStoryTime(keys);
+    const rest = story.stretches.filter((one) => one.from >= heldTo && one.to <= cleared);
+
+    expect(story.keyTimes).toContain(heldTo);
+    expect(story.stretches.find((one) => one.from === undocking)).toMatchObject({
+      to: heldTo,
+      play: 'held',
+    });
+    // The engine problem comes after the hold ends: it still starts a stretch of its own.
+    expect(rest.map((one) => [one.from, one.to])).toEqual([
+      [heldTo, engineProblem],
+      [engineProblem, cleared],
+    ]);
+    expect(rest.map((one) => one.play)).not.toContain('held');
   });
 
   it('add nothing for a lander that undocks and docks with no event there (Apollo 16)', () => {
@@ -519,6 +554,20 @@ describe('a held stretch', () => {
     expect(stretch.length).toBeCloseTo((end - start) * CALM_LAP_STORY_SECONDS * fastest, 6);
     // One even pace all through, so the two stay drawn.
     expect(Math.max(...paces) / Math.min(...paces)).toBeLessThan(1 + 1e-6);
+  });
+
+  it('keeps a lander waiting hours beside its ship from playing for over a minute: no stretch of the wait plays for more than 12 story seconds (Apollo 16)', () => {
+    const { keys } = keysOf(apollo16Flight, apollo16);
+    const undocking = eventOf(apollo16, 'undocking');
+    const cleared = eventOf(apollo16, 'go-for-landing');
+    const wait = createStoryTime(keys).stretches.filter(
+      (one) => one.from >= undocking && one.to <= cleared,
+    );
+
+    // The longest, from the engine problem to the go-ahead to land, plays for about 10.1 story
+    // seconds; held all through, it would play for 64.
+    expect(wait).toHaveLength(3);
+    expect(Math.max(...wait.map((one) => one.length))).toBeLessThan(12);
   });
 });
 
