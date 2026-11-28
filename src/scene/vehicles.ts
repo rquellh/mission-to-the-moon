@@ -2251,6 +2251,20 @@ function dropShrink(done: number): number {
  */
 export type ChuteWay = 'opening' | 'replaced' | 'let-go';
 
+/**
+ * The parachutes a ship lets go of at its change from part list `before` to
+ * `after` with none to replace them, as a craft that has come down does at
+ * splashdown (see CHUTE_LET_GO_SECONDS); none when it keeps one, or when a
+ * drogue is let go as the mains open.
+ */
+export function chutesLetGo(
+  before: readonly VehiclePart[] | undefined,
+  after: readonly VehiclePart[],
+): VehiclePart[] {
+  if (!before || CHUTES.some((name) => after.includes(name))) return [];
+  return CHUTES.filter((name) => before.includes(name));
+}
+
 /** How a parachute is drawn as it comes or goes (see chuteLook). */
 export interface ChuteLook {
   /** Its size, as a share of its own, about the apex where its lines meet the capsule. */
@@ -2526,7 +2540,14 @@ export class ShipModel {
         low: min - pivot,
         high: max - pivot,
         keptElsewhere,
-        ...this.capSizes(group, change, kind, pivot),
+        // Letting go of its parachutes, a capsule keeps the size it was drawn at under them.
+        ...this.capSizes(
+          group,
+          change,
+          kind,
+          pivot,
+          chutesLetGo(previous?.change.parts, change.parts),
+        ),
         fullReach: sizeOf(group, this.visibleParts(kind, change), pivot).reach,
         walkerFocus: this.walkerFocusOf(group, kind, change, pivot),
       });
@@ -2711,9 +2732,22 @@ export class ShipModel {
     return at === undefined ? undefined : at - pivot;
   }
 
-  /** Largest side and reach from the pivot, parachutes included (the turning-around CSM reaches farther). */
-  private capSizes(group: Group, change: VehicleChange, kind: Kind, pivot: number): PartsSize {
-    const all = this.visibleParts(kind, change).filter(
+  /**
+   * Largest side and reach from the pivot, parachutes included (the
+   * turning-around CSM reaches farther), and the parachutes it has just let
+   * go of (`letGo`, see chutesLetGo): they fade out where they are, and the
+   * capsule under them keeps the size it had. Sized without them, a Gemini
+   * in the ship view, whose size its canopy caps, grew by about a sixth as
+   * its canopy faded, lifting the canopy with it.
+   */
+  private capSizes(
+    group: Group,
+    change: VehicleChange,
+    kind: Kind,
+    pivot: number,
+    letGo: readonly VehiclePart[] = [],
+  ): PartsSize {
+    const all = [...this.visibleParts(kind, change), ...letGo].filter(
       (name) => !NOT_SIZED.has(name as VehiclePart),
     );
     const size = sizeOf(group, all, pivot);

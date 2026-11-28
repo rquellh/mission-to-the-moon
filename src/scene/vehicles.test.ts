@@ -29,7 +29,13 @@ import { bundle as gemini12 } from '../content/missions/gemini-12/index.ts';
 import { elapsedToSeconds } from '../content/types.ts';
 import type { VehiclePart } from '../content/vehicle-types.ts';
 import { changeTime, modelOf, shapeLabelled } from '../test/fleet.ts';
-import { chuteLook, partsDropped, type PoseContext, type ShipModel } from './vehicles.ts';
+import {
+  chuteLook,
+  chutesLetGo,
+  partsDropped,
+  type PoseContext,
+  type ShipModel,
+} from './vehicles.ts';
 
 /** At these changes no part goes to another ship or stays on a surface. */
 const NOTHING_KEPT_ELSEWHERE: ReadonlySet<VehiclePart> = new Set<VehiclePart>();
@@ -170,6 +176,19 @@ describe('how parachutes come and go', () => {
     expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
   });
 
+  it('counts parachutes as let go only where none replace them (splashdown, not the mains opening)', () => {
+    expect(chutesLetGo(['command-module', 'main-parachutes'], ['command-module'])).toEqual([
+      'main-parachutes',
+    ]);
+    expect(
+      chutesLetGo(['gemini-reentry-module', 'gemini-main-parachute'], ['gemini-reentry-module']),
+    ).toEqual(['gemini-main-parachute']);
+    expect(
+      chutesLetGo(['command-module', 'drogue-parachutes'], ['command-module', 'main-parachutes']),
+    ).toEqual([]);
+    expect(chutesLetGo(undefined, ['command-module'])).toEqual([]);
+  });
+
   it('still grows a parachute out of the capsule as it opens, and floats a drogue up and away as the mains replace it', () => {
     expect(chuteLook(0, 'opening')).toEqual({ size: 0.15, rise: 0, opacity: 1 });
     expect(chuteLook(1, 'opening')).toEqual({ size: 1, rise: 0, opacity: 1 });
@@ -190,6 +209,8 @@ interface ChuteFrame {
   size: number;
   rise: number;
   opacity: number;
+  /** Meters per pixel the whole model, capsule and canopy, is drawn at. */
+  scale?: number;
 }
 
 /** Whether an object is drawn: it and everything it hangs from are shown. */
@@ -224,8 +245,11 @@ function partDrawn(model: ShipModel, name: VehiclePart): Omit<ChuteFrame, 'at'> 
 /**
  * Draw a craft's model frame by frame as a tour's trip arrives at a moment:
  * the clock runs up to it over a few seconds and stops there, and the model
- * goes on being drawn for two seconds with the clock still. What its
- * parachute part `chute` looks like on each frame from the stop on.
+ * goes on being drawn for two seconds with the clock still. It is drawn as
+ * the ship view draws the craft it follows in Earth orbit on a laptop: five
+ * times the usual size, as far as the clear area lets it reach (see
+ * ORBIT_SUBJECT_SCALE and maxReachPixels in stage.ts). What its parachute
+ * part `chute` looks like on each frame from the stop on.
  */
 function chuteAtStop(
   bundle: MissionBundle,
@@ -245,9 +269,9 @@ function chuteAtStop(
     storyTime: time / 60,
     toStory: (seconds) => seconds / 60,
     unitsPerPixel: 0.05,
-    sizeScale: 1,
+    sizeScale: 5,
     maxPixels: Infinity,
-    maxReachPixels: Infinity,
+    maxReachPixels: 242,
     dt: FRAME_SECONDS,
     snap: false,
     reducedMotion: false,
@@ -256,8 +280,9 @@ function chuteAtStop(
     glow: 1,
     focus: 0,
   });
-  // Up to the stop, a minute of mission time a second.
-  for (let t = stopAt - 180; t < stopAt; t += 60 * FRAME_SECONDS) model.update(pose, context(t));
+  // Up to the stop, 20 mission seconds a second: time for the model to settle at its size after
+  // the change before, the mains opening, at least a minute of mission time earlier.
+  for (let t = stopAt - 180; t < stopAt; t += 20 * FRAME_SECONDS) model.update(pose, context(t));
   const frames: ChuteFrame[] = [];
   for (let k = 0; k * FRAME_SECONDS <= 2; k += 1) {
     model.update(pose, context(stopAt));
@@ -265,6 +290,7 @@ function chuteAtStop(
     frames.push({
       at,
       ...(partDrawn(model, chute) ?? { shown: false, size: 0, rise: 0, opacity: 0 }),
+      scale: model.drawnMetersPerPixel,
     });
   }
   return frames;
@@ -293,10 +319,13 @@ describe('parachutes at splashdown', () => {
       // As the clock stops, the canopy is still there, whole.
       expect(frames[0]).toMatchObject({ shown: true, size: 1, rise: 0 });
       expect(frames[0]?.opacity).toBeGreaterThan(0.95);
-      // While it shows, it keeps its size and its place over the capsule.
+      // While it shows, it keeps its size and its place over the capsule, and the capsule keeps
+      // the size it is drawn at, then and after.
       expect(shown.map(({ size, rise }) => ({ size, rise }))).toEqual(
         shown.map(() => ({ size: 1, rise: 0 })),
       );
+      const scales = frames.map(({ scale }) => scale ?? Number.NaN);
+      expect(Math.max(...scales) / Math.min(...scales)).toBeLessThan(1.001);
       // It fades: about half gone half a second in, gone after about a second, and gone it stays.
       expect(half).toMatchObject({ shown: true });
       expect(half?.opacity).toBeGreaterThan(0.25);
