@@ -5,8 +5,11 @@
  * Moon a tenth of its radius a sample to sample 15, where the orbit begins,
  * the orbit runs at 1.4 radii to sample 50, where the way out leaves, and
  * the way out climbs a tenth of a radius a sample. The stay, as orbitStays
- * finds it by height, is samples 10 to 60. Last, a capsule's way down to the
- * sea, turned with Earth after splashdown, on Gemini 8 as the site builds it.
+ * finds it by height, is samples 10 to 60. The same stay drawn as a parking
+ * orbit round Earth left for the Moon, its way out drawn where it was flown;
+ * and which stays have their laps so (stayOrbits). Last, a capsule's way
+ * down to the sea, turned with Earth after splashdown, on Gemini 8 as the
+ * site builds it.
  */
 import { describe, expect, it } from 'vitest';
 import { flight as gemini8 } from '../content/missions/gemini-8/flight.ts';
@@ -27,8 +30,10 @@ import {
   legTurn,
   legWeight,
   MAX_LEGS,
+  stayOrbits,
   turnedPlace,
   type OrbitLeg,
+  type OrbitSpan,
   type StayOrbit,
 } from './path-legs.ts';
 
@@ -155,6 +160,51 @@ describe('lapsAndLegs', () => {
     expect(staying.legs).toEqual([{ side: 'in', stay: 0, meets: 900, length: 3900 }]);
   });
 
+  describe('a stay whose way out is drawn where flown, as a parking orbit left for the Moon', () => {
+    // Its laps from where the stay begins (the climb from the pad) to the burn at sample 50.
+    const PARKING: StayOrbit = { ...ORBIT, arrives: false, turned: false };
+    const parking = lapsAndLegs(times, [STAY], [PARKING], distances);
+
+    it('draws lap by lap from where the stay begins up to where the burn that leaves the orbit starts', () => {
+      expect(parking.laps).toEqual([[10, 49]]);
+    });
+
+    it('holds the first lap whole, as a stay at the Moon does for its way out', () => {
+      expect(parking.holds).toEqual([[true, false]]);
+    });
+
+    it('turns and merges nothing: the way out is drawn as the rest of the path', () => {
+      expect(parking.legs).toEqual([]);
+      expect(Array.from(parking.legOf).every((of) => of === -1)).toBe(true);
+      expect(Array.from(parking.weights).every((weight) => weight === 0)).toBe(true);
+      expect(Array.from(parking.merges).every((merge) => merge === 1)).toBe(true);
+    });
+
+    it('leaves the stay at the Moon after it as it was', () => {
+      const stays: Array<readonly [number, number]> = [
+        [0, 8],
+        [10, 60],
+      ];
+      const earth: StayOrbit = {
+        from: 60,
+        to: 6 * 60,
+        arrives: false,
+        leaves: true,
+        turned: false,
+      };
+
+      const both = lapsAndLegs(times, stays, [earth, ORBIT], distances);
+      const moonOnly = lapsAndLegs(times, stays, [null, ORBIT], distances);
+
+      expect(both.laps).toEqual([[0, 5], moonOnly.laps[1]]);
+      expect(both.holds).toEqual([[true, false], moonOnly.holds[1]]);
+      expect(both.legs).toEqual(moonOnly.legs);
+      expect(both.legOf).toEqual(moonOnly.legOf);
+      expect(both.weights).toEqual(moonOnly.weights);
+      expect(both.merges).toEqual(moonOnly.merges);
+    });
+  });
+
   it(`turns at most ${MAX_LEGS} legs`, () => {
     const stays = Array.from({ length: 3 }, (_, k): readonly [number, number] => [
       k * 25 + 2,
@@ -168,6 +218,55 @@ describe('lapsAndLegs', () => {
     }));
 
     expect(lapsAndLegs(times, stays, orbits, distances).legs).toHaveLength(MAX_LEGS);
+  });
+});
+
+/*
+ * A flight to the Moon sampled once a minute, as the scene finds its stays:
+ * low over Earth from liftoff to sample 36 (its parking orbit from sample 10
+ * to the burn for the Moon at 30, which ends at 35), coasting to the Moon,
+ * low over it from sample 50 to 70 (in orbit from 55 to 65, the burns into
+ * orbit and for home before and after), and coasting home.
+ */
+describe('stayOrbits', () => {
+  const stays: Array<readonly [number, number]> = [
+    [0, 36],
+    [50, 70],
+  ];
+  const orbits: OrbitSpan[] = [
+    { body: 'earth', start: 10 * 60, end: 30 * 60 },
+    { body: 'moon', start: 55 * 60, end: 65 * 60 },
+  ];
+  const coasting = (t: number) => (t >= 35 * 60 && t < 54 * 60) || t >= 66 * 60;
+
+  it('turns the legs of a stay at the Moon, from its first orbit to its last', () => {
+    const [, moon] = stayOrbits(times, stays, ['earth', 'moon'], orbits, coasting);
+
+    expect(moon).toEqual({ from: 55 * 60, to: 65 * 60, arrives: true, leaves: true });
+  });
+
+  it('draws the way out of a parking orbit left for the Moon where it was flown, and not the climb as a way in', () => {
+    const [earth] = stayOrbits(times, stays, ['earth', 'moon'], orbits, coasting);
+
+    expect(earth).toEqual({
+      from: 10 * 60,
+      to: 30 * 60,
+      arrives: false,
+      leaves: true,
+      turned: false,
+    });
+  });
+
+  it('draws a stay round Earth the path never leaves for the Moon as one stretch, as before', () => {
+    const inOrbit = stayOrbits(times, [[0, 80]], ['earth'], [orbits[0] as OrbitSpan], () => false);
+
+    expect(inOrbit).toEqual([null]);
+  });
+
+  it('draws a stay with no orbit round its body within it as one stretch', () => {
+    const none = stayOrbits(times, stays, ['earth', 'moon'], [], coasting);
+
+    expect(none).toEqual([null, null]);
   });
 });
 

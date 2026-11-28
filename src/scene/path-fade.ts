@@ -2,7 +2,7 @@
  * Keeping a craft's path readable where it goes round and round a body,
  * apart from the scene so the rules can be tested: which stretches of a path
  * are stays in orbit, faded lap by lap (orbitStays; the fading itself is
- * PathFade in path-lines.ts, its distances ORBIT_FADE in stage.ts), which
+ * PathFade in path-lines.ts, its distances ORBIT_FADE), which
  * one the craft is in (stayAt), how dim the way in to it is drawn
  * (wayDimming), how bright the lap ahead of the craft (lapAheadShown), how
  * to read a value of the path at a point between two samples
@@ -19,10 +19,38 @@
  * lines that connect to the ship". So a stay in orbit shows only the lap
  * through the craft. The way in arrived at the first lap and the way out
  * leaves from the last, which that leaves undrawn, so at the Moon the two
- * are drawn turned to meet the lap drawn now (see path-legs.ts).
+ * are drawn turned to meet the lap drawn now, and the way out of a parking
+ * orbit round Earth leaves from where the lap drawn now runs (see
+ * path-legs.ts).
  */
 
+import { EARTH_RADIUS, MOON_RADIUS } from '../content/physical-constants';
+import type { BodyId } from '../sim/types';
 import { smoothstepBetween } from '../sim/vec';
+
+/** A path is low over a body, for its stays in orbit, within this many of the body's radii of its center (see orbitStays). */
+export const ORBIT_STAY_RADII = 1.6;
+
+/**
+ * The body each sample of a path is low over (see ORBIT_STAY_RADII), or null
+ * for neither, from its places at true scale (x, y, z each, in Earth radii
+ * about Earth's center) and the Moon's center at true scale.
+ */
+export function lowOver(
+  truePositions: ArrayLike<number>,
+  moon: ArrayLike<number>,
+): Array<BodyId | null> {
+  const n = Math.floor(truePositions.length / 3);
+  const [mx, my, mz] = [moon[0] as number, moon[1] as number, moon[2] as number];
+  return Array.from({ length: n }, (_, i) => {
+    const x = truePositions[3 * i] as number;
+    const y = truePositions[3 * i + 1] as number;
+    const z = truePositions[3 * i + 2] as number;
+    const [dx, dy, dz] = [x - mx, y - my, z - mz];
+    if (Math.sqrt(dx * dx + dy * dy + dz * dz) < MOON_RADIUS * ORBIT_STAY_RADII) return 'moon';
+    return Math.sqrt(x * x + y * y + z * z) < EARTH_RADIUS * ORBIT_STAY_RADII ? 'earth' : null;
+  });
+}
 
 /**
  * A stretch of a path that stays low over one body (see orbitStays) is a
@@ -34,6 +62,51 @@ export const ORBIT_STAY_REVOLUTIONS = 1;
 
 /** Most stays one line fades (path-lines.ts has a slot for each). */
 export const MAX_ORBIT_STAYS = 4;
+
+/**
+ * A path that goes around a body many times would pile its laps up into a
+ * band, each a little turned from the one before (see the head of this
+ * file), and up close they run beside the craft as near-copies of the lap it
+ * is on. So in each stay in orbit (the whole path of a flight that stays in
+ * Earth orbit; a Moon flight's parking orbit and its stay at the Moon) only
+ * the lap through the craft is drawn: bright behind it and a little less
+ * ahead (see lapAheadShown), both fading out a little under half a lap away,
+ * so the two halves meet softly across the orbit from it and
+ * read as one loop with the craft on it. Laps older than that, and laps
+ * still to come (a first, longer orbit before the burn that rounds it out,
+ * too), are not drawn. Revolutions are counted along the path itself, so
+ * the fading follows the real period of the orbit flown, and as the clock
+ * moves it moves with it: nothing appears or goes at once. Before a stay
+ * its first lap shows; after it, its last. At the Moon, where the way in
+ * and the way out are drawn turned to meet the lap drawn now (see legsOf in
+ * stage.ts and path-legs.ts), the stay's laps run from the burn into orbit to
+ * the burn for home, and its first lap and its last show whole there, since a
+ * leg may meet them anywhere round. A parking orbit round Earth left for the
+ * Moon has its laps up to the burn that leaves it, the way out from there
+ * drawn as the rest of the path is, and its first lap whole, as the Moon's is
+ * for its way out.
+ */
+export const ORBIT_FADE = {
+  future: [0.35, 0.6],
+  past: [0.4, 0.65, 0],
+  gone: [0.6, 0.65],
+} as const;
+/**
+ * The journey view draws the whole flight as a small figure, where the laps
+ * of a stay lie a pixel or two apart and nothing comes close to the craft,
+ * so there the trace stays as bright as it was before the one-lap rule (see
+ * JourneyFade in path-lines.ts): every lap flown in the last `laps` at full
+ * strength, and a stay's first lap, where the way in joins it; ahead, one
+ * lap, dim. Apollo 11's thirty lunar laps lie in one band, but the seventy
+ * of Apollo 15 to 17, all drawn, fill the Moon's disc. With it the way in to
+ * an orbit is not dimmed, the lines near a body left earlier do not fade on
+ * the way home (see showReturns in stage.ts), and a stay's laps stay drawn
+ * under its fast-forward ring, so the path flown is bright all along.
+ */
+export const JOURNEY_ORBIT_FADE = {
+  future: [0.4, 1.0],
+  laps: 10,
+} as const;
 
 /**
  * The stays in orbit along a path, as sample index ranges [first, last]:

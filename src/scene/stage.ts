@@ -28,6 +28,7 @@ import {
   approachesAtEvents,
   closesToDocked,
   partsFromDocked,
+  type BodyId,
   type FlightPath,
   type Phase,
   type ShipTrack,
@@ -110,6 +111,9 @@ import { calmFits, leaveForStop } from './leave-time-lapse';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
 import {
+  JOURNEY_ORBIT_FADE,
+  lowOver,
+  ORBIT_FADE,
   orbitStays,
   returnFade,
   returnStarts,
@@ -123,10 +127,10 @@ import {
   legTurn,
   MAX_LEGS,
   splashWeights,
+  stayOrbits,
   turnedPlace,
   VERTICAL,
   type LapsAndLegs,
-  type StayOrbit,
 } from './path-legs';
 import {
   createOrbitRing,
@@ -377,49 +381,6 @@ const ORBIT_SUBJECT_SCALE = 5;
  */
 const RETURN_GONE_RADII = [3, 8] as const;
 const RETURN_VIEW_SECONDS = 0.6;
-/**
- * A path that goes around a body many times would pile its laps up into a
- * band, each a little turned from the one before (see path-fade.ts), and up
- * close they run beside the craft as near-copies of the lap it is on. So
- * in each stay in orbit (the whole path of a flight that stays in Earth
- * orbit; a Moon flight's parking orbit and its stay at the Moon) only the
- * lap through the craft is drawn: bright behind it and a little less ahead
- * (see lapAheadShown in path-fade.ts), both fading out a little under half
- * a lap away, so the two halves meet softly across the orbit from it and
- * read as one loop with the craft on it. Laps older than that, and laps
- * still to come (a first, longer orbit before the burn that rounds it out,
- * too), are not drawn. Revolutions are counted along the path itself, so
- * the fading follows the real period of the orbit flown, and as the clock
- * moves it moves with it: nothing appears or goes at once. Before a stay
- * its first lap shows; after it, its last. At the Moon, where the way in
- * and the way out are drawn turned to meet the lap drawn now (see legsOf and
- * path-legs.ts), the stay's laps run from the burn into orbit to the burn
- * for home, and its first lap and its last show whole there, since a leg
- * may meet them anywhere round.
- */
-const ORBIT_FADE = {
-  future: [0.35, 0.6],
-  past: [0.4, 0.65, 0],
-  gone: [0.6, 0.65],
-} as const;
-/**
- * The journey view draws the whole flight as a small figure, where the laps
- * of a stay lie a pixel or two apart and nothing comes close to the craft,
- * so there the trace stays as bright as it was before the one-lap rule (see
- * JourneyFade in path-lines.ts): every lap flown in the last `laps` at full
- * strength, and a stay's first lap, where the way in joins it; ahead, one
- * lap, dim. Apollo 11's thirty lunar laps lie in one band, but the seventy
- * of Apollo 15 to 17, all drawn, fill the Moon's disc. With it the way in to
- * an orbit is not dimmed, the lines near a body left earlier do not fade on
- * the way home (see showReturns), and a stay's laps stay drawn under its
- * fast-forward ring, so the path flown is bright all along.
- */
-const JOURNEY_ORBIT_FADE = {
-  future: [0.4, 1.0],
-  laps: 10,
-} as const;
-/** A path is low over a body, for its stays in orbit, within this many of the body's radii of its center (see orbitStays). */
-const ORBIT_STAY_RADII = 1.6;
 /*
  * In the ship view, another ship that is not paired with the followed one
  * (not docked, not keeping station, not about to dock) would be drawn as a
@@ -1918,7 +1879,7 @@ export class Stage implements Director {
       // A capsule on the sea is drawn where it floats, and its line ends where it came down.
       const splash = splashOf(ship.track);
       if (splash) hidden.push([splash.time, ship.track.end]);
-      const { revolutions, around, runs } = this.revolutionsOf(polyline);
+      const { revolutions, around, runs, bodies } = this.revolutionsOf(polyline);
       ship.revolutions = revolutions;
       ship.times = polyline.times;
       ship.lap = {
@@ -1927,7 +1888,7 @@ export class Stage implements Director {
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
-      const split = this.legsOf(ship, polyline, runs);
+      const split = this.legsOf(ship, polyline, runs, bodies);
       const turns = this.turnsOf(split, polyline.times, splash);
       turnsOf.set(ship, { turns, splash });
       const fade: PathFade | null =
@@ -2089,14 +2050,16 @@ export class Stage implements Director {
 
   /**
    * Which samples of a ship's path are its stays' laps and which the legs
-   * to and from them turned near the Moon (see path-legs.ts). A stay at the
-   * Moon has its laps from the start of its first orbit there to the end of
-   * its last (on Apollo, the burn into orbit ends at the first and the burn
-   * for home starts at the end of the last), with a leg in where the path
-   * comes to it from Earth and a leg out where it leaves for home. A lander's
-   * stay begins and ends on its mother ship's orbit (undocking, docking): it
-   * has no legs. Stays round Earth have none either: their ways in and out
-   * are climbs from the pad and falls to the sea.
+   * to and from them (see stayOrbits and lapsAndLegs in path-legs.ts). A
+   * stay at the Moon has its laps from the start of its first orbit there to
+   * the end of its last (on Apollo, the burn into orbit ends at the first and
+   * the burn for home starts at the end of the last), with a leg in where the
+   * path comes to it from Earth and a leg out where it leaves for home, both
+   * turned near the Moon. A lander's stay begins and ends on its mother
+   * ship's orbit (undocking, docking): it has no legs. A parking orbit round
+   * Earth left for the Moon has its laps up to the burn that leaves it, and
+   * the way out from there drawn where it was flown; its way in is the climb
+   * from the pad. Other stays round Earth are drawn as one stretch.
    */
   private legsOf(
     ship: ShipState,
@@ -2106,41 +2069,25 @@ export class Stage implements Director {
       readonly readablePositions: Float32Array;
     },
     runs: ReadonlyArray<readonly [number, number]>,
+    bodies: ReadonlyArray<BodyId>,
   ): LapsAndLegs {
     const times = polyline.times;
     const n = times.length;
     const at = [0, 0, 0];
     this.path.moonPosition(0, at);
     const moonReadable = new Vector3().fromArray(at);
-    this.path.moonPosition(1, at);
-    const moonTrue = new Vector3().fromArray(at);
     const p = new Vector3();
     const distances = new Float32Array(n);
     for (let i = 0; i < n; i += 1)
       distances[i] =
         p.fromArray(polyline.readablePositions, 3 * i).distanceTo(moonReadable) / MOON_RADIUS;
-    const lunarOrbits = ship.track.phases.filter(
-      (phase) => phase.kind === 'orbit' && phase.body === 'moon',
+    const orbits = ship.track.phases.flatMap((phase) =>
+      phase.kind === 'orbit'
+        ? [{ body: phase.body, start: phaseStart(phase), end: phaseEnd(phase) }]
+        : [],
     );
-    const orbits = runs.map(([first, last]): StayOrbit | null => {
-      const atMoon =
-        p.fromArray(polyline.truePositions, 3 * first).distanceTo(moonTrue) <
-        MOON_RADIUS * ORBIT_STAY_RADII;
-      if (!atMoon) return null;
-      const start = times[first] as number;
-      const end = times[last] as number;
-      const inStay = lunarOrbits.filter(
-        (phase) => phaseStart(phase) >= start && phaseEnd(phase) <= end,
-      );
-      if (inStay.length === 0) return null;
-      return {
-        from: Math.min(...inStay.map(phaseStart)),
-        to: Math.max(...inStay.map(phaseEnd)),
-        arrives: this.path.phaseAt(ship.id, start)?.kind === 'transfer',
-        leaves: this.path.phaseAt(ship.id, end)?.kind === 'transfer',
-      };
-    });
-    return lapsAndLegs(times, runs, orbits, distances);
+    const transferAt = (t: number): boolean => this.path.phaseAt(ship.id, t)?.kind === 'transfer';
+    return lapsAndLegs(times, runs, stayOrbits(times, runs, bodies, orbits, transferAt), distances);
   }
 
   /**
@@ -2250,24 +2197,22 @@ export class Stage implements Director {
   private revolutionsOf(polyline: {
     readonly times: Float64Array;
     readonly truePositions: Float32Array;
-  }): Pick<PathFade, 'revolutions' | 'runs'> & LapCount {
+  }): Pick<PathFade, 'revolutions' | 'runs'> & LapCount & { bodies: BodyId[] } {
     const n = polyline.times.length;
     const moon = [0, 0, 0];
     this.path.moonPosition(1, moon);
-    const moonCenter = new Vector3().fromArray(moon);
-    const p = new Vector3();
     const p2 = polyline.truePositions;
     const { revolutions, around } = lapsRound(p2, moon);
-    if (n < 2) return { revolutions, around, runs: [] };
-    if (this.orbitMission) return { revolutions, around, runs: [[0, n - 1]] };
-    const low = Array.from({ length: n }, (_, i) => {
-      p.fromArray(p2, 3 * i);
-      return (
-        p.distanceTo(moonCenter) < MOON_RADIUS * ORBIT_STAY_RADII ||
-        p.length() < EARTH_RADIUS * ORBIT_STAY_RADII
-      );
-    });
-    return { revolutions, around, runs: orbitStays(revolutions, low) };
+    if (n < 2) return { revolutions, around, runs: [], bodies: [] };
+    if (this.orbitMission) return { revolutions, around, runs: [[0, n - 1]], bodies: ['earth'] };
+    const over = lowOver(p2, moon);
+    const runs = orbitStays(
+      revolutions,
+      over.map((body) => body !== null),
+    );
+    // Each stay's body, by its first sample.
+    const bodies = runs.map(([first]): BodyId => (over[first] === 'moon' ? 'moon' : 'earth'));
+    return { revolutions, around, runs, bodies };
   }
 
   /**

@@ -28,7 +28,24 @@
  * (legMerge, legMergeShown) and is seen to branch off the lap, not to run
  * beside it.
  *
- * At Earth it is the other way round. A capsule down on the sea floats there
+ * A parking orbit round Earth that a flight leaves for the Moon has the same
+ * rule for its laps (see stayOrbits): they end where the burn that leaves the
+ * orbit starts, and the path from there, the burn and the rise out past
+ * ORBIT_STAY_RADII (path-fade.ts), is the way out, drawn as the rest of the
+ * path is, dim while still to come. Counted in the stay, that stretch was
+ * faded with its laps, more than half a lap ahead until the craft came round
+ * to it, and the line still to come began in empty space, 1.6 Earth radii out
+ * (the owner: "the path that seems disconnected to the other paths"). The
+ * way out is drawn where it was flown, not turned: the parking orbit's laps
+ * lie on one ring (the frame turns with the Moon, under a degree in a lap of
+ * Earth), so where the way out leaves its last lap lies within a few
+ * hundredths of Earth's radius of each lap before it, a pixel or a few in the
+ * Earth view. Up close the lap drawn now reaches more than a lap round once
+ * the craft is a lap in, and the stay's first lap is held whole before that,
+ * as at the Moon, so the way out always leaves from a line drawn. The way in
+ * is the climb from the pad, drawn as before.
+ *
+ * On the sea it is the other way round. A capsule down on the sea floats there
  * for hours, carried round by Earth's turning, while the scene's frame does
  * not turn with Earth: drawn as flown, its path ran on from where the entry
  * ended across the sea to the capsule, a line it never flew, and growing.
@@ -41,6 +58,7 @@
 import { Euler, Matrix4, Quaternion } from 'three';
 import { EARTH_AXIAL_TILT_RAD } from '../content/physical-constants';
 import { MOON_RATE } from '../sim/frames';
+import type { BodyId } from '../sim/types';
 import { smoothstepBetween } from '../sim/vec';
 
 /**
@@ -141,6 +159,59 @@ export interface StayOrbit {
   readonly to: number;
   readonly arrives: boolean;
   readonly leaves: boolean;
+  /**
+   * Whether its legs are drawn turned to meet the lap drawn now (round the
+   * Moon, unless false) or where they were flown (round Earth, where a
+   * parking orbit's laps lie on one ring). Either way its laps end where a
+   * leg meets them, and the lap a leg may meet anywhere round is held whole.
+   */
+  readonly turned?: boolean;
+}
+
+/** An orbit phase of a flight: the body it goes round, and its start and end in mission seconds. */
+export interface OrbitSpan {
+  readonly body: BodyId;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Where each stay in orbit has its laps (see StayOrbit), or null for a stay
+ * drawn as one stretch: `times` are the samples' mission times, `stays` the
+ * stays as orbitStays gives them, `bodies` the body each goes round,
+ * `orbits` the flight's orbit phases, and `transferAt` whether the path is
+ * on a coast between Earth and the Moon at a mission time.
+ *
+ * A stay has its laps from the first of its orbit phases to the last, with a
+ * way in where a coast brings the path to it and a way out where a coast
+ * takes it away. Round the Moon its legs are turned to meet the lap drawn
+ * now. Round Earth only a stay the path leaves for the Moon (the parking
+ * orbit of every flight to the Moon) has its laps so: its way out, from the
+ * burn that leaves the orbit, is drawn where it was flown (see the head of
+ * this file), and its way in is the climb from the pad, drawn as before.
+ * Every other stay round Earth (a flight that never leaves Earth orbit) is
+ * drawn as one stretch, as before.
+ */
+export function stayOrbits(
+  times: ArrayLike<number>,
+  stays: ReadonlyArray<readonly [number, number]>,
+  bodies: ReadonlyArray<BodyId>,
+  orbits: ReadonlyArray<OrbitSpan>,
+  transferAt: (t: number) => boolean,
+): Array<StayOrbit | null> {
+  return stays.map(([first, last], k) => {
+    const body = bodies[k];
+    const start = times[first] as number;
+    const end = times[last] as number;
+    const inStay = orbits.filter(
+      (orbit) => orbit.body === body && orbit.start >= start && orbit.end <= end,
+    );
+    if (inStay.length === 0) return null;
+    const from = Math.min(...inStay.map((orbit) => orbit.start));
+    const to = Math.max(...inStay.map((orbit) => orbit.end));
+    if (body === 'moon') return { from, to, arrives: transferAt(start), leaves: transferAt(end) };
+    return transferAt(end) ? { from, to, arrives: false, leaves: true, turned: false } : null;
+  });
 }
 
 /** Which samples of a path are a stay's laps and which its legs (see lapsAndLegs). */
@@ -157,9 +228,12 @@ export interface LapsAndLegs {
    * craft is in or before the first, or in or after the last: a leg meets
    * the orbit anywhere round it, so the way out, turned back to the first
    * lap, and the way in, turned on to the last, need all of it (see the
-   * line's shader in path-lines.ts).
+   * line's shader in path-lines.ts). Round Earth the way out, not turned,
+   * leaves where each lap runs, and the first lap is the one the fade cuts
+   * short there.
    */
   readonly holds: Array<readonly [boolean, boolean]>;
+  /** The legs drawn turned (none for a stay whose legs are drawn where flown, see StayOrbit). */
   readonly legs: OrbitLeg[];
   /** For each sample, the leg it is on (an index into `legs`), or -1. A segment turns with the leg its first sample is on. */
   readonly legOf: Float32Array;
@@ -179,7 +253,9 @@ export interface LapsAndLegs {
  * The way in is the path before the stay's laps, back to the stay before
  * (the stretch of the stay before its laps, as the craft comes down to the
  * orbit and fires into it, is part of it); the way out the path after them.
- * Each is turned only where its weight is above none: near the body.
+ * Each is turned only where its weight is above none: near the body. A stay
+ * whose legs are drawn where flown (`turned` false) has its laps and holds
+ * so, and no legs.
  */
 export function lapsAndLegs(
   times: ArrayLike<number>,
@@ -210,6 +286,8 @@ export function lapsAndLegs(
     }
     laps.push([start, orbit.leaves ? end - 1 : last]);
     holds.push([orbit.leaves, orbit.arrives]);
+    // A leg drawn where it was flown is drawn as the rest of the path is.
+    if (orbit.turned === false) return;
     // From where the way in meets the laps to where the way out leaves them.
     const length = (times[orbit.leaves ? end : last] as number) - (times[start] as number);
     if (orbit.arrives && legs.length < MAX_LEGS) {
