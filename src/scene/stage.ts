@@ -4861,12 +4861,18 @@ export class Stage implements Director {
    * the followed craft's outline on screen, 0 to 1 (see hiddenByOutline): a
    * craft that arrives to keep station beside the followed one is a few
    * pixels from it until their pair forms, and was drawn on top of it. Only
-   * for two craft that keep station together at some time (arrivalPairs);
-   * 0 for any other.
+   * for two craft that keep station together at some time (arrivalPairs),
+   * and for a target let go after its last docking (see pairedRoundMoment)
+   * while it is in no pair (`paired` false): in a time-lapse its stand-in
+   * glides nearly on top of the crew's craft, and its dot was drawn on the
+   * capsule (Gemini 10's Agena). 0 for any other.
    */
-  private outlineHides(ship: ShipState, tanHalf: number): number {
+  private outlineHides(ship: ShipState, tanHalf: number, paired: boolean): number {
     const followed = this.followed;
-    if (!this.arrivalPairs.has(pairKey(ship, followed))) return 0;
+    const key = pairKey(ship, followed);
+    const letGo =
+      !paired && this.pairings.some((pairing) => pairKey(pairing.target, this.main) === key);
+    if (!this.arrivalPairs.has(key) && !letGo) return 0;
     const index = this.ships.indexOf(followed);
     const model = this.fleet?.ships[index];
     const at = this.modelPlaces[index];
@@ -5519,7 +5525,13 @@ export class Stage implements Director {
     };
     // At its own place, how much is hidden within the followed craft's outline (see outlineHides).
     const hidden = (ship: ShipState): number =>
-      ownShare(ship) > 0 ? this.outlineHides(ship, tanHalf) : 0;
+      ownShare(ship) > 0
+        ? this.outlineHides(
+            ship,
+            tanHalf,
+            pair !== null && (pair.anchor === ship || pair.mover === ship),
+          )
+        : 0;
     // How opaque each model is drawn for all that: its share in a pair, and as a model at its own place.
     const modelShare = (ship: ShipState): number => {
       const own = ownShare(ship);
@@ -5690,7 +5702,7 @@ export class Stage implements Director {
             if (clears === undefined) {
               // Seen there: in the clear area, clear of the followed craft's outline, in sight.
               const seen = this.inClearArea(this.drawnOf(ship).position, 0)
-                ? (1 - this.outlineHides(ship, tanHalf)) *
+                ? (1 - this.outlineHides(ship, tanHalf, true)) *
                   this.opacityOf(ship) *
                   this.dissolveLevel()
                 : 0;
