@@ -3,15 +3,17 @@
  * engine to a record height, and a second rendezvous with the Agena left in
  * orbit by Gemini 8, July 18-21, 1966.
  *
- * Every event time is copied from the Gemini Program Mission Report for
- * Gemini X (MSC-G-R-66-7, August 1966), the canonical source for this
+ * Every event time but one is copied from the Gemini Program Mission Report
+ * for Gemini X (MSC-G-R-66-7, August 1966), the canonical source for this
  * mission: elapsed times exactly as its Table 4-II ("Sequence of Events for
  * Gemini Spacecraft Orbital and Reentry Phases") prints the actual times.
  * Moments that table does not list come from other sections of the same
- * report, named in each citation. Where another source gives a different
- * value, the `discrepancy` field says what it gives; we follow the mission
- * report. Each citation gives the report's printed page and then the PDF's
- * page.
+ * report, named in each citation. The one other, when Collins stood up in
+ * the hatch (23:27), which the report does not time, is from Table D of the
+ * Gemini chronology's Appendix 1, as in vehicle.ts. Where another source
+ * gives a different value, the `discrepancy` field says what it gives; we
+ * follow the mission report. Each citation gives the report's printed page
+ * and then the PDF's page.
  *
  * Elapsed times are ground elapsed time (g.e.t.), counted from Gemini X's
  * lift-off at 22:20:26.648 G.m.t. (Table 4-I and section 4.1). Where a
@@ -597,7 +599,9 @@ export const story: Mission = {
       id: 'standup-eva',
       title: 'Standing in the hatch',
       chapter: 'riding-agena',
-      elapsed: '023:24:00',
+      // When Table D of the chronology has Collins standing, so the stop shows him in the hatch;
+      // the hatch opening at 23:24:00 is told in the text.
+      elapsed: '023:27:00',
       text: {
         short:
           'Collins opens his hatch and stands up in his seat to photograph stars with a camera that sees ultraviolet light.',
@@ -608,6 +612,12 @@ export const story: Mission = {
           'Section 7.1.1.5.1, "Standup EVA": "The EVA started at 23:24:00 g.e.t. (sunset)" and "they terminated the EVA six minutes early at 24:13:00 g.e.t."',
           '7-5',
         ),
+        {
+          source: 'gemini-chronology',
+          locator:
+            'Appendix 1, Table D (Extravehicular Activity on Gemini Missions), Gemini X "Standup" row: "Crewman standing (hr:min)" 23:27 (V, from voice transcriptions; given to the minute, seconds written as 00)',
+          url: 'https://www.nasa.gov/history/SP-4002/app1d.htm',
+        },
         report('Section 5.1.10.5, "Extravehicular equipment"', '5-101'),
         SUMMARY('1-2'),
         ACTUAL_MISSION('4-1', '4-2'),
@@ -621,6 +631,8 @@ export const story: Mission = {
           '"At sunset, Collins stood in his seat" and "Collins aimed the camera at the southern Milky Way"',
         ),
       ],
+      discrepancy:
+        "The mission report prints no time for Collins standing up: it starts the standup spacewalk at 23:24:00, at sunset (section 7.1.1.5.1), and On the Shoulders of Titans says that at sunset Collins stood in his seat. This moment is placed at 23:27, when Table D of the Gemini chronology's Appendix 1 has him standing, as the scene does.",
       view: 'spacecraft',
     },
     {
