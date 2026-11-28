@@ -13,9 +13,18 @@
  * A time the source gives only to the minute has 00 seconds here, and the
  * text says "about".
  *
+ * Neither Apollo by the Numbers nor the Mission Report times the
+ * parachutes. "Parachutes open" rests on the radio calls in NASA's
+ * air-to-ground transcript that reported them, the crew's "two good
+ * drogues" at 142:49:17 and Mission Control's "We show you on the mains" at
+ * 142:50:06, as the vehicle file does; the text gives them as the times of
+ * the calls, not of the parachutes opening. That event has no UTC, since no
+ * source prints one for it.
+ *
  * Unit conversions in the text (nautical miles to miles and kilometers, feet
- * per second to miles and kilometers per hour) are our arithmetic on the
- * cited values, and so are durations worked out between two cited times.
+ * per second to miles and kilometers per hour, meters to feet) are our
+ * arithmetic on the cited values, and so are durations worked out between
+ * two cited times, such as the 49 seconds between the two parachute calls.
  *
  * Durations of a minute or more are written in the text as minutes and
  * seconds, with the source's full precision kept: a firing the source
@@ -42,6 +51,7 @@ const ABTN_ENTRY = `${ABTN}Apollo_18-40_Entry_Splashdown_and_Recovery.htm`;
 const MISSION_REPORT = 'https://ntrs.nasa.gov/api/citations/19710003598/downloads/19710003598.pdf';
 const REVIEW_BOARD = 'https://ntrs.nasa.gov/api/citations/20170000913/downloads/20170000913.pdf';
 const NMC_CSM = 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1970-029A';
+const AIR_TO_GROUND = 'https://www.nasa.gov/wp-content/uploads/2026/01/as13-tec.pdf';
 
 /** A section of the Apollo by the Numbers Apollo 13 mission summary. */
 function summary(section: string): Citation {
@@ -89,6 +99,15 @@ function nmc(section: string): Citation {
   };
 }
 
+/**
+ * A line of NASA's Apollo 13 technical air-to-ground transcript. Its times
+ * are days, hours, minutes and seconds from range zero: 05 22 49 17 is
+ * 142:49:17.
+ */
+function airToGround(where: string): Citation {
+  return { source: 'apollo-13-air-to-ground-transcript', locator: where, url: AIR_TO_GROUND };
+}
+
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-13/. */
 function nasaPhoto(
   nasaId: string,
@@ -120,6 +139,7 @@ export const story: Mission = {
   name: 'Apollo 13',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -292,6 +312,27 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:44.3',
+      utc: '1970-04-11T19:15:44Z',
+      text: {
+        short:
+          "The rocket's giant first stage shuts down and falls away. The second stage fires its engines to keep climbing.",
+        more: 'The first stage, called the S-IC, shut down 2 minutes 43.60 seconds after launch and separated a moment later. The second stage, the S-II, ignited at 2 minutes 46.0 seconds. It dropped its aft interstage at 3 minutes 14.3 seconds, and the launch escape tower was cast off at 3 minutes 21.0 seconds. The first stage fell into the Atlantic Ocean 355.3 nautical miles (about 409 miles, or 658 kilometers) from the launch site.',
+      },
+      citations: [
+        timeline('S-IC outboard engine cutoff.'),
+        timeline('S-IC/S-II separation command.'),
+        timeline('S-II ignition.'),
+        timeline('S-II aft interstage jettisoned.'),
+        timeline('Launch escape tower jettisoned.'),
+        summary('Ascent Phase'),
+      ],
+      view: 'earth',
+    },
+    {
       id: 'center-engine-out',
       title: 'An engine shuts down early',
       chapter: 'launch',
@@ -316,6 +357,25 @@ export const story: Mission = {
       ],
       discrepancy:
         "The Mission Report (section 4.0, printed page 4-1) gives the parking orbit as 100.2 by 98.0 miles, measured above its oblate Earth model (Table 4-I). We follow Apollo by the Numbers, whose 100.3 by 99.3 nautical miles are measured above Earth's equatorial radius, as the flight path's orbit sizes are.",
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:12:39.83',
+      utc: '1970-04-11T19:25:39Z',
+      text: {
+        short:
+          'Even with one engine shut down early, Apollo 13 reaches orbit around Earth about 13 minutes after liftoff. The rocket and the spacecraft are checked before the trip to the Moon.',
+        more: "The second stage separated 9 minutes 53.50 seconds after launch, and the third stage, the S-IVB, took over. It shut down at 12 minutes 29.83 seconds, and ten seconds later Apollo 13 was in orbit, nearly the one planned. While it circled Earth, all of the rocket's and the spacecraft's systems were checked, and at 1 hour 35 minutes television from the spacecraft was sent to Earth for about five and a half minutes.",
+      },
+      citations: [
+        timeline('Earth orbit insertion.'),
+        timeline('S-II maximum Earth-fixed velocity; S-II/S-IVB separation command.'),
+        timeline('S-IVB 1st burn cutoff (9 seconds later than planned).'),
+        summary('Ascent Phase'),
+      ],
       view: 'earth',
     },
     {
@@ -365,6 +425,25 @@ export const story: Mission = {
       ],
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Aquarius free',
+      chapter: 'outbound',
+      elapsed: '004:01:00.8',
+      utc: '1970-04-11T23:14:00Z',
+      text: {
+        short:
+          'With Aquarius docked to its nose, Odyssey pulls away from the rocket stage. Now the two spacecraft fly on together toward the Moon.',
+        more: "The docked spacecraft were released from the S-IVB stage 4 hours 1 minute after launch. At 4 hours 18 minutes, the stage's auxiliary propulsion system fired for 1 minute 20.2 seconds to move it away from the spacecraft. About 6 hours after launch, a firing of 3 minutes 37.2 seconds put the stage on a path to hit the Moon.",
+      },
+      citations: [
+        timeline('CSM/LM ejected from S-IVB.'),
+        timeline('S-IVB APS evasive maneuver ignition.'),
+        timeline('S-IVB APS evasive maneuver cutoff.'),
+        summary('Translunar Phase'),
+      ],
+      view: 'spacecraft',
     },
     {
       id: 'hybrid-midcourse',
@@ -750,6 +829,30 @@ export const story: Mission = {
         ),
         report('Section 8.9.5, "Command Module Activation" (printed page 8-16, PDF page 71)'),
         nmc('Spacecraft and Subsystems'),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'splashdown',
+      elapsed: '142:49:17',
+      text: {
+        short:
+          'Two small drogue parachutes open as Odyssey falls toward the Pacific Ocean. Then its three big main parachutes open.',
+        more: 'Jack Swigert radioed, "We got two good drogues," 142 hours 49 minutes 17 seconds after launch, and 49 seconds later Mission Control told the crew, "We show you on the mains." Those are the times of the radio calls; the parachutes had opened by then. About then, recovery helicopters first saw Odyssey. It carried two drogue parachutes 16 feet (5 meters) across and three main parachutes 83 feet (25.4 meters) across.',
+      },
+      citations: [
+        airToGround(
+          'Tape 95/5, page 757 (PDF page 764), 05 22 49 17 (5 days 22:49:17, that is 142:49:17), CMP: "We got two good drogues." (a reported time)',
+        ),
+        airToGround(
+          'Tape 95/5, page 757 (PDF page 764), 05 22 50 06 (142:50:06), CC: "Odyssey, Houston. We show you on the mains, it really looks great." (a reported time)',
+        ),
+        timeline('Visual contact with CM established by recovery helicopters.'),
+        nmc(
+          'Spacecraft and Subsystems, Command Module: the forward compartment held "the three 25.4 m diameter main parachutes, two 5 m drogue parachutes"',
+        ),
       ],
       view: 'earth',
     },

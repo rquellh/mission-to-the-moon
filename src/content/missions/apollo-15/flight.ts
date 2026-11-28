@@ -32,8 +32,10 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * Drawn by the model, not from published values: where the lunar module's
  * ascent stage reached orbit after liftoff (the engine places insertion at
  * that orbit's low point so the orbit reaches the published terminal phase
- * initiation longitude on time), and the end of the rendezvous, taken as
- * complete at terminal phase finalize (see the lunar module's phases).
+ * initiation longitude on time), the end of the rendezvous, taken as
+ * complete at terminal phase finalize, and the hour from undocking to
+ * Endeavour's circularization burn, drawn as the lunar module flying beside
+ * Endeavour (see the lunar module's phases).
  *
  * Left out, because they are too small to see or their sizes are not
  * published: the two outbound midcourse corrections (5.3 and 5.4 feet per
@@ -645,14 +647,34 @@ export const flight: FlightPlan = {
       role: 'lander',
       phases: [
         {
+          // On Apollo 15 undocking and separation were one step (Mission
+          // Report Table 3-I, "Lunar module undocking and separation"): the
+          // two craft began to drift apart at undocking. They then shared the
+          // trimmed descent orbit (the command and service module's
+          // "Descent orbit, undocked" above, and this ship's "Undocked"
+          // orbit below, which keeps it until powered descent), until
+          // Endeavour's circularization burn about an hour later
+          // (Apollo by the Numbers, mission summary, "Lunar Orbit/Lunar
+          // Surface Phase"; Mission Report section 1.0, page 1-1): drawn as
+          // flying beside Endeavour (the "undocking" and "science-orbit"
+          // events in story.ts). The plan's sources give no distance between
+          // them for this stretch; the scene draws them a little apart.
+          kind: 'station',
+          label: 'Beside Endeavour',
+          start: at('100:39:16.2', lunarOrbitTable('LM undocking and separation')),
+          end: at('101:38:58.98', lunarOrbitTable('CSM orbit circularization ignition')),
+          target: 'csm',
+        },
+        {
+          // It starts from Endeavour's place, as any orbit after station
+          // keeping does.
           kind: 'orbit',
           label: 'Undocked',
           body: 'moon',
-          start: at('100:39:16.2', lunarOrbitTable('LM undocking and separation')),
+          start: at('101:38:58.98', lunarOrbitTable('CSM orbit circularization ignition')),
           end: at('104:30:09.4', lunarOrbitTable('LM powered descent initiation')),
           ...DESCENT_ORBIT_TRIMMED,
           sense: RETROGRADE,
-          from: 'csm',
           endFix: { longitude: cite(22.5, trajectoryTable('Powered descent initiation')) },
         },
         {

@@ -7,8 +7,8 @@ export const sources = {
     publisher:
       "NASA Manned Spacecraft Center, Gemini Mission Evaluation Team (NASA's own copy, as saved by the Internet Archive; NASA's link to it no longer works)",
     url: 'https://web.archive.org/web/20250908153858/https://www.nasa.gov/wp-content/uploads/static/history/alsj/43455667-Gemini-Program-Mission-Report-Gemini-Viii.pdf',
-    checked: '2026-11-15',
-    use: "Gemini 8 event times: the canonical source for this mission's timeline (Table 4.2-I for the spacecraft, Table 4.2-II for the Agena target vehicle), plus the mission narrative, the thruster failure, the landing-system sequence, and the recovery timeline.",
+    checked: '2026-11-27',
+    use: "Gemini 8 event times: the canonical source for this mission's timeline (Table 4.2-I for the spacecraft, Table 4.2-II for the Agena target vehicle), plus the mission narrative, the Agena's climb to orbit, the rendezvous maneuvers, the thruster failure, the reentry, the landing-system sequence, and the recovery timeline.",
   },
   'nasa-gemini-viii-mission': {
     title: 'Gemini VIII',

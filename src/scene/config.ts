@@ -105,6 +105,13 @@ export const PATH_FUTURE_OPACITY = 0.32;
  * way it came and the way it will go stay told apart.
  */
 export const PATH_WAY_OPACITY = 0.4;
+/**
+ * Opacity of the lap ahead of the craft in a stay in orbit, in the views up
+ * close (see lapAheadShown in path-fade.ts): well above the rest of the path
+ * still to come, so the lap flown and the lap ahead read as one loop round
+ * the body, and below the lap flown, so the two stay told apart.
+ */
+export const PATH_LAP_AHEAD_OPACITY = 0.7;
 
 /** Marker sizes in CSS pixels. */
 export const MARKER_SIZE_PX = 7;

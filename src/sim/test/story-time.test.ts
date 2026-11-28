@@ -30,6 +30,7 @@ import { story as gemini12 } from '../../content/missions/gemini-12/story.ts';
 import { elapsedToSeconds, type ElapsedTime, type Mission } from '../../content/types.ts';
 import { buildFlightPath } from '../build.ts';
 import {
+  APPROACH_HOLD_MAX_MISSION_SECONDS,
   approachesAtEvents,
   CALM_LAP_STORY_SECONDS,
   createStoryTime,
@@ -40,6 +41,7 @@ import {
   EASE_SHOULDER_STORY_SECONDS,
   EASE_START_PACE,
   onNoClosedLap,
+  PARTING_HOLD_MAX_MISSION_SECONDS,
   partingsAtEvents,
   PLAIN_ORBIT_SECONDS,
   storyIntervalLength,
@@ -132,6 +134,60 @@ function eventOf(mission: Mission, id: string): number {
 /** The mission time of an Apollo 11 event, by its id. */
 const apollo11Event = (id: string): number => eventOf(apollo11, id);
 
+/** A flight told with only some of its events, named by id. */
+function toldWith(mission: Mission, ids: readonly string[]): Mission {
+  return { ...mission, events: mission.events.filter((event) => ids.includes(event.id)) };
+}
+
+/**
+ * Apollo 12 told with only the ten events it had before every drawn change
+ * got a stop: a flight with no event between its liftoff from the Moon and
+ * its splashdown, so none at its burn for home.
+ */
+const apollo12Sparse = toldWith(apollo12, [
+  'liftoff',
+  'lightning',
+  'translunar-injection',
+  'lunar-orbit-insertion',
+  'undocking',
+  'landing',
+  'first-moonwalk',
+  'surveyor-3',
+  'lunar-liftoff',
+  'splashdown',
+]);
+
+/**
+ * Apollo 16 told with only the ten events it had before every drawn change
+ * got a stop: a lander that undocks and docks with no event at either.
+ */
+const apollo16Sparse = toldWith(apollo16, [
+  'liftoff',
+  'translunar-injection',
+  'engine-problem',
+  'landing',
+  'first-moonwalk',
+  'second-moonwalk',
+  'third-moonwalk',
+  'lunar-liftoff',
+  'spacewalk',
+  'splashdown',
+]);
+
+/** A flight told without some of its events, named by id. */
+function toldWithout(mission: Mission, ids: readonly string[]): Mission {
+  return { ...mission, events: mission.events.filter((event) => !ids.includes(event.id)) };
+}
+
+/**
+ * Apollo 10 and Apollo 17 told without the card for the burn that starts the
+ * lander's final chase: a lander that closes in on the command ship for over
+ * 40 minutes with no event between its liftoff or its last stop and the
+ * docking, so the clock's hold begins at its limit and not at an event.
+ */
+const apollo10NoChaseCard = toldWithout(apollo10, ['terminal-phase']);
+const apollo17NoChaseCard = toldWithout(apollo17, ['terminal-phase-initiation']);
+
 describe('partings at events', () => {
   it('find Eagle undocking from Columbia, with the end of its station keeping beside it (Apollo 11)', () => {
     const { path, events } = keysOf(apollo11Flight, apollo11);
@@ -141,9 +197,21 @@ describe('partings at events', () => {
     ]);
   });
 
+  it('end a lander waiting hours beside its ship PARTING_HOLD_MAX_MISSION_SECONDS after it undocks, not when the wait ends (Apollo 16)', () => {
+    const { path, events } = keysOf(apollo16Flight, apollo16);
+    const beside = path.ships.find((ship) => ship.role === 'lander')?.phases[0];
+    const undocking = eventOf(apollo16, 'undocking');
+
+    expect(beside).toMatchObject({ kind: 'station', target: 'csm' });
+    expect(elapsedToSeconds(beside!.end.value) - undocking).toBeGreaterThan(6 * 3600);
+    expect(partingsAtEvents(path, events)).toEqual([
+      { start: undocking, end: undocking + PARTING_HOLD_MAX_MISSION_SECONDS },
+    ]);
+  });
+
   it.each([
     ['a flight with no lander (Apollo 8)', apollo8Flight, apollo8],
-    ['a lander that undocks with no event there (Apollo 16)', apollo16Flight, apollo16],
+    ['a lander that undocks with no event there (Apollo 16)', apollo16Flight, apollo16Sparse],
     ['a main ship that undocks into station keeping (Gemini 12)', gemini12Flight, gemini12],
   ])('find none for %s', (_name, plan, mission) => {
     const { path, events } = keysOf(plan, mission);
@@ -162,10 +230,10 @@ describe('approaches at events', () => {
       '128:03:00',
     ],
     [
-      'a lunar module closing in, from the end of its terminal phase initiation burn (Apollo 10)',
+      'a lunar module closing in for an hour, for its last 40 minutes only (Apollo 10)',
       apollo10Flight,
       apollo10,
-      '105:23:12.08',
+      '105:42:02',
       '106:22:02',
     ],
     [
@@ -197,9 +265,23 @@ describe('approaches at events', () => {
     ]);
   });
 
+  it('begin a lander closing in for over an hour APPROACH_HOLD_MAX_MISSION_SECONDS before it docks, not when the closing in begins (Apollo 17)', () => {
+    const { path, events } = keysOf(apollo17Flight, apollo17);
+    const phases = path.ships.find((ship) => ship.role === 'lander')!.phases;
+    const closing = phases[phases.length - 2];
+    const docking = eventOf(apollo17, 'docking');
+
+    expect(closing).toMatchObject({ kind: 'rendezvous', target: 'csm' });
+    expect(elapsedToSeconds(closing!.end.value)).toBe(docking);
+    expect(docking - elapsedToSeconds(closing!.start.value)).toBeGreaterThan(80 * 60);
+    expect(approachesAtEvents(path, events)).toEqual([
+      { start: docking - APPROACH_HOLD_MAX_MISSION_SECONDS, end: docking },
+    ]);
+  });
+
   it.each([
     ['a flight with no docking (Apollo 8)', apollo8Flight, apollo8],
-    ['a docking with no event there (Apollo 16)', apollo16Flight, apollo16],
+    ['a docking with no event there (Apollo 16)', apollo16Flight, apollo16Sparse],
     ['a rendezvous with no docking (Gemini 6A)', gemini6aFlight, gemini6a],
   ])('find none for %s', (_name, plan, mission) => {
     const { path, events } = keysOf(plan, mission);
@@ -236,10 +318,10 @@ describe('story keys', () => {
 
   it.each([
     ['Apollo 9', apollo9Flight, apollo9],
-    ['Apollo 10', apollo10Flight, apollo10],
+    ['Apollo 10', apollo10Flight, apollo10NoChaseCard],
     ['Apollo 11', apollo11Flight, apollo11],
     ['Apollo 15', apollo15Flight, apollo15],
-    ['Apollo 17', apollo17Flight, apollo17],
+    ['Apollo 17', apollo17Flight, apollo17NoChaseCard],
     ['Gemini 10', gemini10Flight, gemini10],
     ['Gemini 12', gemini12Flight, gemini12],
   ])('lengthen %s by 6 to 7.5 story seconds, for its docking', (_name, plan, mission) => {
@@ -279,8 +361,49 @@ describe('story keys', () => {
     );
   });
 
+  it('hold only the start of a lander waiting hours beside its ship, and play the rest of the wait as other stretches (Apollo 16)', () => {
+    const { keys } = keysOf(apollo16Flight, apollo16);
+    const undocking = eventOf(apollo16, 'undocking');
+    const heldTo = undocking + PARTING_HOLD_MAX_MISSION_SECONDS;
+    const engineProblem = eventOf(apollo16, 'engine-problem');
+    const cleared = eventOf(apollo16, 'go-for-landing');
+    const story = createStoryTime(keys);
+    const rest = story.stretches.filter((one) => one.from >= heldTo && one.to <= cleared);
+
+    expect(story.keyTimes).toContain(heldTo);
+    expect(story.stretches.find((one) => one.from === undocking)).toMatchObject({
+      to: heldTo,
+      play: 'held',
+    });
+    // The engine problem comes after the hold ends: it still starts a stretch of its own.
+    expect(rest.map((one) => [one.from, one.to])).toEqual([
+      [heldTo, engineProblem],
+      [engineProblem, cleared],
+    ]);
+    expect(rest.map((one) => one.play)).not.toContain('held');
+  });
+
+  it('hold only the end of a lander closing in for over an hour, and play the time before it as other stretches (Apollo 17)', () => {
+    const { keys } = keysOf(apollo17Flight, apollo17NoChaseCard);
+    const liftoff = eventOf(apollo17NoChaseCard, 'lunar-liftoff');
+    const docking = eventOf(apollo17NoChaseCard, 'docking');
+    const heldFrom = docking - APPROACH_HOLD_MAX_MISSION_SECONDS;
+    const story = createStoryTime(keys);
+    const before = story.stretches.filter((one) => one.from >= liftoff && one.to <= heldFrom);
+
+    expect(story.keyTimes).toContain(heldFrom);
+    // Where the closing in begins, at the end of its last burn: no key there now.
+    expect(story.keyTimes).not.toContain(elapsedToSeconds('186:16:01.2'));
+    expect(story.stretches.find((one) => one.to === docking)).toMatchObject({
+      from: heldFrom,
+      play: 'held',
+    });
+    expect(before.map((one) => [one.from, one.to])).toEqual([[liftoff, heldFrom]]);
+    expect(before.map((one) => one.play)).not.toContain('held');
+  });
+
   it('add nothing for a lander that undocks and docks with no event there (Apollo 16)', () => {
-    const { path, events, keys } = keysOf(apollo16Flight, apollo16);
+    const { path, events, keys } = keysOf(apollo16Flight, apollo16Sparse);
 
     expect(keys.times).toEqual([path.start, path.end, ...events]);
     expect(keys.held).toEqual([]);
@@ -480,6 +603,38 @@ describe('a held stretch', () => {
     // One even pace all through, so the two stay drawn.
     expect(Math.max(...paces) / Math.min(...paces)).toBeLessThan(1 + 1e-6);
   });
+
+  it('keeps a lander waiting hours beside its ship from playing for over a minute: no stretch of the wait plays for more than 12 story seconds (Apollo 16)', () => {
+    const { keys } = keysOf(apollo16Flight, apollo16);
+    const undocking = eventOf(apollo16, 'undocking');
+    const cleared = eventOf(apollo16, 'go-for-landing');
+    const wait = createStoryTime(keys).stretches.filter(
+      (one) => one.from >= undocking && one.to <= cleared,
+    );
+
+    // The longest, from the engine problem to the go-ahead to land, plays for about 10.1 story
+    // seconds; held all through, it would play for 64.
+    expect(wait).toHaveLength(3);
+    expect(Math.max(...wait.map((one) => one.length))).toBeLessThan(12);
+  });
+
+  it('keeps a lander closing in for over an hour from playing as a near-still frame: no stretch from its liftoff from the Moon to its docking plays longer than the longest of Apollo 11 on the same way (Apollo 17)', () => {
+    const lengthsOf = (plan: FlightPlan, mission: Mission): number[] => {
+      const liftoff = eventOf(mission, 'lunar-liftoff');
+      const docking = eventOf(mission, 'docking');
+      return createStoryTime(keysOf(plan, mission).keys)
+        .stretches.filter((one) => one.from >= liftoff && one.to <= docking)
+        .map((one) => one.length);
+    };
+    const apollo11Longest = Math.max(...lengthsOf(apollo11Flight, apollo11));
+    const apollo17Lengths = lengthsOf(apollo17Flight, apollo17NoChaseCard);
+
+    // Apollo 11's longest, from its liftoff to the start of its approach, plays for about 9.6 story
+    // seconds. Apollo 17's approach, held all through its 81 minutes, played for 16.9; now the
+    // time before its last 40 minutes plays for about 8.6, and the last 40 for about 8.1.
+    expect(apollo17Lengths).toHaveLength(2);
+    expect(Math.max(...apollo17Lengths)).toBeLessThan(apollo11Longest);
+  });
 });
 
 describe('an eased stretch', () => {
@@ -561,13 +716,13 @@ describe('an eased stretch', () => {
     expect(short.length).toBeGreaterThan(6);
   });
 
-  it('keeps Apollo 12 leaving the Moon, with no event at its burn, to one lap in 22 seconds, and plays the stretch from liftoff to splashdown longer for it', () => {
-    const { path, keys } = keysOf(apollo12Flight, apollo12);
+  it('keeps Apollo 12 leaving the Moon, told with no event at its burn, to one lap in 22 seconds, and plays the stretch from liftoff to splashdown longer for it', () => {
+    const { path, keys } = keysOf(apollo12Flight, apollo12Sparse);
     const story = createStoryTime(keys);
     const csm = path.ships.find((ship) => ship.id === 'csm')!;
     const home = csm.phases.find((phase) => phase.kind === 'transfer' && phase.to === 'earth')!;
     const leaves = elapsedToSeconds(home.start.value);
-    const liftoff = eventOf(apollo12, 'lunar-liftoff');
+    const liftoff = eventOf(apollo12Sparse, 'lunar-liftoff');
     const stretch = story.stretches.find((one) => one.from === liftoff)!;
     const laps = Array.from({ length: 241 }, (_, k) => {
       const t = leaves + k * 60;

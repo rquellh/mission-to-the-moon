@@ -434,9 +434,18 @@ describe('fly to orbit', () => {
       expect(tryIt).toHaveFocus();
     });
 
-    it('opened over Apollo 12, whose story has no event at orbit insertion, ends on its liftoff with the day alone and its real drop times', async () => {
+    it('opened over a flight whose story has no event at orbit insertion, ends on its liftoff with the day alone and its real drop times', async () => {
       withoutItsView();
-      const { user, frames } = await openOver('apollo-12');
+      // Every real flight tells its orbit insertion, so this is Apollo 12 without that event.
+      const { user, frames } = await mountMission('apollo-12', {
+        event: 'liftoff',
+        extra: 'orbit',
+        loadExtra,
+        story: (mission) => ({
+          ...mission,
+          events: mission.events.filter((event) => event.id !== 'earth-orbit-insertion'),
+        }),
+      });
       expect(await within(theSheet()).findByText("Apollo 12's rocket: the Saturn V")).toBeVisible();
 
       const next = await flyToOrbit(user, frames, THREE_STAGES);
@@ -485,7 +494,7 @@ describe('fly to orbit', () => {
       ).toBeVisible();
       expect(within(theSheet()).queryByText(/^The real second stage/)).not.toBeInTheDocument();
       expect(
-        within(theSheet()).getByRole('heading', { level: 3, name: 'Gemini 12: Liftoff' }),
+        within(theSheet()).getByRole('heading', { level: 3, name: 'Gemini 12: In orbit' }),
       ).toBeVisible();
     });
 

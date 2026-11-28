@@ -28,6 +28,7 @@ import {
   approachesAtEvents,
   closesToDocked,
   partsFromDocked,
+  type BodyId,
   type FlightPath,
   type Phase,
   type ShipTrack,
@@ -66,12 +67,15 @@ import {
   heldLap,
   indexAtValue,
   inFastForward,
+  lapsOnItsOwn,
+  lapsRound,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
   seedShare,
   stepHandBack,
   writeLap,
+  type LapCount,
   type LapPath,
 } from './fast-forward';
 import {
@@ -102,9 +106,14 @@ import {
   type Spot,
   type SwingWay,
 } from './framing';
+import { farApart, handOverStep, waitsOnPad } from './handover';
+import { calmFits, leaveForStop } from './leave-time-lapse';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
 import {
+  JOURNEY_ORBIT_FADE,
+  lowOver,
+  ORBIT_FADE,
   orbitStays,
   returnFade,
   returnStarts,
@@ -113,15 +122,41 @@ import {
   valueAtIndex,
 } from './path-fade';
 import {
+  earthTurn,
+  lapsAndLegs,
+  legTurn,
+  MAX_LEGS,
+  splashWeights,
+  stayOrbits,
+  turnedPlace,
+  VERTICAL,
+  type LapsAndLegs,
+} from './path-legs';
+import {
   createOrbitRing,
   createPathLine,
+  type PathLeg,
+  type PathLegs,
   type PathReturns,
   type OrbitRing,
   type PathFade,
   type PathLine,
 } from './path-lines';
 import type { SceneBox, SceneReport } from './report';
+import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
 import { createStarfield, type Starfield } from './stars';
+import {
+  appearsBeside,
+  ARRIVAL_SEEN_LEVEL,
+  clearingStep,
+  dipsWithPartner,
+  hiddenByOutline,
+  outlineMeters,
+  pairedRoundMoment,
+  pairFace,
+  releaseAfter,
+  ridesPartner,
+} from './station-pair';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
 import {
@@ -191,6 +226,27 @@ const shipPose = (): ShipPose => ({
 
 const phaseStart = (phase: Phase): number => elapsedToSeconds(phase.start.value);
 const phaseEnd = (phase: Phase): number => elapsedToSeconds(phase.end.value);
+
+/** A capsule's splashdown: when its entry began, and when it came down on the sea (see splashOf). */
+interface Splash {
+  readonly entry: number;
+  readonly time: number;
+}
+
+/**
+ * Where a ship's path ends on the sea after its entry, as every Gemini's and
+ * Apollo 8's and 10's does (the other Apollo paths end at the splashdown):
+ * the capsule floats there, turning with Earth, until the path ends. Not a
+ * launch pad: a path begins with its liftoff.
+ */
+function splashOf(track: ShipTrack): Splash | null {
+  const last = track.phases[track.phases.length - 1];
+  const before = track.phases[track.phases.length - 2];
+  if (last?.kind !== 'surface' || last.body !== 'earth' || !before) return null;
+  if (before.kind !== 'entry' && !(before.kind === 'descent' && before.body === 'earth'))
+    return null;
+  return { entry: phaseStart(before), time: phaseStart(last) };
+}
 
 const MAX_PIXEL_RATIO = 2;
 const CAMERA_FAR = 2000;
@@ -272,6 +328,8 @@ interface StopAhead {
   at: number;
   endMs: number;
   needMs: number;
+  /** How long that move's turn and roll alone need at the calm limits, with no bound (see Stage.calmRollMs). */
+  rollMs?: number;
   /** When the chase began to head for the stop, in frame time (see Stage.headForStop). */
   fromMs?: number;
   /**
@@ -323,28 +381,6 @@ const ORBIT_SUBJECT_SCALE = 5;
  */
 const RETURN_GONE_RADII = [3, 8] as const;
 const RETURN_VIEW_SECONDS = 0.6;
-/**
- * A path that goes around a body many times would pile its laps up into a
- * band, each a little turned from the one before (see path-fade.ts), and up
- * close they run beside the craft as near-copies of the lap it is on. So
- * in each stay in orbit (the whole path of a flight that stays in Earth
- * orbit; a Moon flight's parking orbit and its stay at the Moon) only the
- * lap through the craft is drawn: bright behind it and dim ahead, both
- * fading out a little under half a lap away, so the two halves meet softly
- * across the orbit from it. Laps older than that, and laps still to come
- * (a first, longer orbit before the burn that rounds it out, too), are not
- * drawn. Revolutions are counted along the path itself, so the fading
- * follows the real period of the orbit flown, and as the clock moves it
- * moves with it: nothing appears or goes at once. Before a stay its first
- * lap shows; after it, its last.
- */
-const ORBIT_FADE = {
-  future: [0.35, 0.6],
-  past: [0.4, 0.65, 0],
-  gone: [0.6, 0.65],
-} as const;
-/** A path is low over a body, for its stays in orbit, within this many of the body's radii of its center (see orbitStays). */
-const ORBIT_STAY_RADII = 1.6;
 /*
  * In the ship view, another ship that is not paired with the followed one
  * (not docked, not keeping station, not about to dock) would be drawn as a
@@ -397,9 +433,10 @@ const PATH_END_FADE_STORY_SECONDS = 1.5;
  *   FAST_FORWARD_OFF_LAP_SECONDS (24); see fast-forward.ts. A slower lap
  *   stays a model the camera follows: either side of an event the story
  *   clock plays a low orbit at about one lap in 30 to 40 seconds.
- * - Only while its path around now is a closed lap of its body (see
- *   closedLapStart): a craft leaving orbit, arriving, or climbing from the
- *   surface is drawn however fast it goes, so a ring never has a chord or a
+ * - Only while its path around now is a closed lap of its body, flown round
+ *   that body all the way (see closedLapStart): a craft leaving orbit,
+ *   arriving, climbing from the surface, or coasting between Earth and the
+ *   Moon is drawn however fast it goes, so a ring never has a chord or a
  *   spoke across it.
  * - Never while it is docked to another craft (drawn as part of it) or
  *   standing on a surface, and never with the clock stopped: then the model
@@ -489,10 +526,15 @@ const CALM_MOVE_MAX_MS = 6000;
 const CALM_SAMPLES = 48;
 /** The steady view: this many degrees off the orbit's axis, toward the ship, when the camera gives no direction to look from. */
 const FAST_FORWARD_TILT_DEG = 52;
-/** A ring's width in CSS pixels, its opacity, and how far its craft's color is lightened toward white. */
+/**
+ * A ring's width in CSS pixels (solid across about a path line's width, see
+ * createOrbitRing) and its opacity. It is drawn in its craft's own color and
+ * as boldly as the lap of the line it stands in for, so the trace carries on
+ * through a time-lapse: drawn lighter and thinner, nearly white, it read as
+ * a different, faint thing, and over the Moon was barely seen.
+ */
 const FAST_FORWARD_RING_PX = 4;
-const RING_OPACITY = 0.9;
-const RING_LIGHTEN = 0.35;
+const RING_OPACITY = 1;
 /** Points along a ring. */
 const RING_POINTS = 192;
 /**
@@ -515,18 +557,45 @@ const HIDDEN_FADE_SECONDS = 0.25;
  */
 const LEAP_STORY_SECONDS = 0.3;
 /*
- * A spacewalk: the ship view draws the followed craft close up while its
- * parts include a spacewalker, so the figure, its tether, and the open
- * hatch can be seen, and eases back when the walk ends. The craft and the
- * figure then reach this share of the clear area's smaller side from the
- * middle of the view. The camera stays where it is, so near Earth the
- * horizon stays in frame.
+ * A spacewalk: the ship view draws the followed craft close up from its
+ * hatch opening to its closing (ShipModel.hatchOpen: an astronaut outside
+ * or standing in the hatch, or the hatch open with no one out), so the open
+ * hatch, the figure and its tether can be seen, and eases back when the
+ * hatch is shut. The craft and the figure then reach this share of the clear
+ * area's smaller side from the middle of the view, framed alike through the
+ * whole spacewalk (ShipModel.frameSpacewalks). The camera stays where it is,
+ * so near Earth the horizon stays in frame. How far it is drawn so, and
+ * when, is in spacewalk.ts (stepCloseUp; SPACEWALK_SECONDS there).
  */
 const SPACEWALK_REACH_SHARE = 0.4;
 /** The ship view's camera during a spacewalk, in the ship's frame (as CHASE_OFFSET): a little behind and above, mostly to the side. */
 const SPACEWALK_VIEW = new Vector3(-0.3, 0.32, 0.9).normalize();
-/** How quickly the close-up comes and goes, in seconds of real time (at once on a jump or under reduced motion). */
-const SPACEWALK_SECONDS = 0.7;
+/**
+ * The turn from the chase's usual direction to SPACEWALK_VIEW. A spacewalk
+ * turns the chase's direction by it, as far as the close-up is drawn (see
+ * destinationOffset), and the chase's own direction is read back without it
+ * (see readChase). Eased toward SPACEWALK_VIEW as a fixed direction, the
+ * camera's place was read back into the chase's direction every frame, so
+ * the turn compounded into a burst (up to 137 degrees a second) and the ship
+ * view kept the spacewalk's view for the rest of the flight.
+ */
+const SPACEWALK_TURN = new Quaternion().setFromUnitVectors(CHASE_OFFSET, SPACEWALK_VIEW);
+/**
+ * On a tour's trip to a stop where the craft followed is on a spacewalk
+ * (its hatch open), the close-up comes in from this many seconds before
+ * the clock stops, as the chase turns to its frame at the stop
+ * (CHASE_STOP_SECONDS), so the two are one move and both at rest as the
+ * clock stops. Begun once the clock had stopped, it swung the picture at up
+ * to 137 degrees a second.
+ */
+const SPACEWALK_STOP_SECONDS = CHASE_STOP_SECONDS;
+/**
+ * ... and is all there this many seconds before the clock stops, so the
+ * model's own easing to its size (vehicles.ts, SIZE_SMOOTHING_SECONDS) is
+ * done by then too: ending as the clock stopped, the craft went on growing
+ * by about an eighth for a second after.
+ */
+const SPACEWALK_SETTLE_SECONDS = 0.5;
 /** The Earth view of an Earth-orbit flight looks at the orbit from this many degrees off its axis, toward the ship. */
 const ORBIT_VIEW_TILT_DEG = 70;
 /** A ship this many body radii up (or less) counts as near that body for the Earth and Moon views. */
@@ -613,7 +682,12 @@ const JOURNEY_LEFT_BEHIND_MAX_PX = 30;
 const SHIP_EDGE_PX = 28;
 /** In the Earth view, keep the camera at least this many degrees off the line behind Earth from the Moon. */
 const EARTH_VIEW_MOON_CLEARANCE_DEG = 50;
-/** The ship view moves the camera when the ship it follows changes to one at least this far away, in Earth radii. */
+/**
+ * The ship view moves the camera when the ship it follows changes to one at
+ * least this far away, in Earth radii. To one far off (see
+ * HANDOVER_FAR_RADII in handover.ts) it dissolves rather than flies, and on
+ * a tour's trip it changes on the way to the stop (see handsOverForStop).
+ */
 const HANDOVER_DISTANCE = 0.02;
 /** Meters per scene unit (one Earth mean radius). */
 const METERS_PER_UNIT = EARTH_MEAN_RADIUS_KM * 1000;
@@ -792,6 +866,18 @@ interface StationSpan {
   readonly closes: boolean;
   /** Parting from docked: the mission time by which the gap is open at the latest (the first event after `from`, or `to`). */
   readonly openBy: number;
+  /**
+   * The mover arrives on its own: the two were not docked before, do not dock
+   * after, are both drawn as craft of their own as it begins, and are not
+   * already side by side in another span. As the pair forms, a mover still
+   * nearer than its resting place appears there (see appearsBeside).
+   */
+  readonly arrives: boolean;
+}
+
+/** One key for two ships, whichever order they come in. */
+function pairKey(a: { readonly id: string }, b: { readonly id: string }): string {
+  return a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
 }
 
 /** The pair of ships drawn apart this frame, if any. */
@@ -811,6 +897,21 @@ interface PairNow {
    * docked pair stays where and as large as the two were drawn meeting.
    */
   readonly shapesAt: number;
+  /**
+   * Station keeping: the mission time the pair began to form. A craft that
+   * turns end for end after it keeps the side its partner sits on (see
+   * pairFace). Infinity for a docking or undocking, whose side is the dock.
+   */
+  readonly since: number;
+  /** Station keeping that the mover arrives at on its own (see StationSpan.arrives), still forming. */
+  readonly arriving: boolean;
+  /**
+   * A docking or undocking with every moment of the two past, once they have
+   * let go after the last one: how far the target has gone over to being
+   * drawn as a craft in no pair, 0 to 1 (see releaseAfter), so it is not cut
+   * off as the pair ends. 0 for any other pair.
+   */
+  readonly release: number;
 }
 
 /** A docking or an undocking of a target ship with the main ship. */
@@ -868,6 +969,24 @@ export class Stage implements Director {
   /** Each ship's line. */
   private readonly lineOf = new Map<ShipState, PathLine>();
   private eventMarkers: MarkerSet | null = null;
+  /** Earth's turn at a mission time, as the globe takes it (see earthTurn in path-legs.ts). */
+  private readonly earthAngles = {
+    axisAngle: (t: number) => this.path.earthAxisAngle(t),
+    spinAngle: (t: number) => this.path.earthSpinAngle(t),
+  };
+  /**
+   * The event markers on a leg drawn turned (see path-legs.ts), which turn
+   * with it: each one's index, its turn (an event on the sea after
+   * splashdown, Earth's own since the event), how much of it the marker
+   * takes, and its place on the path as flown, readable and true.
+   */
+  private turnedMarkers: Array<{
+    index: number;
+    leg: PathLeg;
+    weight: number;
+    readable: number[];
+    true: number[];
+  }> = [];
   private earthSites: MarkerSet | null = null;
   private moonSites: MarkerSet | null = null;
   private readonly moonAnchor = new Group();
@@ -900,6 +1019,15 @@ export class Stage implements Director {
   /** Ships keeping station with each other without docking, and when. */
   private stations: StationSpan[] = [];
   /**
+   * The two ships of each span one arrives at on its own (see
+   * StationSpan.arrives, pairKey). Away from their pair, neither is drawn
+   * while its place on screen lies within the other's outline when that
+   * other is the one followed (see hiddenByOutline).
+   */
+  private readonly arrivalPairs = new Set<string>();
+  /** For each pair forming now about a mover appearing beside the other, whether it fades out at its own place first (see clearingStep). */
+  private readonly arrivalClears = new Map<string, boolean>();
+  /**
    * The ship view's steady view while the followed craft is in fast forward
    * (see FAST_FORWARD_ON): `on` while the camera rests there or is on its way
    * there; where it looks from (a direction from the body's center, and a
@@ -931,6 +1059,9 @@ export class Stage implements Director {
   private readonly modelPlaces: Vector3[];
   /** A pair's anchor and mover riding along with the other's stand-in (see pairPose). */
   private readonly pairPoses: readonly [ShipPose, ShipPose] = [shipPose(), shipPose()];
+  /** A craft standing on its pad before its path begins (see drawOnPad), and scratch for its turn. */
+  private readonly padPose: ShipPose = shipPose();
+  private readonly padUp = new Vector3();
 
   /* Views and camera. */
   private viewNow: EventView;
@@ -1000,6 +1131,14 @@ export class Stage implements Director {
   private readonly calmPose = orientedPose();
   private readonly calmLook = new Vector3();
   private readonly calmNext = new Vector3();
+  /**
+   * How long the way round the last calm move planned (see calmMs) needs for
+   * its turn and roll alone at the calm limits, in milliseconds, with no
+   * bound: NaN when no way keeps the body small enough in the picture. A move
+   * between the steady view and the chase on a tour's trip is flown only where
+   * that fits (see leaveForStop).
+   */
+  private calmRollMs = Number.NaN;
   /** The chase as it will be at a tour's stop (see expectStop and leavesForStop). */
   private readonly stopLater: ChaseLater = {
     pose: orientedPose(),
@@ -1104,9 +1243,26 @@ export class Stage implements Director {
    * A dissolve to a new view (see DISSOLVE_OUT_MS): fading out to the cut, or
    * in after it; when its phase began, in frame time (NaN until the first
    * frame of the new view is drawn); and the mission time the view is framed for.
+   * `handOver`: the mission time of a tour's stop whose craft the cut hands the
+   * chase to (see handsOverForStop), or null.
    */
-  private dissolve: { phase: 'out' | 'in'; fromMs: number; at: number; chase: boolean } | null =
-    null;
+  private dissolve: {
+    phase: 'out' | 'in';
+    fromMs: number;
+    at: number;
+    chase: boolean;
+    handOver: number | null;
+  } | null = null;
+  /** True when the followed ship has just changed to one far from the one chased: the move there dissolves (see noteHandOver). */
+  private farHandOver = false;
+  /**
+   * The craft the ship view was handed to early (see handOverEarly): while it
+   * is still the one chased, it is the ship view's subject, drawn larger, and
+   * the one it was handed from is drawn as any other craft is.
+   */
+  private earlySubject: ShipState | null = null;
+  private readonly handOverHere = new Vector3();
+  private readonly handOverThere = new Vector3();
   /** True while the steady view holds for a dissolve to the chase as its craft stops racing (see CUT_LOST_MS). */
   private cutPending = false;
   /** True from that dissolve's cut until the clock stops: the ship view travels with its craft, not in the steady view. */
@@ -1164,6 +1320,9 @@ export class Stage implements Director {
   private readonly f6 = new Vector3();
   private readonly f7 = new Vector3();
   private readonly dockDirection = new Vector3();
+  /** Scratch for apartAt and outlineHides. */
+  private readonly apartHere = new Vector3();
+  private readonly apartThere = new Vector3();
   /** The farthest the followed craft's ring reaches from its body's center (scene units). */
   private ringRadius = 0;
   /** The Moon's and Earth's centers at true scale, for telling a closed lap (see closedLap). */
@@ -1174,10 +1333,19 @@ export class Stage implements Director {
   private fleetView: EventView | null = null;
   /** True from a move out of the journey view until the camera arrives (see updateFleet). */
   private leavingJourney = false;
-  /** How far the ship view is drawn close up for a spacewalk, 0 to 1, and where it is heading. */
-  private walkLevel = 0;
-  private walkWanted = 0;
-  private walkPrimed = false;
+  /** How far the ship view is drawn close up for a spacewalk, and where it is heading (see stepWalk). */
+  private readonly walk = closeUpAtRest();
+  /** The model the close-up is of, and the shape of it whose spacewalk it frames (-1 for none). */
+  private walkModel: ShipModel | null = null;
+  private walkShape = -1;
+  /** The tour's stop the close-up comes in for: its mission time (NaN for none) and when the clock is due there (see stepWalk). */
+  private walkStopAt = Number.NaN;
+  private walkStopMs = Number.NaN;
+  /** The later moment the view was last asked for as it will be then (a tour's run-up), while the clock plays to it; NaN for none. */
+  private walkLaterAt = Number.NaN;
+  /** How far toward the spacewalk's view the camera was last turned (see turnForWalk in spacewalk.ts), and room to work a turn out. */
+  private walkApplied = 0;
+  private readonly walkTurn = new Quaternion();
   private readonly walkPose: ShipPose = {
     exists: false,
     position: new Vector3(),
@@ -1226,6 +1394,7 @@ export class Stage implements Director {
     opacity: 1,
     glow: 1,
     focus: 0,
+    focusShape: -1,
   };
 
   private constructor(
@@ -1700,21 +1869,39 @@ export class Stage implements Director {
     if (!earth) return;
 
     // Paths. A ship docked to another rides on that ship's line meanwhile.
+    const turnsOf = new Map<ShipState, { turns: PathLegs; splash: Splash | null }>();
     this.ships.forEach((ship, i) => {
       const polyline = this.path.polyline(ship.id);
       if (!polyline) return;
       const hidden = ship.track.phases
         .filter((phase) => phase.kind === 'docked')
         .map((phase) => [phaseStart(phase), phaseEnd(phase)] as const);
-      const { revolutions, runs } = this.revolutionsOf(polyline);
+      // A capsule on the sea is drawn where it floats, and its line ends where it came down.
+      const splash = splashOf(ship.track);
+      if (splash) hidden.push([splash.time, ship.track.end]);
+      const { revolutions, around, runs, bodies } = this.revolutionsOf(polyline);
       ship.revolutions = revolutions;
       ship.times = polyline.times;
       ship.lap = {
         revolutions,
+        around,
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
-      const fade: PathFade | null = runs.length > 0 ? { ...ORBIT_FADE, revolutions, runs } : null;
+      const split = this.legsOf(ship, polyline, runs, bodies);
+      const turns = this.turnsOf(split, polyline.times, splash);
+      turnsOf.set(ship, { turns, splash });
+      const fade: PathFade | null =
+        runs.length > 0
+          ? {
+              ...ORBIT_FADE,
+              whole: JOURNEY_ORBIT_FADE,
+              revolutions,
+              runs,
+              laps: split.laps,
+              holds: split.holds,
+            }
+          : null;
       const line = createPathLine(
         polyline,
         ship.color,
@@ -1722,18 +1909,17 @@ export class Stage implements Director {
         hidden,
         fade,
         this.returnsOf(polyline),
+        turns.legs.length > 0 ? turns : null,
       );
       this.lineOf.set(ship, line);
-      line.mesh.renderOrder = 1 + i;
+      line.setRenderOrder(1 + i);
       line.setResolution(this.cssWidth, this.cssHeight);
       this.lines.push(line);
       this.scene.add(line.mesh);
     });
-    // Each ship's fast-forward ring, in its color, lightened.
-    const white = new Color(0xffffff);
+    // Each ship's fast-forward ring, in its line's color.
     this.ships.forEach((ship, i) => {
-      const ring = createOrbitRing(0xffffff, FAST_FORWARD_RING_PX, RING_POINTS);
-      ring.setColor(new Color(ship.color).lerp(white, RING_LIGHTEN));
+      const ring = createOrbitRing(ship.color, FAST_FORWARD_RING_PX, RING_POINTS);
       ring.mesh.renderOrder = 2 + this.ships.length + i;
       ring.setResolution(this.cssWidth, this.cssHeight);
       this.scene.add(ring.mesh);
@@ -1741,8 +1927,11 @@ export class Stage implements Director {
     });
 
     // Event markers, on the path of the ship the story follows at each event
-    // (or, before that ship flies, of a ship that already does).
+    // (or, before that ship flies, of a ship that already does). One on a leg
+    // drawn turned turns with it, and one on the sea after splashdown with
+    // Earth (see turnMarkers).
     const points: MarkerPoint[] = [];
+    this.turnedMarkers = [];
     this.eventSeconds.forEach((t, index) => {
       const followed = this.followedAt(t);
       for (const ship of [followed, ...this.ships.filter((other) => other !== followed)]) {
@@ -1753,6 +1942,9 @@ export class Stage implements Director {
           !this.path.position(ship.id, t, 1, real)
         )
           continue;
+        const turned = this.markerTurn(turnsOf.get(ship), ship.times, t);
+        if (turned)
+          this.turnedMarkers.push({ index: points.length, ...turned, readable, true: real });
         points.push({
           readable,
           true: real,
@@ -1856,6 +2048,116 @@ export class Stage implements Director {
       set?.setPixelRatio(ratio);
   }
 
+  /**
+   * Which samples of a ship's path are its stays' laps and which the legs
+   * to and from them (see stayOrbits and lapsAndLegs in path-legs.ts). A
+   * stay at the Moon has its laps from the start of its first orbit there to
+   * the end of its last (on Apollo, the burn into orbit ends at the first and
+   * the burn for home starts at the end of the last), with a leg in where the
+   * path comes to it from Earth and a leg out where it leaves for home, both
+   * turned near the Moon. A lander's stay begins and ends on its mother
+   * ship's orbit (undocking, docking): it has no legs. A parking orbit round
+   * Earth left for the Moon has its laps up to the burn that leaves it, and
+   * the way out from there drawn where it was flown; its way in is the climb
+   * from the pad. Other stays round Earth are drawn as one stretch.
+   */
+  private legsOf(
+    ship: ShipState,
+    polyline: {
+      readonly times: Float64Array;
+      readonly truePositions: Float32Array;
+      readonly readablePositions: Float32Array;
+    },
+    runs: ReadonlyArray<readonly [number, number]>,
+    bodies: ReadonlyArray<BodyId>,
+  ): LapsAndLegs {
+    const times = polyline.times;
+    const n = times.length;
+    const at = [0, 0, 0];
+    this.path.moonPosition(0, at);
+    const moonReadable = new Vector3().fromArray(at);
+    const p = new Vector3();
+    const distances = new Float32Array(n);
+    for (let i = 0; i < n; i += 1)
+      distances[i] =
+        p.fromArray(polyline.readablePositions, 3 * i).distanceTo(moonReadable) / MOON_RADIUS;
+    const orbits = ship.track.phases.flatMap((phase) =>
+      phase.kind === 'orbit'
+        ? [{ body: phase.body, start: phaseStart(phase), end: phaseEnd(phase) }]
+        : [],
+    );
+    const transferAt = (t: number): boolean => this.path.phaseAt(ship.id, t)?.kind === 'transfer';
+    return lapsAndLegs(times, runs, stayOrbits(times, runs, bodies, orbits, transferAt), distances);
+  }
+
+  /**
+   * A ship's legs drawn turned (see path-legs.ts): those to and from its
+   * stays at the Moon (`split`, turned about the vertical through the Moon's
+   * center), and, for a capsule that comes down on the sea (`splash`), its
+   * way down, turned with Earth since splashdown about Earth's center.
+   */
+  private turnsOf(split: LapsAndLegs, times: Float64Array, splash: Splash | null): PathLegs {
+    const at = [0, 0, 0];
+    this.path.moonPosition(0, at);
+    const moon = { readable: new Vector3().fromArray(at), true: new Vector3() };
+    this.path.moonPosition(1, at);
+    moon.true.fromArray(at);
+    const legs: PathLeg[] = split.legs.map((leg) => ({
+      center: moon,
+      turnAt: (t, axis) => {
+        [axis[0], axis[1], axis[2]] = VERTICAL;
+        return legTurn(leg, t);
+      },
+      orbit: { side: leg.side, stay: leg.stay },
+    }));
+    const turns = { legs, legOf: split.legOf, weights: split.weights, merges: split.merges };
+    if (!splash || legs.length >= MAX_LEGS) return turns;
+    const down = splashWeights(
+      times,
+      splash.entry,
+      splash.time,
+      legs.length,
+      split.legOf,
+      split.weights,
+    );
+    if (down < 0) return turns;
+    legs.push({
+      center: { readable: new Vector3(), true: new Vector3() },
+      turnAt: (t, axis) => earthTurn(this.earthAngles, splash.time, Math.max(t, splash.time), axis),
+    });
+    return turns;
+  }
+
+  /**
+   * How an event marker at mission time t on a ship's path turns with its
+   * line (see turnMarkers), or null when it does not: on a turned leg, with
+   * that leg, by its share; on the sea after splashdown, with Earth since t,
+   * so it rides with the capsule.
+   */
+  private markerTurn(
+    of: { turns: PathLegs; splash: Splash | null } | undefined,
+    times: Float64Array | null,
+    t: number,
+  ): { leg: PathLeg; weight: number } | null {
+    if (!of || !times) return null;
+    const { turns, splash } = of;
+    if (splash && t > splash.time) {
+      const center = { readable: new Vector3(), true: new Vector3() };
+      const turnAt = (now: number, axis: number[]): number =>
+        earthTurn(this.earthAngles, t, Math.max(now, splash.time), axis);
+      return { leg: { center, turnAt }, weight: 1 };
+    }
+    const index = sampleIndexAt(times, t);
+    const i = Math.max(0, Math.floor(index));
+    // On a leg's segment; or where the way in meets the laps, the end of the leg's last segment.
+    const onSegment = turns.legOf[i] ?? -1;
+    const onLeg =
+      onSegment >= 0 ? onSegment : index === i && i > 0 ? (turns.legOf[i - 1] ?? -1) : -1;
+    const leg = turns.legs[onLeg];
+    const weight = valueAtIndex(turns.weights, index);
+    return leg && weight > 0 ? { leg, weight } : null;
+  }
+
   /** Where a path comes back near a body it left earlier, and what fades then (see PathReturns); null when it never does. */
   private returnsOf(polyline: {
     readonly times: Float64Array;
@@ -1886,52 +2188,31 @@ export class Stage implements Director {
 
   /**
    * Revolutions flown around the nearer body at each sample of a path (the
-   * angle swept about Earth's or the Moon's center, at true scale), and the
-   * stretches of it that fade loop by loop (see ORBIT_FADE): the whole path
-   * of a flight that stays in Earth orbit; for a Moon flight, each stay in
-   * orbit, low over Earth or the Moon (see orbitStays).
+   * angle swept about Earth's or the Moon's center, at true scale), which
+   * body that is (see lapsRound), and the stretches of it that fade loop by
+   * loop (see ORBIT_FADE): the whole path of a flight that stays in Earth
+   * orbit; for a Moon flight, each stay in orbit, low over Earth or the Moon
+   * (see orbitStays).
    */
   private revolutionsOf(polyline: {
     readonly times: Float64Array;
     readonly truePositions: Float32Array;
-  }): Pick<PathFade, 'revolutions' | 'runs'> {
+  }): Pick<PathFade, 'revolutions' | 'runs'> & LapCount & { bodies: BodyId[] } {
     const n = polyline.times.length;
-    const revolutions = new Float64Array(n);
     const moon = [0, 0, 0];
     this.path.moonPosition(1, moon);
-    const moonCenter = new Vector3().fromArray(moon);
-    const p = new Vector3();
-    const a = new Vector3();
-    const b = new Vector3();
     const p2 = polyline.truePositions;
-    /** Near the Moon (by height in body radii), and low over it. */
-    const nearMoonAt = (i: number): boolean => {
-      p.fromArray(p2, 3 * i);
-      const moonHeight = (p.distanceTo(moonCenter) - MOON_RADIUS) / MOON_RADIUS;
-      const earthHeight = (p.length() - EARTH_RADIUS) / EARTH_RADIUS;
-      return moonHeight < earthHeight;
-    };
-    let total = 0;
-    for (let i = 1; i < n; i += 1) {
-      const center = nearMoonAt(i) ? moonCenter : this.origin;
-      a.fromArray(p2, 3 * (i - 1)).sub(center);
-      b.fromArray(p2, 3 * i).sub(center);
-      const la = a.length();
-      const lb = b.length();
-      if (la > 1e-9 && lb > 1e-9)
-        total += Math.acos(MathUtils.clamp(a.dot(b) / (la * lb), -1, 1)) / (Math.PI * 2);
-      revolutions[i] = total;
-    }
-    if (n < 2) return { revolutions, runs: [] };
-    if (this.orbitMission) return { revolutions, runs: [[0, n - 1]] };
-    const low = Array.from({ length: n }, (_, i) => {
-      p.fromArray(p2, 3 * i);
-      return (
-        p.distanceTo(moonCenter) < MOON_RADIUS * ORBIT_STAY_RADII ||
-        p.length() < EARTH_RADIUS * ORBIT_STAY_RADII
-      );
-    });
-    return { revolutions, runs: orbitStays(revolutions, low) };
+    const { revolutions, around } = lapsRound(p2, moon);
+    if (n < 2) return { revolutions, around, runs: [], bodies: [] };
+    if (this.orbitMission) return { revolutions, around, runs: [[0, n - 1]], bodies: ['earth'] };
+    const over = lowOver(p2, moon);
+    const runs = orbitStays(
+      revolutions,
+      over.map((body) => body !== null),
+    );
+    // Each stay's body, by its first sample.
+    const bodies = runs.map(([first]): BodyId => (over[first] === 'moon' ? 'moon' : 'earth'));
+    return { revolutions, around, runs, bodies };
   }
 
   /**
@@ -1944,6 +2225,7 @@ export class Stage implements Director {
    */
   private findStations(): StationSpan[] {
     const spans: StationSpan[] = [];
+    this.arrivalPairs.clear();
     const approaches = approachesAtEvents(this.path, this.eventSeconds);
     for (const chaser of this.ships) {
       const phases = chaser.track.phases;
@@ -1990,10 +2272,36 @@ export class Stage implements Director {
           opens: partsFromDocked(phases, k),
           closes: closesToDocked(phases, k),
           openBy: Math.min(to, ...this.eventSeconds.filter((time) => time > from + 1e-6)),
+          arrives: false,
         });
       });
     }
-    return spans;
+    // Arriving on its own: not from or to a docking, both drawn as craft of their own just before
+    // (Apollo 7's spent stage was part of the stack until it parted), and not already side by side
+    // (Gemini 11's second span beside the Agena on its tether follows the first).
+    const own = (ship: ShipState, time: number): boolean => {
+      const model = this.fleet?.ships[this.ships.indexOf(ship)];
+      return model !== undefined && model.shapeParts(model.shapeAt(time)).length > 0;
+    };
+    const together = (a: StationSpan, b: StationSpan): boolean =>
+      (a.anchor === b.anchor && a.mover === b.mover) ||
+      (a.anchor === b.mover && a.mover === b.anchor);
+    return spans.map((span) => {
+      const arrives =
+        !span.opens &&
+        !span.closes &&
+        own(span.anchor, span.from - 1e-3) &&
+        own(span.mover, span.from - 1e-3) &&
+        !spans.some(
+          (other) =>
+            other !== span &&
+            together(other, span) &&
+            other.from < span.from &&
+            other.to >= span.from - 1,
+        );
+      if (arrives) this.arrivalPairs.add(pairKey(span.anchor, span.mover));
+      return { ...span, arrives };
+    });
   }
 
   /**
@@ -2112,6 +2420,7 @@ export class Stage implements Director {
     if (!handOver || this.viewNow !== 'spacecraft' || this.pendingView) return;
     if (before.position.distanceTo(this.followed.position) > HANDOVER_DISTANCE) {
       this.pendingView = this.running && !this.reducedMotion ? 'tween' : 'instant';
+      this.noteHandOver(before, this.followed);
     }
   }
 
@@ -2245,6 +2554,7 @@ export class Stage implements Director {
       this.earth?.setSunDirection(this.sunDirection);
       this.moon?.setSunDirection(this.sunDirection);
       for (let i = 0; i < this.lines.length; i += 1) (this.lines[i] as PathLine).setTime(t);
+      this.turnMarkers(t);
       this.fadeEndedPaths();
       const current = this.eventIndexAt(t);
       if (current !== this.currentEvent) {
@@ -2263,6 +2573,22 @@ export class Stage implements Director {
       this.shownMix = this.mix;
     }
     return true;
+  }
+
+  /** Turn the event markers on a leg turned near the Moon with it, for mission time t (see path-legs.ts). */
+  private turnMarkers(t: number): void {
+    const markers = this.eventMarkers;
+    if (!markers) return;
+    const axis = this.scratch;
+    const placeReadable = [0, 0, 0];
+    const placeTrue = [0, 0, 0];
+    for (const marker of this.turnedMarkers) {
+      const angle = marker.leg.turnAt(t, axis) * marker.weight;
+      const { readable, true: real } = marker.leg.center;
+      turnedPlace(marker.readable, readable.toArray(), angle, placeReadable, axis);
+      turnedPlace(marker.true, real.toArray(), angle, placeTrue, axis);
+      markers.setPlace(marker.index, placeReadable, placeTrue);
+    }
   }
 
   /**
@@ -2340,7 +2666,44 @@ export class Stage implements Director {
       if (far && followed !== chased && this.viewNow === 'spacecraft' && !this.pendingView) {
         this.pendingView = this.running && !this.reducedMotion ? 'tween' : 'instant';
       }
+      this.noteHandOver(chased, followed);
     }
+  }
+
+  /**
+   * The ship view's camera changes from `from` to `to`: when the two are far
+   * apart (see HANDOVER_FAR_RADII), the move there dissolves rather than
+   * flies (see applyFraming). Both must be where the scene puts them now: a
+   * lander before it undocks has no place yet.
+   */
+  private noteHandOver(from: ShipState, to: ShipState): void {
+    if (from === to || this.viewNow !== 'spacecraft') return;
+    if (!this.canChase(from) || !this.canChase(to)) return;
+    if (farApart(from.position.distanceTo(to.position))) this.farHandOver = true;
+  }
+
+  /** True when the ship view can look at `ship` now: it flies, or waits on its pad to lift off. */
+  private canChase(ship: ShipState): boolean {
+    return ship.exists || (ship.launch !== null && this.player.time < ship.launch.time);
+  }
+
+  /**
+   * The ship followed at mission time `at`, when that is a change from the
+   * one chased now to one far off (see HANDOVER_FAR_RADII), judged where the
+   * two will be then, and one the ship view can look at now (see canChase);
+   * otherwise null.
+   */
+  private farHandOverAt(at: number): ShipState | null {
+    const ship = this.followedAt(at);
+    const chased = this.chased();
+    if (ship === chased || !this.canChase(ship) || !this.canChase(chased)) return null;
+    const there = this.path.position(ship.id, at, this.mix, this.scratch)
+      ? this.handOverThere.fromArray(this.scratch)
+      : this.handOverThere.copy(ship.position);
+    const here = this.path.position(chased.id, at, this.mix, this.scratch)
+      ? this.handOverHere.fromArray(this.scratch)
+      : this.handOverHere.copy(chased.position);
+    return farApart(here.distanceTo(there)) ? ship : null;
   }
 
   /** Unit vector away from the nearer body (by height in body radii). */
@@ -2972,7 +3335,8 @@ export class Stage implements Director {
    * milliseconds, the way round it goes taking least (see
    * CALM_ROLL_DEG_PER_S), which it leaves in swingWay: no less than the
    * shortest move, and no more than CALM_MOVE_MAX_MS. Measured on the swing
-   * alone, without the turns that keep a craft in sight or the body up.
+   * alone, without the turns that keep a craft in sight or the body up. What
+   * its turn and roll need, unbounded, it leaves in calmRollMs.
    */
   private calmMs(from: OrientedPose, to: OrientedPose, body: 'earth' | 'moon'): number {
     const center = this.bodyCenter(body);
@@ -2987,6 +3351,7 @@ export class Stage implements Director {
     const look = this.calmLook;
     let best = Number.POSITIVE_INFINITY;
     let bestWay = this.swingWays[0] as SwingWay;
+    this.calmRollMs = Number.NaN;
     for (const way of this.swingWays) {
       way.twist = Number.NaN;
       carryUp((t, out) => swingAround(from, to, center, t, out, way), to.up, this.calmUp);
@@ -3011,14 +3376,15 @@ export class Stage implements Director {
       way.twist = Number.NaN;
       if (largest > most) continue;
       const roll = (Math.abs(this.calmUp.left) * Math.PI) / 2;
-      const seconds = Math.max(
+      const turning = Math.max(
         turn / MathUtils.degToRad(CALM_TURN_DEG_PER_S),
         roll / MathUtils.degToRad(CALM_ROLL_DEG_PER_S),
-        rise / CALM_SHARE_PER_S,
       );
+      const seconds = Math.max(turning, rise / CALM_SHARE_PER_S);
       if (seconds < best - 0.01) {
         best = seconds;
         bestWay = way;
+        this.calmRollMs = turning * 1000;
       }
     }
     this.swingWay = bestWay;
@@ -3207,7 +3573,9 @@ export class Stage implements Director {
   /** The ship view's chase as it will be at chaseAt, looking at the chased ship as it will be then, into `out` (see fixedEnd). */
   private chaseRestPose(out: OrientedPose): OrientedPose {
     out.target.copy(this.chaseSubject().position);
-    out.position.copy(out.target).add(this.destinationOffset(this.v1));
+    // A stop on a spacewalk (its hatch open) is reached in its close-up's view (see stepWalk).
+    const walk = this.chaseAt === null ? this.walk.level : this.walkViewAt(this.chaseAt);
+    out.position.copy(out.target).add(this.destinationOffset(this.v1, walk));
     this.desiredUp(out.up);
     return out;
   }
@@ -3238,8 +3606,9 @@ export class Stage implements Director {
     this.chaseForward.copy(this.dryForward);
     out.distance = this.chaseAutoDistance(pose);
     out.pose.target.copy(pose.position);
-    out.pose.position
-      .copy(this.chaseDirection)
+    // A stop on a spacewalk (its hatch open) is seen in its close-up's view (see stepWalk).
+    const walk = this.walkViewAt(at);
+    turnForWalk(out.pose.position.copy(this.chaseDirection), SPACEWALK_TURN, walk, this.walkTurn)
       .applyQuaternion(frame)
       .multiplyScalar(out.distance * this.chaseZoom)
       .add(pose.position);
@@ -3313,13 +3682,16 @@ export class Stage implements Director {
     }
   }
 
-  /** The settled offset for the view now (the ship view's follows the ship). */
-  private destinationOffset(out: Vector3): Vector3 {
+  /**
+   * The settled offset for the view now (the ship view's follows the ship),
+   * in the ship view turned toward a spacewalk's view by `walk` (the
+   * close-up's level now unless given; see stepWalk).
+   */
+  private destinationOffset(out: Vector3, walk = this.walk.level): Vector3 {
     if (this.viewNow === 'spacecraft' && this.chaseReady) {
-      out.copy(this.chaseDirection);
       // During a spacewalk, from more to the side, so a figure standing along the craft is seen whole.
-      if (this.walkLevel > 0) out.lerp(SPACEWALK_VIEW, easeInOutCubic(this.walkLevel)).normalize();
-      return out
+      this.walkApplied = walk;
+      return turnForWalk(out.copy(this.chaseDirection), SPACEWALK_TURN, walk, this.walkTurn)
         .applyQuaternion(this.chaseFrame)
         .multiplyScalar(this.chaseDistance * this.chaseZoom);
     }
@@ -3328,11 +3700,14 @@ export class Stage implements Director {
 
   /** Frame the current view for mission time `at` (now unless given): instantly, or with a camera move. */
   private applyFraming(instant: boolean, at = this.player.time): void {
+    // A change to a craft far off is a cut, whatever the move would be (see noteHandOver).
+    const handOver = this.farHandOver;
+    this.farHandOver = false;
     if (instant) {
       this.endDissolve();
       this.framingOffset(this.settledOffset, this.mix, at);
       this.jumpToSettled();
-    } else if (this.dissolve?.phase === 'out' || this.farMove(at)) {
+    } else if (this.dissolve?.phase === 'out' || handOver || this.farMove(at)) {
       this.startDissolve(at);
     } else {
       this.endDissolve();
@@ -3356,7 +3731,7 @@ export class Stage implements Director {
    * DISSOLVE_OUT_MS), or carry on with one fading out already. One fading in
    * fades out again from where it is.
    */
-  private startDissolve(at: number, chase = false): void {
+  private startDissolve(at: number, chase = false, handOver: number | null = null): void {
     this.cameraTween?.cancel();
     this.cameraTween = null;
     this.cameraMove = false;
@@ -3364,10 +3739,11 @@ export class Stage implements Director {
     if (this.dissolve?.phase === 'out') {
       this.dissolve.at = at;
       this.dissolve.chase = chase;
+      this.dissolve.handOver = handOver;
     } else {
       // From the picture as faded as it is now, so it never brightens on the way out.
       const fromMs = this.nowMs - (1 - shown) * DISSOLVE_OUT_MS;
-      this.dissolve = { phase: 'out', fromMs, at, chase };
+      this.dissolve = { phase: 'out', fromMs, at, chase, handOver };
     }
     this.needsRender = true;
   }
@@ -3401,8 +3777,17 @@ export class Stage implements Director {
         // Out of the steady view, onto the chase of the craft where it is now (see CUT_LOST_MS).
         this.fastView.on = false;
         this.fastMove = false;
+        // Or of the craft a tour's stop ahead is about, far off, as it will be there (see handsOverForStop).
+        if (d.handOver !== null) this.handOverEarly(d.handOver);
         this.snapChase();
         this.cutToChase = true;
+        // With the close-up for a stop on a spacewalk all there, so the camera is cut to its view.
+        this.walkAtCut();
+      } else if (this.viewNow === 'spacecraft' && this.fastView.on && !this.wantsFastView()) {
+        // A cut made once the clock has stopped (a change of craft at a stop, or a skip to it,
+        // while the dissolve away from the steady view was under way) lands on the chase.
+        this.fastView.on = false;
+        this.fastMove = false;
       }
       this.offsetNow = { ...this.offsetTarget };
       this.applyViewOffset();
@@ -3600,6 +3985,8 @@ export class Stage implements Director {
     if (distance < 1e-9 || this.chaseDistance <= 0) return;
     this.q1.copy(this.chaseFrame).invert();
     this.chaseDirection.copy(offset).divideScalar(distance).applyQuaternion(this.q1);
+    // Without the turn a spacewalk gave the camera (see SPACEWALK_TURN).
+    turnForWalk(this.chaseDirection, SPACEWALK_TURN, this.walkApplied, this.walkTurn, true);
     this.chaseZoom = distance / this.chaseDistance;
   }
 
@@ -3792,6 +4179,16 @@ export class Stage implements Director {
       const at = this.pendingAt ?? this.player.time;
       this.pendingView = null;
       this.pendingAt = null;
+      // A ship view framed for a later moment, once the seek made with it is in place (a tour's
+      // run-up): when the craft followed then is far from the one followed now, it is the one
+      // chased from the start, so the clock does not stop on a change of craft (see setView).
+      if (
+        shipView &&
+        at > this.player.time &&
+        this.chaseOverride === null &&
+        this.farHandOverAt(at)
+      )
+        this.handOverEarly(at);
       this.applyFraming(instant, at);
       moved = true;
     }
@@ -3806,6 +4203,8 @@ export class Stage implements Director {
     if (this.stepDissolve()) return true;
     if (moved) {
       // The view asked for is framed: nothing below starts another move this frame.
+    } else if (shipView && this.chaseReady && this.handsOverForStop()) {
+      // The tour's stop ahead is about a craft far off: the picture dissolves to it on the way.
     } else if (shipView && this.chaseReady && this.fastView.on && this.cutsForStop()) {
       // The craft stops racing: the picture dissolves from the steady view to its chase (see CUT_LOST_MS).
     } else if (shipView && this.chaseReady && this.fastView.on && this.leavesForStop()) {
@@ -3930,14 +4329,17 @@ export class Stage implements Director {
    * and the limits beside it), up to CALM_MOVE_MAX_MS, which `moving`
    * reports. With a tour's stop ahead too soon for that move back to the
    * chase as it follows its craft, it heads for the chase as it will be at
-   * the stop, in the time left (see setOffForStop). Going in, it sets off
-   * from where the camera is, not from the chase, which then follows a craft
-   * lapping its body too fast to watch; coming out it keeps the craft, drawn
-   * again, in sight. Either way the body's top edge never sinks lower in the
-   * picture than it is at either end (see keepBodyUp), so the body does not
-   * drop out of the bottom of the picture, behind the card, as the camera
-   * backs away from it. After a jump of the clock, or under reduced motion,
-   * it is there at once.
+   * the stop, in the time left (see setOffForStop). On a tour's trip a move
+   * back whose turn and roll would not keep to the calm limits in its time,
+   * or that would set off with the craft hidden from the steady view, is not
+   * flown: the picture dissolves to the chase instead (see leaveForStop).
+   * Going in, it sets off from where the camera is, not from the chase, which
+   * then follows a craft lapping its body too fast to watch; coming out it
+   * keeps the craft, drawn again, in sight. Either way the body's top edge
+   * never sinks lower in the picture than it is at either end (see
+   * keepBodyUp), so the body does not drop out of the bottom of the picture,
+   * behind the card, as the camera backs away from it. After a jump of the
+   * clock, or under reduced motion, it is there at once.
    */
   private setFastView(on: boolean, jumped: boolean): void {
     if (on) this.updateFastView();
@@ -3947,10 +4349,22 @@ export class Stage implements Director {
     const end = stop ? this.chaseAtTime(stop.at, this.stopLater)?.pose : null;
     if (stop && end) {
       // A tour's stop ahead too soon for the move back to the chase as it follows its craft: to the
-      // chase as it will be at the stop, in the time left (see leavesForStop).
-      const left = stop.endMs - this.nowMs;
-      if (left < this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody())) {
-        this.setOffForStop(stop, Math.max(left, CAMERA_MOVE_MS[0]));
+      // chase as it will be at the stop, in the time left, where a calm move fits; where none does,
+      // or the craft is hidden from the steady view, a dissolve (see leavesForStop).
+      const step = leaveForStop({
+        leftMs: stop.endMs - this.nowMs,
+        needMs: this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody()),
+        rollMs: this.calmRollMs,
+        shortestMs: CAMERA_MOVE_MS[0],
+        racing: false,
+        hidden: this.shipHidden(this.followed),
+      });
+      if (step.way === 'fly') {
+        this.setOffForStop(stop, step.ms);
+        return;
+      }
+      if (step.way === 'dissolve') {
+        this.startDissolve(this.player.time, true);
         return;
       }
     }
@@ -3961,6 +4375,12 @@ export class Stage implements Director {
     }
     this.startTween(this.mix, { keepOffset: true, sight: !on, body: true, calm: true });
     this.fastMove = this.cameraTween !== null;
+    if (stop && this.calmMove && !calmFits(this.calmRollMs, CALM_MOVE_MAX_MS)) {
+      // On a tour's trip, back to the chase as it follows its craft only where that keeps to the
+      // calm limits too: else the picture dissolves there.
+      this.startDissolve(this.player.time, true);
+      this.endMove();
+    }
   }
 
   /**
@@ -3993,7 +4413,13 @@ export class Stage implements Director {
    * get there in time, so the camera comes to rest as the clock stops however
    * far round its ring the craft will be by then. Fast forward may still be
    * on: the move heads for where the craft will be, held still, never for
-   * where it races round now. Returns true when it sets off.
+   * where it races round now. Where the move's turn and roll would not keep
+   * to the calm limits in the time it would have (the time-lapse ended late
+   * in a short trip, or the chase's horizon stands far from the steady
+   * view's), or the craft has stopped racing where the steady view cannot see
+   * it, the steady view holds for a dissolve to the chase instead (see
+   * leaveForStop and cutsForStop). Returns true when it sets off, or the
+   * dissolve starts.
    */
   private leavesForStop(): boolean {
     if (this.cameraTween || this.reducedMotion || this.cutPending) return false;
@@ -4006,11 +4432,25 @@ export class Stage implements Director {
         return false;
       }
       stop.needMs = this.calmMs(this.cameraPose(this.nowPose), end, this.fastBody());
+      stop.rollMs = this.calmRollMs;
     }
-    const left = stop.endMs - this.nowMs;
-    if (left > stop.needMs) return false;
+    const racing = this.followed.fast;
+    const step = leaveForStop({
+      leftMs: stop.endMs - this.nowMs,
+      needMs: stop.needMs,
+      rollMs: stop.rollMs ?? Number.NaN,
+      shortestMs: CAMERA_MOVE_MS[0],
+      racing,
+      hidden: !racing && this.shipHidden(this.followed),
+    });
+    if (step.way === 'wait') return false;
+    if (step.way === 'dissolve') {
+      // No calm move fits: the steady view holds for a dissolve to the chase as its craft stops racing.
+      this.cutPending = true;
+      return this.cutsForStop();
+    }
     const [chaseAt, chaseOverride, holdRest] = [this.chaseAt, this.chaseOverride, this.holdRest];
-    const ms = Math.max(left, CAMERA_MOVE_MS[0]);
+    const ms = step.ms;
     this.setOffForStop(stop, ms);
     if (!this.losesCraft(stop, ms)) return true;
     // Not flown: the steady view holds for a dissolve to the chase (see CUT_LOST_MS).
@@ -4027,7 +4467,7 @@ export class Stage implements Director {
   }
 
   /**
-   * The steady view holding for a dissolve to the chase (see CUT_LOST_MS):
+   * The steady view holding for a dissolve to the chase (see CUT_LOST_MS and leaveForStop):
    * start it as the followed craft stops racing, its stand-in fading out.
    * Returns true when it starts.
    */
@@ -4036,6 +4476,50 @@ export class Stage implements Director {
     this.cutPending = false;
     this.startDissolve(this.player.time, true);
     return true;
+  }
+
+  /**
+   * On a tour's trip whose stop is about a craft far from the one chased now
+   * (see HANDOVER_FAR_RADII; Gemini 8's trip from the Agena in orbit to the
+   * crew's liftoff): change craft on the way, through a dissolve, so the stop
+   * arrives with the camera at rest on the craft its card is about. Made at
+   * the stop, the change flew the camera across Earth with the clock stopped.
+   * Under the time-lapse the steady view holds, moving nowhere, and the
+   * dissolve out of it goes to that craft as the one followed now stops
+   * racing; with none, it comes in time to end before the clock stops (see
+   * handOverStep). Returns true when the dissolve starts.
+   */
+  private handsOverForStop(): boolean {
+    if (this.reducedMotion || this.dissolve || this.chaseAt !== null) return false;
+    const stop = this.usableStop();
+    if (!stop || !this.farHandOverAt(stop.at)) return false;
+    const step = handOverStep({
+      leftMs: stop.endMs - this.nowMs,
+      dissolveMs: DISSOLVE_OUT_MS + DISSOLVE_IN_MS,
+      timeLapse: this.fastView.on,
+      racing: this.followed.fast,
+    });
+    if (step === 'wait') return false;
+    if (step === 'hold') {
+      // No move out of the steady view toward the craft followed now (see leavesForStop).
+      this.cutPending = true;
+      return false;
+    }
+    this.cutPending = false;
+    this.startDissolve(this.player.time, true, stop.at);
+    return true;
+  }
+
+  /**
+   * Chase the ship followed at mission time `at` as it will be then, from
+   * now until the clock stops or gets there (see chaseAt): a change of craft
+   * made before the clock gets to it.
+   */
+  private handOverEarly(at: number): void {
+    this.chaseAt = at;
+    this.chaseOverride = this.followedAt(at);
+    this.earlySubject = this.chaseOverride;
+    this.holdRest = false;
   }
 
   /**
@@ -4401,7 +4885,9 @@ export class Stage implements Director {
 
   /**
    * Ease how much of the return fade the lines show toward the view's (none
-   * in the journey view, see RETURN_GONE_RADII). Returns true while it moves.
+   * in the journey view, see RETURN_GONE_RADII), and with it how far they
+   * are drawn as the journey view's figure of the whole flight (see
+   * JOURNEY_ORBIT_FADE and PathLine.setWhole). Returns true while it moves.
    */
   private showReturns(dt: number): boolean {
     const wanted = this.viewNow === 'journey' ? 0 : 1;
@@ -4412,8 +4898,11 @@ export class Stage implements Director {
         ? Math.min(wanted, this.returnShown + step)
         : Math.max(wanted, this.returnShown - step);
     const shown = smoothstepBetween(0, 1, this.returnShown);
-    for (let i = 0; i < this.lines.length; i += 1)
-      (this.lines[i] as PathLine).setReturnShown(shown);
+    for (let i = 0; i < this.lines.length; i += 1) {
+      const line = this.lines[i] as PathLine;
+      line.setReturnShown(shown);
+      line.setWhole(1 - shown);
+    }
     return true;
   }
 
@@ -4453,6 +4942,7 @@ export class Stage implements Director {
     }
     const offsetMoving = this.updateViewOffset(dt);
     const returnsMoving = this.showReturns(dt);
+    this.stepWalk(dt, jumped, leapt);
     const cameraMoved = this.updateCamera(dt, jumped);
     if (this.moving !== this.movingShown) {
       this.movingShown = this.moving;
@@ -4477,7 +4967,7 @@ export class Stage implements Director {
 
   /** True while a spacecraft keeps turning or fading with the clock stopped (see ShipModel.idleTurning). */
   private shipsTurning(): boolean {
-    if (this.walkLevel !== this.walkWanted) return true;
+    if (this.walk.level !== this.walk.wanted) return true;
     for (const ship of this.ships) {
       if (ship.seen > 0 && ship.seen < 1) return true;
     }
@@ -4540,6 +5030,45 @@ export class Stage implements Director {
     this.v3.fromArray(this.scratch);
     if (!this.path.position(b.id, t, 1, this.scratch)) return Number.NaN;
     return this.v3.distanceTo(this.v2.fromArray(this.scratch)) * METERS_PER_UNIT;
+  }
+
+  /** How far apart two ships were at mission time `time`, in scene units at the scale drawn now; NaN when one did not exist. */
+  private apartAt(a: ShipState, b: ShipState, time: number): number {
+    if (!this.path.position(a.id, time, this.mix, this.scratch)) return Number.NaN;
+    this.apartHere.fromArray(this.scratch);
+    if (!this.path.position(b.id, time, this.mix, this.scratch)) return Number.NaN;
+    return this.apartHere.distanceTo(this.apartThere.fromArray(this.scratch));
+  }
+
+  /**
+   * How much of `ship`, drawn at its own place in the ship view, lies within
+   * the followed craft's outline on screen, 0 to 1 (see hiddenByOutline): a
+   * craft that arrives to keep station beside the followed one is a few
+   * pixels from it until their pair forms, and was drawn on top of it. Only
+   * for two craft that keep station together at some time (arrivalPairs),
+   * and for a target let go after its last docking (see pairedRoundMoment)
+   * while it is in no pair (`paired` false): in a time-lapse its stand-in
+   * glides nearly on top of the crew's craft, and its dot was drawn on the
+   * capsule (Gemini 10's Agena). 0 for any other.
+   */
+  private outlineHides(ship: ShipState, tanHalf: number, paired: boolean): number {
+    const followed = this.followed;
+    const key = pairKey(ship, followed);
+    const letGo =
+      !paired && this.pairings.some((pairing) => pairKey(pairing.target, this.main) === key);
+    if (!this.arrivalPairs.has(key) && !letGo) return 0;
+    const index = this.ships.indexOf(followed);
+    const model = this.fleet?.ships[index];
+    const at = this.modelPlaces[index];
+    const metersPerPixel = model?.drawnMetersPerPixel ?? 0;
+    if (!model || !at || !(metersPerPixel > 0)) return 0;
+    const units = this.depthUnitsPerPixel(at, tanHalf);
+    if (!(units > 0)) return 0;
+    // Across the screen: the part of the offset along the line of sight does not show.
+    const offset = this.apartHere.subVectors(this.drawnOf(ship).position, at);
+    offset.addScaledVector(this.cameraForward, -offset.dot(this.cameraForward));
+    const outline = outlineMeters(model, model.shapeAt(this.player.time)) / metersPerPixel;
+    return hiddenByOutline(offset.length() / units, outline);
   }
 
   /** Room drawn between two ships this many meters apart, in CSS pixels (see PAIR_GAP_MIN_PX). */
@@ -4605,6 +5134,13 @@ export class Stage implements Director {
               storyApart,
             );
         }
+        // Let go after their last moment, the target goes over to its own place, and then the two
+        // are no longer a pair (see releaseAfter, pairedRoundMoment).
+        const over = pairing.moments.every((m) => m.time <= t);
+        const release = over
+          ? releaseAfter(storyApart - PAIR_CLOSE_STORY_SECONDS - PAIR_ARRANGE_STORY_SECONDS)
+          : 0;
+        if (!pairedRoundMoment(over, release)) continue;
         const closing = smoothstepBetween(0, PAIR_CLOSE_STORY_SECONDS, storyApart);
         consider(
           {
@@ -4615,6 +5151,9 @@ export class Stage implements Director {
             moment,
             opening: 1,
             shapesAt: t,
+            since: Infinity,
+            arriving: false,
+            release,
           },
           meters,
         );
@@ -4684,6 +5223,9 @@ export class Stage implements Director {
           opening,
           // Once docked, the one that docked into the other's model has no parts of its own.
           shapesAt: span.closes ? Math.min(t, span.to - 1e-3) : t,
+          since: this.player.story.toElapsed(from - PAIR_ARRANGE_STORY_SECONDS),
+          arriving: span.arrives && story < from,
+          release: 0,
         },
         meters,
       );
@@ -4829,10 +5371,12 @@ export class Stage implements Director {
    * the other's model) would otherwise be drawn from its true place, which
    * races round the body with its partner's. Each of the two dips with the
    * other as it hands back (see opacityOf's `partner`), since each is drawn
-   * from where the other is.
+   * from where the other is. Only while the pair is drawn together at all
+   * (see ridesPartner): a pairing not arranged at all draws each from its
+   * own place.
    */
-  private pairPose(ship: ShipState, partner: ShipState, out: ShipPose): ShipPose {
-    if (ship.standIn || !partner.standIn) return this.drawnOf(ship);
+  private pairPose(pair: PairNow, ship: ShipState, partner: ShipState, out: ShipPose): ShipPose {
+    if (!ridesPartner(pair.arranged, ship.standIn, partner.standIn)) return this.drawnOf(ship);
     const lead = partner.standInPose;
     out.exists = ship.exists;
     out.position.subVectors(ship.position, partner.position).add(lead.position);
@@ -4881,6 +5425,168 @@ export class Stage implements Director {
     );
   }
 
+  /**
+   * Draw a craft waiting on its pad for the ship view handed to it (see
+   * waitsOnPad): standing where updateShips keeps it, on the turning Earth,
+   * in the shape its path begins with, turned as its path will have it at
+   * liftoff, and posed by the model's clock held at its liftoff, so nothing
+   * the model plays by time (a part falling away, a turn) starts early, and
+   * nothing moves, turns or changes size when its path begins. The rest of
+   * the context (its size on screen) is as updateFleet set it for that craft;
+   * its time is put back after.
+   */
+  private drawOnPad(ship: ShipState, model: ShipModel, tanHalf: number): void {
+    if (!ship.launch) return;
+    const context = this.poseContext;
+    const pose = this.padPose;
+    pose.exists = true;
+    pose.position.copy(ship.position);
+    pose.forward.copy(ship.forward);
+    pose.up.copy(ship.up);
+    // Its travel and up as updateShips will give them at liftoff. Its path's first step leans 8 to
+    // 20 degrees downrange at readable scale (Gemini 8 to 12), and the model takes its turn about
+    // its long axis from that lean (see ShipModel.update). Stood straight up, the rocket rolled
+    // about half a turn as its path took over on Gemini 8, and tipped over by its lean on Gemini 11,
+    // after the clock had stopped at the stop.
+    const launch = ship.launch.time;
+    if (this.path.direction(ship.id, launch, this.mix, this.scratch))
+      pose.forward.fromArray(this.scratch);
+    if (this.path.position(ship.id, launch, this.mix, this.scratch))
+      this.radialUp(this.padUp.fromArray(this.scratch), pose.up);
+    const [time, storyTime] = [context.time, context.storyTime];
+    context.time = ship.launch.time;
+    context.storyTime = this.player.story.toStory(ship.launch.time);
+    context.unitsPerPixel = this.unitsPerPixelAt(pose.position, true, tanHalf);
+    context.metersPerPixel = 0;
+    context.opacity = 1;
+    model.update(pose, context);
+    context.time = time;
+    context.storyTime = storyTime;
+  }
+
+  /**
+   * Step the ship view's spacewalk close-up (see stepCloseUp in spacewalk.ts),
+   * each frame before the camera is placed, so the camera's turn to the
+   * spacewalk's view (see destinationOffset) and the model's size agree on
+   * every frame. A spacewalk runs from the hatch opening to its closing
+   * (ShipModel.hatchOpen). In Explore it comes and goes with the open hatch.
+   * On a tour's trip to a stop on a spacewalk (see walkAtStop), it comes in
+   * over the trip's last SPACEWALK_STOP_SECONDS (or what is left of them once
+   * a move has brought the camera back on the chase from a time-lapse; a
+   * dissolve out of one cuts to it all there, see walkAtCut), framed for that
+   * spacewalk; at a stop the clock came to rest on close up, it stays until
+   * the stop is left. It does not come in while the steady fast-forward view
+   * has the camera; a move out of that view to the stop heads for the
+   * close-up's view at the stop (see walkViewAt).
+   */
+  private stepWalk(dt: number, jumped: boolean, leapt: boolean): void {
+    const t = this.player.time;
+    const model = this.fleet?.ships[this.ships.indexOf(this.followed)];
+    const view = this.viewNow === 'spacecraft' && model !== undefined && this.followed.exists;
+    const now = view ? model.shapeAt(t) : -1;
+    // Drawn at its true place: in a time-lapse its stand-in glides round the ring instead.
+    const walking = view && this.followed.fastForward < 0.5 && model.hatchOpen(now);
+    // The camera on the chase, or on its way there from a time-lapse's steady view (a move out of
+    // it heads for the stop's close-up, see chaseRestPose; a dissolve out of it is under a faded
+    // picture), not in that view.
+    const shown = view && !this.fastView.on;
+    // A view asked for as it will be at a later moment: a tour's run-up (Back, starting over),
+    // which tells no stop ahead, then plays the clock on to there.
+    if (this.pendingView !== null) this.walkLaterAt = this.pendingAt ?? Number.NaN;
+    else if (!this.player.playing) this.walkLaterAt = Number.NaN;
+    // The tour's stop ahead; kept through a move out of the time-lapse to the chase there, which
+    // forgets it as it sets off (see setOffForStop). Else a run-up's, due when the clock's pace
+    // now would bring it there.
+    const ahead = this.stopAhead;
+    const later = this.walkLaterAt;
+    if (ahead) {
+      this.walkStopAt = ahead.at;
+      this.walkStopMs = ahead.endMs;
+    } else if (this.holdRest && this.chaseAt === this.walkStopAt) {
+      // Kept as it was.
+    } else if (this.player.playing && t < later) {
+      const left = this.player.story.toStory(later) - this.player.storyTime;
+      const speed = this.player.speed;
+      this.walkStopAt = later;
+      if (speed > 1e-3) this.walkStopMs = this.nowMs + (Math.max(0, left) / speed) * 1000;
+      else if (Number.isNaN(this.walkStopMs)) this.walkStopMs = Number.POSITIVE_INFINITY;
+    } else {
+      this.walkStopAt = Number.NaN;
+      this.walkStopMs = Number.NaN;
+    }
+    const at = this.walkStopAt;
+    const onTrip = shown && !Number.isNaN(at) && !jumped && this.player.playing && t < at;
+    const usable = onTrip && this.followedAt(at) === this.followed;
+    // The spacewalk at the stop: one under way there, or one that ends there (the astronaut is back
+    // in, and the hatch shuts, under the stop's card, seen close up).
+    const there = usable ? walkAtStop(model, at) : -1;
+    const readyMs = this.walkStopMs - SPACEWALK_SETTLE_SECONDS * 1000;
+    const stop = usable ? { at, readyMs, walks: there >= 0 } : null;
+    const level = stepCloseUp(
+      this.walk,
+      {
+        nowMs: this.nowMs,
+        dt,
+        time: t,
+        playing: this.player.playing,
+        leapt,
+        reducedMotion: this.reducedMotion,
+        shown,
+        walking,
+        stop,
+        // A stop the ship view follows another craft at (Apollo 9's "Spider flies on its own").
+        tripReadyMs: onTrip ? readyMs : Number.NaN,
+      },
+      SPACEWALK_STOP_SECONDS - SPACEWALK_SETTLE_SECONDS,
+    );
+    // The spacewalk it frames (each frames alike from its hatch opening to its closing, see
+    // ShipModel.frameSpacewalks): the stop's ahead while it comes in for it (a spacewalk may begin
+    // on the way), else the one under way, else the one it is held at or easing out from.
+    const coming =
+      stop?.walks === true && !Number.isNaN(this.walk.rampMs) && this.walk.rampFrom < 1;
+    if (model && (coming || walking)) {
+      this.walkModel = model;
+      this.walkShape = coming ? there : now;
+    } else if (level <= 0) {
+      this.walkModel = null;
+      this.walkShape = -1;
+    }
+  }
+
+  /**
+   * At the cut of a dissolve out of a tour's time-lapse to the chase (the
+   * picture dark; see stepDissolve), when the craft followed is on a
+   * spacewalk at the stop ahead, or until it: bring the close-up in at once
+   * (see closeUpAtCut), framed for that stop's spacewalk, and the craft's
+   * model straight to its size and turn (ShipModel.settle), so the picture
+   * fades in on the close-up at rest. Without a dissolve it comes in over the
+   * trip's last seconds (see stepWalk).
+   */
+  private walkAtCut(): void {
+    const at = this.walkStopAt;
+    const model = this.fleet?.ships[this.ships.indexOf(this.followed)];
+    if (!model || this.reducedMotion || Number.isNaN(at) || !(this.player.time < at)) return;
+    if (this.followedAt(at) !== this.followed) return;
+    const there = walkAtStop(model, at);
+    if (!closeUpAtCut(this.walk, this.nowMs, there >= 0)) return;
+    this.walkModel = model;
+    this.walkShape = there;
+    model.settle();
+  }
+
+  /**
+   * How far the ship view's camera is turned to the spacewalk's view (see
+   * SPACEWALK_VIEW) at a tour's stop at mission time `at`: all the way when
+   * the craft followed then is on a spacewalk then, or until then (see
+   * walkAtStop, and stepWalk, which brings the close-up in by then); none
+   * otherwise.
+   */
+  private walkViewAt(at: number): number {
+    const model = this.fleet?.ships[this.ships.indexOf(this.followedAt(at))];
+    if (!model) return 0;
+    return walkAtStop(model, at) >= 0 ? 1 : 0;
+  }
+
   private updateFleet(dt: number, snap: boolean): void {
     if (!this.fleet) return;
     // A move out of the journey view draws a craft behind Earth or the Moon
@@ -4915,36 +5621,37 @@ export class Stage implements Director {
     this.camera.getWorldDirection(this.cameraForward);
     const tanHalf = Math.tan(MathUtils.degToRad(this.camera.fov) / 2);
     const subjectScale = this.orbitMission ? ORBIT_SUBJECT_SCALE : SUBJECT_SCALE;
+    // Handed over early, the ship view's subject is the craft it chases (see earlySubject).
+    const early = this.earlySubject !== null && this.earlySubject === this.chaseOverride;
+    const subject = early ? this.earlySubject : this.followed;
     const sizeScaleOf = (ship: ShipState): number =>
-      screenScale * (this.viewNow === 'spacecraft' && ship === this.followed ? subjectScale : 1);
+      screenScale * (this.viewNow === 'spacecraft' && ship === subject ? subjectScale : 1);
+    // Handed over early to a craft that has not lifted off yet, the ship view shows it on its pad.
+    const onPad = (ship: ShipState): boolean =>
+      ship.launch !== null &&
+      waitsOnPad({
+        shipView: this.viewNow === 'spacecraft',
+        handedOver: early && ship === this.earlySubject,
+        flying: ship.exists,
+        beforeLiftoff: t < ship.launch.time,
+      });
 
     const models = this.fleet.ships;
-    // A spacewalk under way on the followed craft: draw it close up in the ship view.
-    const followedModel = models[this.ships.indexOf(this.followed)];
-    const walking =
-      this.viewNow === 'spacecraft' &&
-      followedModel !== undefined &&
-      this.followed.exists &&
-      this.followed.fastForward < 0.5 &&
-      followedModel.hasWalker(followedModel.shapeAt(t));
-    this.walkWanted = walking ? 1 : 0;
-    // At once on a jump, under reduced motion, and on the first frame (a link that opens during a spacewalk).
-    if (snap || this.reducedMotion || !this.walkPrimed) this.walkLevel = this.walkWanted;
-    else
-      this.walkLevel +=
-        (this.walkWanted - this.walkLevel) * (1 - Math.exp(-dt / SPACEWALK_SECONDS));
-    this.walkPrimed = true;
-    if (Math.abs(this.walkLevel - this.walkWanted) < 0.002) this.walkLevel = this.walkWanted;
     /**
-     * The followed craft during a spacewalk: larger (see SPACEWALK_REACH_SHARE),
-     * and rolled about its long axis so its top, where the spacewalker
-     * floats, turns toward the camera (an illustration).
+     * The followed craft during a spacewalk (see stepWalk): larger (see
+     * SPACEWALK_REACH_SHARE), and rolled about its long axis so its top, where
+     * the spacewalker floats, turns toward the camera (an illustration). It
+     * frames the spacewalk it is drawn close up for: the one under way, the
+     * one a tour's stop ahead begins, or the one just ended.
      */
     const closeUp = (ship: ShipState, model: ShipModel, pose: ShipPose): ShipPose => {
       context.glow = 1;
       context.focus = 0;
-      if (ship !== this.followed || this.walkLevel <= 0) return pose;
-      const index = model.shapeAt(t);
+      context.focusShape = -1;
+      if (ship !== this.followed || this.walk.level <= 0) return pose;
+      const index =
+        model === this.walkModel && this.walkShape >= 0 ? this.walkShape : model.shapeAt(t);
+      context.focusShape = index;
       let near = model.closeUpMetersPerPixel(index, SPACEWALK_REACH_SHARE * clearPixels);
       // Beside another craft (Gemini 10 at the old Agena), keep that one in frame too.
       if (stationReach > 0 && ship === pair?.anchor)
@@ -4952,8 +5659,8 @@ export class Stage implements Director {
       const base =
         context.metersPerPixel > 0
           ? context.metersPerPixel
-          : model.metersPerPixelOf(index, context);
-      const e = easeInOutCubic(this.walkLevel);
+          : model.metersPerPixelOf(model.shapeAt(t), context);
+      const e = easeInOutCubic(this.walk.level);
       if (near > 0 && base > 0 && near < base)
         context.metersPerPixel = MathUtils.lerp(base, near, e);
       // A close-up model needs no glow to be found; it centers on the spacewalk.
@@ -4983,8 +5690,12 @@ export class Stage implements Director {
       return walk;
     };
     const pair = this.pairNow();
-    // In the ship view, how far each ship is a dot rather than a model (see COMPANION_MODEL_M).
-    const companion = (ship: ShipState): number => {
+    // In the ship view, how much of each ship other than the followed one is drawn at its own
+    // place rather than in its pair with another. One of a pair is a model. Two keeping station
+    // fade between the two as the pair forms or lets go, so the model does not turn into a dot at
+    // once, and so does a target going over to its own place after its last undocking (see
+    // PairNow.release).
+    const ownShare = (ship: ShipState): number => {
       if (
         this.viewNow !== 'spacecraft' ||
         ship === this.followed ||
@@ -4992,16 +5703,49 @@ export class Stage implements Director {
         !this.followed.exists
       )
         return 0;
-      // One of the pair is a model. Two keeping station fade between the two as
-      // the pair forms or lets go, so the model does not turn into a dot at once.
       const inPair = pair !== null && (pair.anchor === ship || pair.mover === ship);
-      const paired = inPair ? (pair.moment ? 1 : pair.arranged) : 0;
-      if (paired >= 1) return 0;
+      return 1 - (inPair ? (pair.moment ? 1 - pair.release : pair.arranged) : 0);
+    };
+    // In the ship view, how far each ship is a dot rather than a model (see COMPANION_MODEL_M).
+    const companion = (ship: ShipState): number => {
+      const own = ownShare(ship);
+      if (own <= 0) return 0;
       const meters = this.metersApart(ship, this.followed, t);
       return Number.isFinite(meters)
-        ? (1 - paired) * smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
+        ? own * smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
         : 0;
     };
+    // At its own place, how much is hidden within the followed craft's outline (see outlineHides).
+    const hidden = (ship: ShipState): number =>
+      ownShare(ship) > 0
+        ? this.outlineHides(
+            ship,
+            tanHalf,
+            pair !== null && pair.release <= 0 && (pair.anchor === ship || pair.mover === ship),
+          )
+        : 0;
+    // How opaque each model is drawn for all that: its share in a pair, and as a model at its own place.
+    const modelShare = (ship: ShipState): number => {
+      const own = ownShare(ship);
+      if (own <= 0) return 1;
+      const dot = companion(ship);
+      return 1 - dot - (own - dot) * hidden(ship);
+    };
+    // At its own place as if in no pair, how far each ship is a dot rather than a model.
+    const dotAlone = (ship: ShipState): number => {
+      const meters = this.metersApart(ship, this.followed, t);
+      return Number.isFinite(meters)
+        ? smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
+        : 0;
+    };
+    // A mover appearing at its place beside the followed craft as their pair forms (see
+    // appearsBeside): how visible it is there, or -1 when none is. Its dot stays at its own place.
+    let appearing = -1;
+    // Such a mover still fading out at its own place first (see clearingStep): how much of what
+    // showed there still shows, or -1. And whether it cleared its own place before appearing.
+    let clearing = -1;
+    let appearingCleared = false;
+    if (snap || !pair?.arriving) this.arrivalClears.clear();
     // Where each model is drawn this frame (its stand-in's place, or beside its partner), for its dot.
     this.ships.forEach((ship, i) => this.modelPlaces[i]?.copy(this.drawnOf(ship).position));
     // The ship that stays put (the main ship, or one of a pair) first, so the one drawn beside it can share its scale.
@@ -5016,12 +5760,16 @@ export class Stage implements Director {
     let stationReach = 0;
     // Just docked into the mover's model (Eagle into Columbia's), the anchor has no parts of its own.
     let anchorMerged = false;
+    // The end of each that meets the other: a craft that has turned end for end since the pair
+    // formed keeps the side it had, so the other stays where it is (see pairFace).
+    let anchorFace: ShipFace | null = null;
     if (pair && !pair.moment && anchorModel && moverModel) {
       const a = anchorModel.shapeAt(pair.shapesAt);
       const m = moverModel.shapeAt(pair.shapesAt);
+      anchorFace = pairFace(anchorModel, a, pair.since);
       stationGap =
         STATION_GAP_LENGTHS * Math.min(anchorModel.shapeLength(a), moverModel.shapeLength(m));
-      stationReach = anchorModel.faceOf(a).distance + stationGap + moverModel.shapeLength(m);
+      stationReach = anchorFace.distance + stationGap + moverModel.shapeLength(m);
       anchorMerged =
         pair.shapesAt < t && anchorModel.shapeParts(anchorModel.shapeAt(t)).length === 0;
     }
@@ -5029,12 +5777,21 @@ export class Stage implements Director {
     let anchorSizeScale = 1;
     /** The scale the pair shares, meters per CSS pixel (0 when there is no pair). */
     let pairScale = 0;
-    // A pair is drawn round whichever of the two stands in, and dips with it as it hands back (see pairPose).
+    // A pair is drawn round whichever of the two stands in, and dips with it as it hands back (see
+    // pairPose), while it is drawn together at all (see dipsWithPartner).
     const anchorShip = this.ships[anchorIndex] as ShipState;
     const anchorPose = pair
-      ? this.pairPose(pair.anchor, pair.mover, this.pairPoses[0])
+      ? this.pairPose(pair, pair.anchor, pair.mover, this.pairPoses[0])
       : this.drawnOf(anchorShip);
-    const moverPose = pair ? this.pairPose(pair.mover, pair.anchor, this.pairPoses[1]) : null;
+    const moverPose = pair ? this.pairPose(pair, pair.mover, pair.anchor, this.pairPoses[1]) : null;
+    const partnerOf = (ship: ShipState): ShipState | undefined =>
+      !pair || !dipsWithPartner(pair.arranged)
+        ? undefined
+        : pair.anchor === ship
+          ? pair.mover
+          : pair.mover === ship
+            ? pair.anchor
+            : undefined;
     if (anchorModel) {
       const ship = anchorShip;
       const pose = anchorPose;
@@ -5050,7 +5807,7 @@ export class Stage implements Director {
         snap,
       );
       context.metersPerPixel = 0;
-      context.opacity = this.opacityOf(ship, pair?.mover) * (1 - companion(ship));
+      context.opacity = this.opacityOf(ship, partnerOf(ship)) * modelShare(ship);
       if (pair && moverModel) {
         // Grow or shrink toward the size the two share: the docked pair's, or the larger of their
         // own, but large enough to show the smaller one (see PAIR_SMALL_SHARE).
@@ -5072,7 +5829,8 @@ export class Stage implements Director {
       }
       if (context.metersPerPixel <= 0)
         context.metersPerPixel = this.liftoffScale(ship, anchorModel, t);
-      anchorModel.update(closeUp(ship, anchorModel, pose), context);
+      if (onPad(ship)) this.drawOnPad(ship, anchorModel, tanHalf);
+      else anchorModel.update(closeUp(ship, anchorModel, pose), context);
       this.modelPlaces[anchorIndex]?.copy(pose.position);
     }
 
@@ -5095,7 +5853,10 @@ export class Stage implements Director {
         const drawn = this.drawnPose;
         if (pair.moment) {
           // Where it will be docked, plus a little room.
-          const minPixels = Math.abs(pair.moment.contact) / anchorScale + pair.gapPixels;
+          // Going over to its own place after the last moment, less of it as it goes, to none:
+          // from its place beside the anchor to its own (see PairNow.release).
+          const minPixels =
+            (Math.abs(pair.moment.contact) / anchorScale + pair.gapPixels) * (1 - pair.release);
           this.dockDirection.copy(anchor.forward).multiplyScalar(pair.moment.contact >= 0 ? 1 : -1);
           this.besideAnchor(
             anchor,
@@ -5110,54 +5871,116 @@ export class Stage implements Director {
           drawn.up.lerpVectors(itself.up, anchor.up, w).normalize();
         } else {
           // Off the anchor's nose, face to face.
-          const anchorFace = anchorModel.faceOf(anchorModel.shapeAt(pair.shapesAt));
-          const moverFace = model.faceOf(model.shapeAt(t));
-          this.faceDirection(anchor, anchorFace, this.dockDirection);
+          const anchorSide =
+            anchorFace ?? pairFace(anchorModel, anchorModel.shapeAt(pair.shapesAt), pair.since);
+          const moverFace = pairFace(model, model.shapeAt(t), pair.since);
+          this.faceDirection(anchor, anchorSide, this.dockDirection);
           // Docked into this one's model, the anchor is now its facing end: that end stays where
           // the anchor stood (a lunar module stands on its base) until the two let go.
           const minPixels = anchorMerged
             ? (moverFace.distance / anchorScale) * w
-            : (anchorFace.distance + moverFace.distance) / anchorScale +
+            : (anchorSide.distance + moverFace.distance) / anchorScale +
               Math.max(pair.gapPixels, stationGap / anchorScale) * pair.opening;
-          this.besideAnchor(
-            anchor,
-            itself,
-            this.dockDirection,
-            minPixels,
-            w,
-            anchorUnits,
-            this.sitePosition,
-          );
-          this.facingPose(anchor, itself, this.dockDirection, moverFace, w, drawn);
+          if (
+            pair.arriving &&
+            !anchorMerged &&
+            appearsBeside(
+              this.apartAt(pair.anchor, pair.mover, pair.since) / anchorUnits,
+              minPixels,
+            )
+          ) {
+            // Arriving from nearer than its place beside the anchor: it fades in there, easing a
+            // short way in, already turned and sized as it will rest (see arrivalStep). Seen at
+            // its own place as the pair began to form, it fades out there first (see clearingStep).
+            const key = pairKey(pair.anchor, pair.mover);
+            let clears = this.arrivalClears.get(key);
+            if (clears === undefined) {
+              // Seen there: in the clear area, clear of the followed craft's outline, in sight.
+              const seen = this.inClearArea(this.drawnOf(ship).position, 0)
+                ? (1 - this.outlineHides(ship, tanHalf, true)) *
+                  this.opacityOf(ship) *
+                  this.dissolveLevel()
+                : 0;
+              clears = seen > ARRIVAL_SEEN_LEVEL;
+              this.arrivalClears.set(key, clears);
+            }
+            const step = clearingStep(w, clears);
+            if (step.left > 0) clearing = step.left;
+            else {
+              this.sitePosition
+                .copy(anchor.position)
+                .addScaledVector(this.dockDirection, minPixels * step.reach * anchorUnits);
+              this.facingPose(anchor, itself, this.dockDirection, moverFace, 1, drawn);
+              appearing = step.opacity;
+              appearingCleared = clears;
+            }
+          } else {
+            this.besideAnchor(
+              anchor,
+              itself,
+              this.dockDirection,
+              minPixels,
+              w,
+              anchorUnits,
+              this.sitePosition,
+            );
+            this.facingPose(anchor, itself, this.dockDirection, moverFace, w, drawn);
+          }
         }
-        drawn.exists = true;
-        drawn.position.copy(this.sitePosition);
-        pose = drawn;
-        const units = this.shipUnitsPerPixel(ship, drawn.position, tanHalf, dt, snap);
-        context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, w) : 0;
-        context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, w);
-        const own = model.metersPerPixelOf(model.shapeAt(t), context);
-        if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, w);
+        if (clearing >= 0) {
+          // Fading out at its own place, as it was drawn before the pair began to form.
+          pose = this.drawnOf(ship);
+          context.unitsPerPixel = this.shipUnitsPerPixel(ship, pose.position, tanHalf, dt, snap);
+        } else {
+          drawn.exists = true;
+          drawn.position.copy(this.sitePosition);
+          pose = drawn;
+          // Appearing, it is drawn at the pair's size and scale from the start.
+          const k = appearing >= 0 ? 1 : w;
+          const units = this.shipUnitsPerPixel(ship, drawn.position, tanHalf, dt, snap);
+          context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, k) : 0;
+          context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, k);
+          const own = model.metersPerPixelOf(model.shapeAt(t), context);
+          if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, k);
+        }
       } else {
         context.unitsPerPixel = this.shipUnitsPerPixel(ship, itself.position, tanHalf, dt, snap);
       }
+      const clearingHere = i === moverIndex && clearing >= 0;
       context.opacity =
-        this.opacityOf(ship, i === moverIndex ? pair?.anchor : undefined) * (1 - companion(ship));
+        this.opacityOf(ship, partnerOf(ship)) *
+        (clearingHere
+          ? (1 - dotAlone(ship)) * (1 - hidden(ship)) * clearing
+          : i === moverIndex && appearing >= 0
+            ? appearing
+            : modelShare(ship));
       if (context.metersPerPixel <= 0) context.metersPerPixel = this.liftoffScale(ship, model, t);
-      model.update(closeUp(ship, model, pose), context);
+      if (onPad(ship)) this.drawOnPad(ship, model, tanHalf);
+      else model.update(closeUp(ship, model, pose), context);
       this.modelPlaces[i]?.copy(pose.position);
     }
     context.glow = 1;
     context.focus = 0;
+    context.focusShape = -1;
     const dotScale = (2 * COMPANION_MARKER_PX * tanHalf) / this.cssHeight;
     this.ships.forEach((ship, i) => {
       const marker = this.companionMarkers[i];
-      const at = this.modelPlaces[i];
+      // Where its model is drawn; for a mover appearing beside the followed craft, its own place.
+      const arriving = i === moverIndex && appearing >= 0;
+      const at = arriving ? this.drawnOf(ship).position : this.modelPlaces[i];
       if (!marker || !at) return;
-      // Where its model is drawn, fading behind a body and dipping as it hands back with it (see opacityOf).
-      const partner =
-        pair?.anchor === ship ? pair.mover : pair?.mover === ship ? pair.anchor : undefined;
-      const level = companion(ship) * this.opacityOf(ship, partner);
+      // Fading behind a body and dipping as it hands back with its partner (see opacityOf), and
+      // not within the followed craft's outline. Appearing, what is left at its own place is a dot,
+      // unless it faded out there first; fading out there, its dot fades with its model.
+      const clearingHere = i === moverIndex && clearing >= 0;
+      const share = clearingHere
+        ? dotAlone(ship) * clearing
+        : arriving
+          ? appearingCleared
+            ? 0
+            : ownShare(ship)
+          : companion(ship);
+      const level = share * (1 - hidden(ship)) * this.opacityOf(ship, partnerOf(ship));
       const units = level > 0.01 ? this.depthUnitsPerPixel(at, tanHalf) : 0;
       marker.visible = units > 0;
       if (!marker.visible) return;
@@ -5283,17 +6106,16 @@ export class Stage implements Director {
 
   /**
    * Revolutions per mission second a ship makes around its body at mission
-   * time t (from its path): 0 while it is docked to another ship or drawn as
-   * part of one, or stands on a surface.
+   * time t (from its path): 0 while it stands on a surface or is drawn as
+   * part of another ship's model (see lapsOnItsOwn).
    */
   private turnRate(ship: ShipState, index: number, t: number): number {
     const revolutions = ship.revolutions;
     const times = ship.times;
     if (!revolutions || !times || !ship.exists) return 0;
-    const phase = this.path.phaseAt(ship.id, t);
-    if (!phase || phase.kind === 'docked' || phase.kind === 'surface') return 0;
     const model = this.fleet?.ships[index];
-    if (model && model.shapeParts(model.shapeAt(t)).length === 0) return 0;
+    const parts = model ? model.shapeParts(model.shapeAt(t)).length : undefined;
+    if (!lapsOnItsOwn(this.path.phaseAt(ship.id, t)?.kind, parts)) return 0;
     const step = 30;
     const a = valueAtIndex(revolutions, sampleIndexAt(times, t - step));
     const b = valueAtIndex(revolutions, sampleIndexAt(times, t + step));
@@ -5387,18 +6209,24 @@ export class Stage implements Director {
       }
     });
     // The ring and a craft's own lap are not quite one curve (see updateTrail), so the lap gives
-    // way to the ring. A craft docked to another is drawn as part of it, with no ring of its own,
-    // and its line is lit up to its true place, which races round with the other's: its lap gives
-    // way to the other's ring too, rather than racing round under it.
-    for (const ship of this.ships) {
+    // way to the ring. Two craft docked together are drawn as one, with one ring: that of the one
+    // that carries the model (see lapsOnItsOwn), which is the craft the other is docked to (a
+    // command ship with its lander) or the one docked (a Gemini with its Agena). The other's line
+    // is lit up to its true place, which races round with the pair's: its lap gives way to that
+    // ring too, rather than racing round under it.
+    const hosts = this.ships.map((ship) => {
       const phase = ship.exists ? this.path.phaseAt(ship.id, t) : undefined;
-      const host =
-        phase?.kind === 'docked'
-          ? this.ships.find((other) => other.id === phase.target)
-          : undefined;
-      const covered = Math.max(ship.crossFade, host?.crossFade ?? 0);
+      return phase?.kind === 'docked'
+        ? this.ships.find((other) => other.id === phase.target)
+        : undefined;
+    });
+    this.ships.forEach((ship, i) => {
+      let covered = Math.max(ship.crossFade, hosts[i]?.crossFade ?? 0);
+      hosts.forEach((host, k) => {
+        if (host === ship) covered = Math.max(covered, this.ships[k]?.crossFade ?? 0);
+      });
       this.lineOf.get(ship)?.setLapShown(1 - smoothstepBetween(0, 1, covered));
-    }
+    });
     // The steady view frames the followed ship's ring (see updateFastView).
     const followed = this.followed;
     if (followed.crossFade > 0) {

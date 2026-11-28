@@ -30,6 +30,8 @@ import {
 } from 'three';
 import {
   FALLING_PARTS,
+  swappedInPlace,
+  TURN_AROUND_STORY_SECONDS,
   type LeftBehind,
   type VehicleChange,
   type VehicleLayout,
@@ -80,8 +82,6 @@ const DROP_STORY_SECONDS = 1.1;
  */
 const DROP_MISSION_SECONDS = 80;
 const DROP_MIN_SECONDS = 0.5;
-/** Story seconds over which a craft turns end for end when its main body's nose changes ends (as after pulling Eagle free). */
-const TURN_AROUND_STORY_SECONDS = 2.2;
 /**
  * A turn of the path of more than SUDDEN_TURN_DEG (or SUDDEN_TURN_DEG_PER_S)
  * between two frames, where one phase of a climb meets the next, eases over
@@ -101,6 +101,16 @@ const SIZE_SMOOTHING_SECONDS = 0.3;
 const CHUTE_OPEN_SECONDS = 0.5;
 /** How far (meters) a drogue let go drifts off as it goes. */
 const CHUTE_RELEASE_DRIFT = 8;
+/**
+ * Parachutes let go by a craft that has come down (a change that leaves it
+ * no parachute at all: the splashdown's) fade out where they are over this
+ * many seconds of real time; nothing rises or shrinks. They used to go the
+ * drogue's way, and at "Splashdown" the canopies lifted off the capsule as a
+ * separate piece, rising and shrinking for half a second (Apollo 14: from
+ * 90 by 99 pixels to 45 by 40), or went off the top of the screen in 0.3
+ * seconds on a phone (Gemini 6A).
+ */
+const CHUTE_LET_GO_SECONDS = 1;
 /** Bigger stacks look bigger, but much less than in proportion. */
 const SIZE_EXPONENT = 0.35;
 /** Reference length (meters) that gets SHIP_SIZE_PX: the command and service module. */
@@ -142,9 +152,11 @@ interface Kit {
   agenaDark: MeshStandardMaterial;
   cone: MeshStandardMaterial;
   shroudInside: MeshStandardMaterial;
+  /** The parachutes' canopies, theirs alone with `lines`, so they can fade out on their own (see CHUTE_LET_GO_SECONDS). */
   canopy: MeshStandardMaterial;
   dish: MeshStandardMaterial;
   fender: MeshStandardMaterial;
+  /** The parachutes' shroud lines. */
   lines: LineBasicMaterial;
   geometries: Map<string, BufferGeometry>;
 }
@@ -353,6 +365,8 @@ const ATLAS_ATDA_ADAPTER = 'atlas-atda-adapter';
 const GEMINI_RIGHT_HATCH = 'gemini-right-hatch';
 /** The Apollo command module's side hatch, drawn standing open at those times. */
 const APOLLO_HATCH = 'apollo-open-hatch';
+/** The lunar module's forward hatch, which the spacewalker on its porch came out of (a name only: it is not drawn open). */
+const LM_FORWARD_HATCH = 'lm-forward-hatch';
 
 /** Groups that hold other parts and are always shown when their parts are. */
 const WRAPPERS: ReadonlySet<string> = new Set(['csm', 'lm', 'gemini-spacecraft']);
@@ -385,6 +399,24 @@ function special(name: string, ...children: Object3D[]): Group {
   group.name = name;
   if (children.length > 0) group.add(...children);
   return group;
+}
+
+/**
+ * True when a shape's parts have a hatch open: an astronaut outside, or
+ * standing in it, or the hatch listed open ("open-hatch") with no one out
+ * yet or any more. A spacewalk runs from the hatch opening to its closing:
+ * the hatch is drawn open all through it (see ShipModel.updateWalker), and
+ * the ship view draws the craft close up all through it (ShipModel.hatchOpen,
+ * Stage.stepWalk). Counted from the first astronaut out, a stop where the
+ * hatch opens, or where it is shut again, showed the craft 35 to 80 pixels
+ * long with its hatch too small to see, though the card was about it.
+ */
+export function hatchOpenIn(parts: readonly VehiclePart[]): boolean {
+  return (
+    parts.includes('spacewalker') ||
+    parts.includes('standup-spacewalker') ||
+    parts.includes('open-hatch')
+  );
 }
 
 /** Parts that hang off the model and do not count toward its length (the size it is drawn at). */
@@ -858,6 +890,12 @@ interface HatchLook {
  */
 const WALKER_VIEW_LIFT = Math.PI / 3;
 
+/** A figure (a spacewalker, or one standing in a hatch) marked with the hatch it came out of (see ShipModel.frameSpacewalks). */
+function outOf(hatch: string, figure: Group): Group {
+  figure.userData['hatch'] = hatch;
+  return figure;
+}
+
 /** Where and how a floating spacewalker is drawn, in model coordinates. */
 interface WalkerPlace {
   /** The figure's middle (between its hip joints). */
@@ -999,7 +1037,10 @@ function geminiStandup(kit: Kit): Group {
   const y = (HATCH.y0 + HATCH.y1) / 2;
   const a = HATCH.offset;
   const at = new Vector3(Math.sin(a) * cabinRadius(y), y, Math.cos(a) * cabinRadius(y));
-  return standupWalker(kit, 'gemini', at, geminiHatchOutward(), new Vector3(0, 1, 0));
+  return outOf(
+    GEMINI_RIGHT_HATCH,
+    standupWalker(kit, 'gemini', at, geminiHatchOutward(), new Vector3(0, 1, 0)),
+  );
 }
 
 /* ---------------- Gemini, origin at the adapter's aft face, nose toward +Y ---------------- */
@@ -1191,7 +1232,7 @@ function geminiSpacewalker(kit: Kit, backward: boolean): Group {
     hatch,
     outward: geminiHatchOutward(),
   };
-  return spacewalker(kit, place, { era: 'gemini', gasGun: true });
+  return outOf(GEMINI_RIGHT_HATCH, spacewalker(kit, place, { era: 'gemini', gasGun: true }));
 }
 
 /** Gemini's parachute (the small drogue or the big main), above a reentry module whose heat shield is at y = 0. */
@@ -1524,7 +1565,7 @@ function apolloSpacewalker(kit: Kit, backward: boolean): Group {
     hatch: new Vector3(0, y, cmRadius(y)),
     outward: cmHatchOutward(),
   };
-  return spacewalker(kit, place, { era: 'apollo', pack: 'small' });
+  return outOf(APOLLO_HATCH, spacewalker(kit, place, { era: 'apollo', pack: 'small' }));
 }
 
 /**
@@ -1566,12 +1607,15 @@ function apolloOpenHatch(kit: Kit): Group {
 /** A crewmate standing in the command module's open side hatch (service module coordinates). */
 function apolloStandup(kit: Kit): Group {
   const y = (CM_HATCH.y0 + CM_HATCH.y1) / 2;
-  return standupWalker(
-    kit,
-    'apollo',
-    new Vector3(0, y, cmRadius(y)),
-    cmHatchOutward(),
-    new Vector3(0, -1, 0.3),
+  return outOf(
+    APOLLO_HATCH,
+    standupWalker(
+      kit,
+      'apollo',
+      new Vector3(0, y, cmRadius(y)),
+      cmHatchOutward(),
+      new Vector3(0, -1, 0.3),
+    ),
   );
 }
 
@@ -1605,7 +1649,10 @@ function lmPorchSpacewalker(kit: Kit): Group {
     // The tether leaves the hatch to the side, clear of the legs.
     outward: new Vector3(0.85, 0.1, 0.5),
   };
-  return spacewalker(kit, place, { era: 'apollo', pose: 'porch', pack: 'large', redHelmet: true });
+  return outOf(
+    LM_FORWARD_HATCH,
+    spacewalker(kit, place, { era: 'apollo', pose: 'porch', pack: 'large', redHelmet: true }),
+  );
 }
 
 /** Command module (with or without its service module) with the lunar module (or its ascent stage) on its nose, the lunar module ahead. */
@@ -1884,10 +1931,13 @@ interface Shape {
   fullReach: number;
   /**
    * For a shape that can show a spacewalker: the point a close-up centers
-   * on (halfway from the pivot to the figure, relative to the pivot) and
-   * how far the view must reach around it.
+   * on (halfway from the pivot to the figure, relative to the pivot), how
+   * far the view must reach around it, and the hatch the figure came out
+   * of. Every shape of one spacewalk shares one (see frameSpacewalks).
    */
-  walkerFocus: { center: Vector3; side: number; reach: number } | undefined;
+  walkerFocus:
+    | { center: Vector3; side: number; reach: number; hatch: string | undefined }
+    | undefined;
   /** Parts of the shape before that are not dropped at this change, because another ship takes them over or they are left behind. */
   keptElsewhere: ReadonlySet<VehiclePart>;
   /** Which end its dropped parts drift away from, once known (see ShipModel.dropSide). */
@@ -2093,6 +2143,12 @@ export interface PoseContext {
   glow: number;
   /** How far to center the model on its spacewalk close-up's middle instead of its point on the path, 0 to 1. */
   focus: number;
+  /**
+   * The shape whose spacewalk the close-up centers on, when not the one drawn
+   * (a tour's stop ahead, where the astronaut is still to come out, or a
+   * spacewalk just ended); -1 or left out for the one drawn.
+   */
+  focusShape?: number;
 }
 
 /**
@@ -2121,6 +2177,34 @@ const _axisY = new Vector3(0, 1, 0);
 const RIDES_WITH: ReadonlyMap<VehiclePart, VehiclePart> = new Map<VehiclePart, VehiclePart>([
   ['adapter', 'third-stage'],
 ]);
+
+/**
+ * The parts of a ship's part list (`before`) that fall away at its change
+ * to `after`: gone from the list, not kept elsewhere (`keptElsewhere`, see
+ * Shape.keptElsewhere), and not swapped for a variant of themselves, which
+ * is drawn in place instead (see VARIANT_OF). Written into `out`.
+ */
+export function partsDropped(
+  before: readonly VehiclePart[],
+  after: readonly VehiclePart[],
+  keptElsewhere: ReadonlySet<VehiclePart>,
+  out: VehiclePart[] = [],
+): VehiclePart[] {
+  out.length = 0;
+  const gone = (name: VehiclePart): boolean =>
+    !after.includes(name) && !swappedInPlace(name, after) && !keptElsewhere.has(name);
+  for (let i = 0; i < before.length; i += 1) {
+    const name = before[i] as VehiclePart;
+    if (!gone(name)) continue;
+    const base = RIDES_WITH.get(name);
+    if (
+      FALLING_PARTS.has(name) ||
+      (base !== undefined && before.includes(base) && gone(base) && FALLING_PARTS.has(base))
+    )
+      out.push(name);
+  }
+  return out;
+}
 
 /** Dropped parts that drift forward and aside (a tower or a nose shroud) rather than back. */
 const DROPS_FORWARD: ReadonlySet<string> = new Set(['escape-tower', 'agena-shroud', 'atda-shroud']);
@@ -2158,6 +2242,51 @@ function ease(t: number): number {
 /** A dropped part shrinks away over the last quarter of its drop (`done`, 0 to 1), rather than vanishing at the end. */
 function dropShrink(done: number): number {
   return 1 - ease((done - 0.75) / 0.25);
+}
+
+/**
+ * How a parachute comes or goes: opening out of the capsule; let go as
+ * others replace it (a drogue as the mains open); or let go by a craft that
+ * has come down, with none to replace it (at splashdown).
+ */
+export type ChuteWay = 'opening' | 'replaced' | 'let-go';
+
+/**
+ * The parachutes a ship lets go of at its change from part list `before` to
+ * `after` with none to replace them, as a craft that has come down does at
+ * splashdown (see CHUTE_LET_GO_SECONDS); none when it keeps one, or when a
+ * drogue is let go as the mains open.
+ */
+export function chutesLetGo(
+  before: readonly VehiclePart[] | undefined,
+  after: readonly VehiclePart[],
+): VehiclePart[] {
+  if (!before || CHUTES.some((name) => after.includes(name))) return [];
+  return CHUTES.filter((name) => before.includes(name));
+}
+
+/** How a parachute is drawn as it comes or goes (see chuteLook). */
+export interface ChuteLook {
+  /** Its size, as a share of its own, about the apex where its lines meet the capsule. */
+  size: number;
+  /** How far it has drifted up off the capsule, in meters. */
+  rise: number;
+  /** How opaque it is, 0 to 1. */
+  opacity: number;
+}
+
+/**
+ * How a parachute is drawn `level` of the way out (0 to 1, eased): opening,
+ * it grows out of the capsule; replaced, it drifts up and shrinks away; let
+ * go by a craft that has come down, it stays as it is and fades out, and
+ * nothing rises or shrinks (see CHUTE_LET_GO_SECONDS).
+ */
+export function chuteLook(level: number, way: ChuteWay): ChuteLook {
+  const e = ease(level);
+  if (way === 'opening') return { size: 0.15 + 0.85 * e, rise: 0, opacity: 1 };
+  if (way === 'replaced')
+    return { size: 0.4 + 0.6 * e, rise: (1 - e) * CHUTE_RELEASE_DRIFT, opacity: 1 };
+  return { size: 1, rise: 0, opacity: e };
 }
 
 /** A change's parts that count toward the model's length. */
@@ -2216,8 +2345,9 @@ export class ShipModel {
   private readonly lastSide = new Vector3(0, 0, 1);
   /** Reused list of parts falling away. */
   private readonly dropped: VehiclePart[] = [];
-  /** The whole model's materials, for fading it out. */
+  /** The whole model's materials, for fading it out; the parachutes' apart, as they also fade out on their own (see openChutes). */
   private readonly fader = new Fader();
+  private readonly chuteFader = new Fader();
   private readonly haloOpacity = 0.55;
   /** How far out the spacewalker is now, 0 to 1 (it fades in and out in real time). */
   private walkerLevel = 0;
@@ -2241,6 +2371,8 @@ export class ShipModel {
   private dropMoving = false;
   /** True while the model eases to its size, its glow's size, or its path's turn. */
   private settling = false;
+  /** True when the next frame drawn takes its size and turn at once (see settle). */
+  private settleNext = false;
 
   constructor(
     readonly shipId: string,
@@ -2267,7 +2399,10 @@ export class ShipModel {
       }),
     );
     this.halo.renderOrder = -1;
-    for (const material of kitMaterials(kit)) this.fader.add(material);
+    for (const material of kitMaterials(kit)) {
+      const chute = material === kit.canopy || material === kit.lines;
+      (chute ? this.chuteFader : this.fader).add(material);
+    }
 
     const own = changes.filter((change) => change.ship === shipId);
     const stacks = new Map<Kind, Group>();
@@ -2405,11 +2540,19 @@ export class ShipModel {
         low: min - pivot,
         high: max - pivot,
         keptElsewhere,
-        ...this.capSizes(group, change, kind, pivot),
+        // Letting go of its parachutes, a capsule keeps the size it was drawn at under them.
+        ...this.capSizes(
+          group,
+          change,
+          kind,
+          pivot,
+          chutesLetGo(previous?.change.parts, change.parts),
+        ),
         fullReach: sizeOf(group, this.visibleParts(kind, change), pivot).reach,
         walkerFocus: this.walkerFocusOf(group, kind, change, pivot),
       });
     }
+    this.frameSpacewalks();
   }
 
   /** The open hatches' own materials in a group. */
@@ -2470,7 +2613,49 @@ export class ShipModel {
       center,
       side,
       reach: Math.max(at.distanceTo(center) + 1.2, Math.min(reach, WALK_FOCUS_REACH)),
+      hatch: walker?.userData['hatch'] as string | undefined,
     };
+  }
+
+  /**
+   * One framing for each spacewalk, from the hatch opening to its closing
+   * (see hatchOpenIn): every shape of it is drawn close up centered, sized
+   * and turned as the one with the astronaut floating outside is, or with
+   * none, as the one with the astronaut standing in the hatch (with no one
+   * out at all, the open hatch frames as for a floating astronaut, whose
+   * figure is there unseen). Each framed for its own figure, the close-up
+   * jumped as one shape gave way to the next: on Gemini 4 the craft with its
+   * pilot standing in the hatch was drawn about a quarter larger than with
+   * him floating outside, centered over a meter away and rolled about 10
+   * degrees differently, and the open hatch before and after was framed as
+   * for floating; Apollo 16's open hatch after the spacewalk was centered
+   * two meters from the spacewalk's. Figures out of two hatches (Apollo 9's,
+   * on Spider's porch and in Gumdrop's side hatch) are too far apart for one
+   * framing, so each hatch keeps its own.
+   */
+  private frameSpacewalks(): void {
+    let walk: Shape[] = [];
+    const frame = (): void => {
+      const by =
+        walk.find((shape) => shape.change.parts.includes('spacewalker')) ??
+        walk.find((shape) => shape.change.parts.includes('standup-spacewalker')) ??
+        walk[0];
+      for (const shape of walk) shape.walkerFocus = by?.walkerFocus;
+      walk = [];
+    };
+    // Shapes of one spacewalk: one after another with the hatch open, drawn alike, the figure out of one hatch.
+    const alike = (a: Shape, b: Shape): boolean =>
+      a.kind === b.kind &&
+      a.pivot === b.pivot &&
+      a.facingEnd === b.facingEnd &&
+      a.walkerFocus?.hatch === b.walkerFocus?.hatch;
+    for (const shape of this.shapes) {
+      const open = hatchOpenIn(shape.change.parts);
+      const first = walk[0];
+      if (first && !(open && alike(first, shape))) frame();
+      if (open) walk.push(shape);
+    }
+    frame();
   }
 
   /** The spacewalkers' own materials in a group. */
@@ -2547,9 +2732,22 @@ export class ShipModel {
     return at === undefined ? undefined : at - pivot;
   }
 
-  /** Largest side and reach from the pivot, parachutes included (the turning-around CSM reaches farther). */
-  private capSizes(group: Group, change: VehicleChange, kind: Kind, pivot: number): PartsSize {
-    const all = this.visibleParts(kind, change).filter(
+  /**
+   * Largest side and reach from the pivot, parachutes included (the
+   * turning-around CSM reaches farther), and the parachutes it has just let
+   * go of (`letGo`, see chutesLetGo): they fade out where they are, and the
+   * capsule under them keeps the size it had. Sized without them, a Gemini
+   * in the ship view, whose size its canopy caps, grew by about a sixth as
+   * its canopy faded, lifting the canopy with it.
+   */
+  private capSizes(
+    group: Group,
+    change: VehicleChange,
+    kind: Kind,
+    pivot: number,
+    letGo: readonly VehiclePart[] = [],
+  ): PartsSize {
+    const all = [...this.visibleParts(kind, change), ...letGo].filter(
       (name) => !NOT_SIZED.has(name as VehiclePart),
     );
     const size = sizeOf(group, all, pivot);
@@ -2650,29 +2848,31 @@ export class ShipModel {
     return { axis: 'forward', sign, distance: Math.max(0, sign > 0 ? shape.high : -shape.low) };
   }
 
-  /** True when a shape has a spacewalker out. */
-  hasWalker(index: number): boolean {
+  /**
+   * True when a shape has a hatch open (see hatchOpenIn): an astronaut
+   * outside or standing in it, or the hatch open with no one out. The ship
+   * view draws such a shape close up (see Stage.stepWalk).
+   */
+  hatchOpen(index: number): boolean {
     const parts = this.shapes[index]?.change.parts;
-    return (
-      parts !== undefined &&
-      (parts.includes('spacewalker') || parts.includes('standup-spacewalker'))
-    );
+    return parts !== undefined && hatchOpenIn(parts);
   }
 
   /**
    * Which side of the craft the ship view turns toward the camera during a
    * spacewalk, around its long axis: an angle in radians from its top (+Z)
-   * toward its right (+X), or NaN when the shape has no spacewalker. It is
-   * WALKER_VIEW_LIFT on from the side the figure is on (Gemini's and the
+   * toward its right (+X), or NaN when the shape can show no spacewalker. It
+   * is WALKER_VIEW_LIFT on from the side the figure is on (Gemini's and the
    * command module's are on top), so the figure is drawn above the craft;
    * for the figure on the lunar module's porch (underneath on a docked
-   * Apollo stack) it is the porch's own side.
+   * Apollo stack) it is the porch's own side. One side for a whole
+   * spacewalk (see frameSpacewalks).
    */
   walkerSide(index: number): number {
     return this.shapes[index]?.walkerFocus?.side ?? Number.NaN;
   }
 
-  /** Meters per CSS pixel at which a spacewalk close-up (see walkerFocusOf) reaches `pixels` around its middle. */
+  /** Meters per CSS pixel at which a spacewalk close-up (see walkerFocusOf; one for a whole spacewalk, see frameSpacewalks) reaches `pixels` around its middle. */
   closeUpMetersPerPixel(index: number, pixels: number): number {
     const shape = this.shapes[index];
     if (!shape || pixels <= 0) return 0;
@@ -2851,8 +3051,20 @@ export class ShipModel {
     }
   }
 
+  /**
+   * Take this model's size, its glow's size and its turn at once on the next
+   * frame drawn, rather than easing to them: at a cut under a dissolve, where
+   * nothing is seen to move (see Stage.walkAtCut).
+   */
+  settle(): void {
+    this.settleNext = true;
+  }
+
   /** Pose the model for this frame. Returns false when nothing is drawn. */
   update(pose: ShipPose, context: PoseContext): boolean {
+    // Asked to settle (see settle): this frame, or as it is drawn again (put where it is then anyway).
+    const settle = this.settleNext;
+    this.settleNext = false;
     const index = pose.exists ? this.shapeAt(context.time) : -1;
     const shape = index >= 0 ? this.shapes[index] : undefined;
     if (
@@ -2946,7 +3158,7 @@ export class ShipModel {
     }
     shape.group.position.y = -pivot;
     // A spacewalk close-up centers between the craft and the figure.
-    const focus = shape.walkerFocus;
+    const focus = (this.shapes[context.focusShape ?? -1] ?? shape).walkerFocus;
     if (focus && context.focus > 0)
       this.spin.position.copy(focus.center).multiplyScalar(-context.focus);
     else this.spin.position.set(0, 0, 0);
@@ -2972,7 +3184,7 @@ export class ShipModel {
     _x.crossVectors(_y, _z).normalize();
     _basis.makeBasis(_x, _y, _z);
     _q.setFromRotationMatrix(_basis);
-    this.turnTo(_q, context, fresh);
+    this.turnTo(_q, context, fresh || settle);
     this.root.quaternion.copy(this.drawnTurn);
 
     // A cited roll (about the long axis) or tumble (end over end), plus any turn made while the clock was stopped.
@@ -2989,7 +3201,7 @@ export class ShipModel {
     // Apparent size: steady on screen, a little bigger for bigger stacks.
     const own = this.metersPerPixelOf(index, context);
     const wanted = context.metersPerPixel > 0 ? context.metersPerPixel : own;
-    if (context.snap || this.lastShape < 0 || this.metersPerPixel <= 0)
+    if (context.snap || settle || this.lastShape < 0 || this.metersPerPixel <= 0)
       this.metersPerPixel = wanted;
     else {
       const k = 1 - Math.exp(-context.dt / SIZE_SMOOTHING_SECONDS);
@@ -3003,7 +3215,7 @@ export class ShipModel {
     _y.multiplyScalar(shape.middle * scale);
     this.halo.position.copy(pose.position).add(_y);
     const haloPixels = Math.max(30, (shape.length / this.metersPerPixel) * 0.9 + 18);
-    if (context.snap || fresh || this.haloPixels <= 0) this.haloPixels = haloPixels;
+    if (context.snap || settle || fresh || this.haloPixels <= 0) this.haloPixels = haloPixels;
     else
       this.haloPixels +=
         (haloPixels - this.haloPixels) * (1 - Math.exp(-context.dt / SIZE_SMOOTHING_SECONDS));
@@ -3042,18 +3254,26 @@ export class ShipModel {
   /**
    * Parachutes open over CHUTE_OPEN_SECONDS of real time, growing out from
    * the capsule's apex; a drogue let go (the mains replace it) drifts off and
-   * shrinks away. At once when the model was not drawn last frame, on a jump
-   * in time, and under reduced motion.
+   * shrinks away; parachutes let go by a craft that has come down, with none
+   * to replace them, fade out where they are (see chuteLook). At once when
+   * the model was not drawn last frame, on a jump in time, and under reduced
+   * motion.
    */
   private openChutes(shape: Shape, context: PoseContext, fresh: boolean): void {
     this.chutesMoving = false;
     const snap = fresh || context.snap || context.reducedMotion;
+    const way: ChuteWay = CHUTES.some((name) => shape.change.parts.includes(name))
+      ? 'replaced'
+      : 'let-go';
+    let opacity = 1;
     for (const name of CHUTES) {
       const node = shape.parts.get(name);
       if (!node) continue;
       const wanted = node.visible ? 1 : 0;
       let level = this.chuteLevels.get(name) ?? wanted;
-      const step = context.dt / CHUTE_OPEN_SECONDS;
+      const going = level > wanted;
+      const step =
+        context.dt / (going && way === 'let-go' ? CHUTE_LET_GO_SECONDS : CHUTE_OPEN_SECONDS);
       if (snap) level = wanted;
       else if (level < wanted) level = Math.min(wanted, level + step);
       else level = Math.max(wanted, level - step);
@@ -3062,15 +3282,16 @@ export class ShipModel {
       if (level >= 1 && wanted === 1) continue;
       node.visible = level > 0.01;
       if (!node.visible) continue;
-      const e = ease(level);
-      const opening = wanted === 1;
+      const look = chuteLook(level, wanted === 1 ? 'opening' : way);
       // Grown about the apex, where the lines meet, so it comes out of the capsule.
-      const size = opening ? 0.15 + 0.85 * e : 0.4 + 0.6 * e;
       const apex = (node.userData['apex'] as number | undefined) ?? 0;
       const rest = node.userData['restY'] as number;
-      node.scale.setScalar((node.userData['restScale'] as number) * size);
-      node.position.y = rest + apex * (1 - size) + (opening ? 0 : (1 - e) * CHUTE_RELEASE_DRIFT);
+      node.scale.setScalar((node.userData['restScale'] as number) * look.size);
+      node.position.y = rest + apex * (1 - look.size) + look.rise;
+      opacity = Math.min(opacity, look.opacity);
     }
+    // The parachutes' materials are theirs alone (see Kit.canopy), so they fade without the capsule.
+    this.chuteFader.set(this.fade * opacity);
   }
 
   /** The meters per CSS pixel the model was last drawn at. */
@@ -3127,7 +3348,7 @@ export class ShipModel {
     // The gas gun goes with the spacewalker: kept while it fades out.
     if (walker === 1) this.walkerGun = parts.includes('gas-gun');
     const standing = parts.includes('standup-spacewalker') ? 1 : 0;
-    const hatch = walker === 1 || standing === 1 || parts.includes('open-hatch') ? 1 : 0;
+    const hatch = hatchOpenIn(parts) ? 1 : 0;
     const k =
       context.snap || context.reducedMotion ? 1 : 1 - Math.exp(-context.dt / WALKER_FADE_SECONDS);
     this.walkerLevel += (walker - this.walkerLevel) * k;
@@ -3212,23 +3433,9 @@ export class ShipModel {
     return out;
   }
 
-  /** The parts of `previous` that fall away at the change to `next` (not kept by another ship or left behind). */
+  /** The parts of `previous` that fall away at the change to `next` (see partsDropped). */
   private droppedAt(previous: Shape, next: Shape, out: VehiclePart[]): VehiclePart[] {
-    out.length = 0;
-    const parts = previous.change.parts;
-    const gone = (name: VehiclePart): boolean =>
-      !next.change.parts.includes(name) && !next.keptElsewhere.has(name);
-    for (let i = 0; i < parts.length; i += 1) {
-      const name = parts[i] as VehiclePart;
-      if (!gone(name)) continue;
-      const base = RIDES_WITH.get(name);
-      if (
-        FALLING_PARTS.has(name) ||
-        (base !== undefined && parts.includes(base) && gone(base) && FALLING_PARTS.has(base))
-      )
-        out.push(name);
-    }
-    return out;
+    return partsDropped(previous.change.parts, next.change.parts, next.keptElsewhere, out);
   }
 
   /** Within the launch stack: parts that came off drift away (stages back, the tower forward). */

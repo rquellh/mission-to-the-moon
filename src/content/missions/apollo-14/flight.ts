@@ -859,14 +859,33 @@ export const flight: FlightPlan = {
       role: 'lander',
       phases: [
         {
+          // Kitty Hawk's separation firing came at the undocking itself and
+          // changed its speed by only 0.8 feet per second (Lunar Orbit Phase
+          // table), so the two went on flying close together on one orbit
+          // until its circularization burn raised it away from Antares: drawn
+          // as flying beside Kitty Hawk. The Apollo 14 Flight Journal's
+          // transcript (Day 5, parts 2 and 3) has Roosa photographing Antares
+          // after undocking, Antares' crew seeing Kitty Hawk ahead of them,
+          // and Mitchell, just after the circularization burn, "when you
+          // burst into sunlight, you were right ahead of us." This plan gives
+          // no distance between them for this stretch; the scene draws them a
+          // little apart.
+          kind: 'station',
+          label: 'Beside Kitty Hawk',
+          start: UNDOCKING,
+          end: CIRC_IGNITION,
+          target: 'csm',
+        },
+        {
+          // It starts on the orbit the two shared, which it kept until
+          // powered descent.
           kind: 'orbit',
           label: 'Undocked',
           body: 'moon',
-          start: UNDOCKING,
+          start: CIRC_IGNITION,
           end: PDI,
           ...ORBIT_AFTER_UNDOCKING,
           sense: RETROGRADE,
-          from: 'csm',
           endFix: { longitude: cite(-1.57, trajectoryTable('Powered descent initiation')) },
         },
         {

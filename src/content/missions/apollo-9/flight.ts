@@ -60,7 +60,9 @@ import type { FlightPlan, OrbitSize, StateFix } from '../../../sim/types.ts';
  *   of its orbits, so where the two are relative to each other is our
  *   illustration (the report gives the greatest distance, 98 nautical
  *   miles, and Spider's place after the coelliptic firing, 10 nautical miles
- *   below and 82 behind). Its first orbit, before its own first firing, is
+ *   below and 82 behind). From undocking to the start of Gumdrop's
+ *   separation maneuver it keeps station beside Gumdrop (Table 3-I and
+ *   section 5.3.2). Its orbit after that, before its own first firing, is
  *   not published: it is drawn in the 127 by 122 orbit published for Gumdrop
  *   after the separation maneuver, which was a 5 ft/sec push straight down
  *   (Table 5-II) and so hardly changed the orbit's size. The two
@@ -298,6 +300,12 @@ const UNDOCKING = at(
   '092:39:36',
   sequence('First undocking', '3-5'),
   timeline('CSM/LM reported undocked.'),
+);
+/** The start of Gumdrop's small thruster firing that moved the two craft apart. */
+const SEPARATION = at(
+  '093:02:54',
+  sequence('Command and service module/lunar module separation', '3-5'),
+  timeline('CSM/LM separation maneuver ignition.'),
 );
 const SEPARATION_END = at(
   '093:03:03.5',
@@ -937,14 +945,29 @@ export const flight: FlightPlan = {
       role: 'lander',
       phases: [
         {
-          kind: 'orbit',
-          label: 'Undocked, beside Gumdrop',
-          body: 'earth',
+          // From undocking until Gumdrop's separation maneuver, the two kept
+          // station while Scott looked Spider over (the "undocking" event in
+          // story.ts; mission report section 5.3.2, page 5-12: "the required
+          // station keeping maneuvers were performed for an inspection of
+          // the lunar module"): drawn as flying beside Gumdrop. No distance
+          // between them is published for this stretch; the scene draws them
+          // a little apart.
+          kind: 'station',
+          label: 'Beside Gumdrop',
           start: UNDOCKING,
+          end: SEPARATION,
+          target: 'csm',
+        },
+        {
+          // It starts from Gumdrop's place, as any orbit after station
+          // keeping does.
+          kind: 'orbit',
+          label: 'Undocked, drifting away from Gumdrop',
+          body: 'earth',
+          start: SEPARATION,
           end: PHASING,
           ...AFTER_SEPARATION,
           sense: PROGRADE,
-          from: 'csm',
         },
         {
           kind: 'burn',

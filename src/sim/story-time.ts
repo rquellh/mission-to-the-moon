@@ -451,13 +451,28 @@ export function partsFromDocked(phases: readonly Phase[], k: number): boolean {
 }
 
 /**
+ * The longest a parting is held, in mission seconds: 40 minutes. A parting
+ * shorter than this is held to its end, as Eagle's 28 minutes beside Columbia
+ * are. A lander that stays longer beside the other ship (an hour or more on
+ * some landings; over six hours on Apollo 16, while an engine problem was
+ * looked at) is seen parting for its first 40 minutes, and the rest of the
+ * wait plays like any other stretch: held all through, two craft side by
+ * side would play for over a minute.
+ */
+export const PARTING_HOLD_MAX_MISSION_SECONDS = 2400;
+
+/**
  * A lander parting from the ship it was docked to, at one of the flight's
  * events, and then keeping station beside it. Both times are mission seconds.
  */
 export interface Parting {
   /** The event's time, when the two part. */
   readonly start: number;
-  /** When the station keeping ends and the two go their own ways. */
+  /**
+   * When the clock stops holding the two: the end of the station keeping, when
+   * they go their own ways, or PARTING_HOLD_MAX_MISSION_SECONDS after the
+   * event if that is sooner.
+   */
   readonly end: number;
 }
 
@@ -478,8 +493,10 @@ export function partingsAtEvents(
     if (ship.role !== 'lander') continue;
     ship.phases.forEach((phase, k) => {
       const start = elapsedToSeconds(phase.start.value);
-      if (partsFromDocked(ship.phases, k) && isEvent(start))
-        partings.push({ start, end: elapsedToSeconds(phase.end.value) });
+      if (partsFromDocked(ship.phases, k) && isEvent(start)) {
+        const end = elapsedToSeconds(phase.end.value);
+        partings.push({ start, end: Math.min(end, start + PARTING_HOLD_MAX_MISSION_SECONDS) });
+      }
     });
   }
   return partings;
@@ -498,11 +515,28 @@ export function closesToDocked(phases: readonly Phase[], k: number): boolean {
 }
 
 /**
+ * The longest a docking's final approach is held, in mission seconds: its
+ * last 40 minutes, as long as a parting's hold (see
+ * PARTING_HOLD_MAX_MISSION_SECONDS) and for the same reason. An approach
+ * shorter than this is held all through, as Eagle's 16 minutes closing in on
+ * Columbia are. A lander that closes in for longer (Apollo 17's ascent stage,
+ * which has no published end of braking, closes in for 81 minutes from its
+ * last burn) is seen closing in for its last 40, and the time before plays
+ * like any other stretch: held all through, two small craft and the Moon
+ * behind them would play for about 17 story seconds, a near-still frame.
+ */
+export const APPROACH_HOLD_MAX_MISSION_SECONDS = PARTING_HOLD_MAX_MISSION_SECONDS;
+
+/**
  * The final approach to a docking at one of the flight's events, in mission
  * seconds: the two craft closing in, or flying side by side, until they dock.
  */
 export interface Approach {
-  /** When the final approach begins (see approachesAtEvents). */
+  /**
+   * When the clock starts holding the two (see approachesAtEvents): when the
+   * final approach begins, or APPROACH_HOLD_MAX_MISSION_SECONDS before the
+   * docking if that is later.
+   */
   readonly start: number;
   /** The event's time, when the two dock. */
   readonly end: number;
@@ -517,7 +551,8 @@ export interface Approach {
  * terminal phase finalize, ends). It begins no earlier than the event before
  * the docking: when an event already marks that moment or a later one
  * (Gemini 8's station keeping), the approach already plays as a stretch of
- * its own. The story clock gives each its own stretch, held to a calm pace
+ * its own. And it is held for its last APPROACH_HOLD_MAX_MISSION_SECONDS at
+ * most. The story clock gives each its own stretch, held to a calm pace
  * (see storyKeyTimes), so the two are seen closing in.
  */
 export function approachesAtEvents(
@@ -534,7 +569,10 @@ export function approachesAtEvents(
       const alongside = phase.kind === 'rendezvous' ? phase.alongside : undefined;
       const begins = elapsedToSeconds((alongside ?? phase.start).value);
       const eventBefore = Math.max(...eventTimes.filter((event) => event < end - 1e-6));
-      approaches.push({ start: Math.max(begins, eventBefore), end });
+      approaches.push({
+        start: Math.max(begins, eventBefore, end - APPROACH_HOLD_MAX_MISSION_SECONDS),
+        end,
+      });
     });
   }
   return approaches;
@@ -553,12 +591,14 @@ export interface StoryKeys {
 /**
  * What a flight's story clock is built from: the path's two ends and every
  * event, so each stretch between two events plays for a watchable length.
- * One more key for each parting (see partingsAtEvents): the end of its
- * station keeping, so the two flying side by side play as their own stretch
- * rather than the first moments of a long one. (Other station keeping adds
- * no key: as keys, it would lengthen some flights by 10 to 34 seconds.) And
+ * One more key for each parting (see partingsAtEvents): its end (the end of
+ * its station keeping, or PARTING_HOLD_MAX_MISSION_SECONDS on), so the two
+ * flying side by side play as their own stretch rather than the first
+ * moments of a long one. (Other station keeping adds no key: as keys, it
+ * would lengthen some flights by 10 to 34 seconds.) And
  * one for each docking at an event (see approachesAtEvents): the start of
- * its final approach, so the two closing in play as their own stretch rather
+ * its final approach (or APPROACH_HOLD_MAX_MISSION_SECONDS before the
+ * docking), so the two closing in play as their own stretch rather
  * than the last moments of a long one. Both stretches are held to a calm
  * pace, so the two craft stay drawn. With them come the craft's turning
  * (see turnsOf), which tells the clock how fast it may go where.

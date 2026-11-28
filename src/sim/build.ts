@@ -1523,9 +1523,10 @@ export function buildFlightPath(plan: FlightPlan): FlightPath & { report: BuildR
   /**
    * The fall from retrofire: an ellipse in `plane` whose high point is at
    * the middle of the burn (radius ra) and which reaches the entry
-   * interface at its time. The entry interface is placed in the direction
-   * `entry`, or, when `apoapsis` is given (a published retrofire position),
-   * the high point is placed there.
+   * interface at its time, or a kilometer below the high point when that
+   * is under the entry interface. The entry interface is placed in the
+   * direction `entry`, or, when `apoapsis` is given (a published retrofire
+   * position), the high point is placed there.
    */
   function planFall(
     ship: ShipState,
@@ -1536,7 +1537,16 @@ export function buildFlightPath(plan: FlightPlan): FlightPath & { report: BuildR
     toward: { entry: Readonly<Vec3> } | { apoapsis: Readonly<Vec3> },
   ): Fall {
     const tMid = (ship.starts[i + 1]! + ship.ends[i + 1]!) / 2;
-    const r = target.radius;
+    // A craft can be below the entry interface already at retrofire
+    // (Gemini 3's perigee was lowered to 84 km, under 400,000 feet). No
+    // fall from there reaches the entry interface: the search below would
+    // close on a circle at the craft's own height, and whether rounding
+    // left e at zero or a hair below it put the fall's high point at the
+    // entry point or on the far side of Earth. That hung on the last bit of
+    // the craft's height, which browsers and Node work out differently. So
+    // such a fall ends a kilometer below where it begins instead: e stays
+    // above zero, and the craft does not climb during retrofire.
+    const r = Math.min(target.radius, ra - 1);
     const steepest = 0.3 * r;
     const shallowest = r * (1 - 1e-7);
     let dt = target.entryTime - tMid;

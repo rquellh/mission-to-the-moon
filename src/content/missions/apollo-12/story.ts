@@ -15,10 +15,24 @@
  * Section 2.0). Liftoff itself came 0.68 seconds later.
  *
  * Unit conversions in the text (nautical miles to miles and kilometers, feet
- * to meters, pounds to kilograms) and Eastern times worked out from GMT are
- * our arithmetic on the cited values. So is writing durations of a minute or
+ * to meters, pounds to kilograms, feet per second to miles and kilometers per
+ * hour, miles to kilometers) and Eastern times worked out from GMT are our
+ * arithmetic on the cited values. So is writing durations of a minute or
  * more as minutes and seconds: the source's 341.3 seconds is "5 minutes
- * 41.3 seconds" here.
+ * 41.3 seconds" here, its 717.0-second powered descent "11 minutes 57.0
+ * seconds", its 434-second ascent from the Moon "7 minutes 14 seconds", and
+ * its 130.32-second burn for home "2 minutes 10.32 seconds".
+ * So are two short spans between cited times: "about 5 minutes" from the
+ * ascent stage's jettison (147:59:31.6) to Yankee Clipper's separation
+ * firing (148:04:30.9), and "less than a minute" from the drogue parachutes
+ * (244:30:39.7) to the main parachutes (244:31:30.2).
+ *
+ * Who did what in the turnaround and docking on the way out, the docking and
+ * parting in lunar orbit, and the return comes from NASA's "50 Years Ago"
+ * articles by John Uri. Their times are rounded and are not used. The
+ * crew's words are quoted from NASA's technical air-to-ground transcript,
+ * whose times are days, hours, minutes and seconds from range zero
+ * (07 04 41 07 is 172:41:07).
  *
  * The flight path itself (orbits, burns, landing and splashdown points) is
  * described in flight.ts, not here.
@@ -117,6 +131,24 @@ function pinpoint(what: string): Citation {
   return { source: 'nasa-apollo-12-pinpoint-mission', locator: what };
 }
 
+/** One of NASA's "50 Years Ago" articles on Apollo 12, by John Uri. */
+function fiftyYearsAgo(
+  article:
+    | 'apollo-12-nasa-return-to-the-moon'
+    | 'apollo-12-nasa-journey-home'
+    | 'apollo-12-nasa-three-more-like-before',
+  what: string,
+): Citation {
+  return { source: article, locator: what };
+}
+
+/** A line of NASA's Apollo 12 technical air-to-ground transcript, by tape, page, and PDF page. */
+function transcript(place: string): Citation {
+  return { source: 'apollo-12-technical-transcript', locator: place };
+}
+
+const JOURNEY_HOME = '"50 Years Ago: Apollo 12 – The Journey Home"';
+
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-12/. */
 function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
   return {
@@ -141,6 +173,7 @@ export const story: Mission = {
   name: 'Apollo 12',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -453,6 +486,49 @@ export const story: Mission = {
       view: 'earth',
       keyMoment: true,
     },
+    {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:42.4',
+      utc: '1969-11-14T16:24:42Z',
+      text: {
+        short:
+          "The rocket's giant first stage shuts down and falls away. The second stage lights its engines and keeps Apollo 12 climbing.",
+        more: 'The first stage, called the S-IC, shut down its engines less than three minutes after liftoff and separated a moment later, and the second stage, the S-II, ignited. Within the next minute, the second stage dropped its aft interstage and the launch escape tower was jettisoned. The first stage fell into the Atlantic Ocean about 9 minutes after launch, 365.2 nautical miles (about 420 miles, or 676 kilometers) from the launch site.',
+      },
+      citations: [
+        timeline('S-IC outboard engine cutoff.'),
+        timeline('S-IC/S-II separation command.'),
+        timeline('S-II ignition.'),
+        sequence('S-IC/S-II separation', '5-1'),
+        timeline('S-II aft interstage jettisoned.'),
+        sequence('Launch escape tower jettison', '5-1'),
+        summary('Ascent Phase'),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:11:43.91',
+      utc: '1969-11-14T16:33:43Z',
+      text: {
+        short:
+          'The second stage drops away, and the third stage pushes Apollo 12 into orbit around Earth. The crew checks the spacecraft with extra care after the lightning.',
+        more: 'The second stage shut down and separated about 9 minutes 13 seconds after launch, and the third stage, the S-IVB, took over. It shut down 11 minutes 33.91 seconds after launch, and Apollo 12 was in Earth orbit ten seconds later, 100.1 by 97.8 nautical miles up (about 115 by 113 miles, or 185 by 181 kilometers). Because of the two lightning strikes, the checks of the spacecraft in orbit were made with extra care.',
+      },
+      citations: [
+        timeline('S-II outboard engine cutoff.'),
+        timeline('S-II maximum Earth-fixed velocity. S-II/S-IVB separation command.'),
+        timeline('S-IVB 1st burn cutoff.'),
+        timeline('Earth orbit insertion; S-IVB 1st burn maximum Earth-fixed velocity.'),
+        summary('Ascent Phase'),
+        summary('Earth Orbit Phase'),
+      ],
+      view: 'earth',
+    },
 
     /* --------------------------- To the Moon -------------------------- */
     {
@@ -497,6 +573,59 @@ export const story: Mission = {
       discrepancy:
         "The Apollo by the Numbers Apollo 12 Timeline and Earth Orbit Phase table give ignition at 002:47:22.80 and a 341.14-second burn (5 minutes 41.14 seconds). We follow the Mission Report's Tables 5-III and 5-IV: 2:47:22.7 and 341.3 seconds.",
       view: 'journey',
+    },
+    {
+      id: 'transposition-docking',
+      title: 'Turning around to dock with Intrepid',
+      chapter: 'outbound',
+      elapsed: '003:26:53.3',
+      utc: '1969-11-14T19:48:53Z',
+      text: {
+        short:
+          "Yankee Clipper separates from the rocket, turns around, and docks with the lunar module Intrepid, which rode inside the rocket's top stage.",
+        more: 'About 3 hours 18 minutes after launch, Yankee Clipper separated from the S-IVB stage. Richard Gordon turned it around and slowly guided it in to dock with Intrepid, still attached to the S-IVB, at 3 hours 26 minutes. On the way in, Conrad radioed, "I got an awful pretty looking Intrepid sitting out the window here, gang. We\'ll go get her." The crew sent television of the docking to Earth. This move is called transposition and docking.',
+      },
+      citations: [
+        timeline('CSM separated from S-IVB.'),
+        timeline('CSM docked with LM/S-IVB.'),
+        sequence('S-IVB/command and service module separation', '5-1'),
+        sequence('Translunar docking', '5-1'),
+        summary('Translunar Phase'),
+        nmc(
+          'csm',
+          'Mission Profile: "The CSM separated from the S-IVB stage containing the LM 25 minutes later, turned around and docked with the LM"',
+        ),
+        fiftyYearsAgo(
+          'apollo-12-nasa-return-to-the-moon',
+          '"Gordon turned Yankee Clipper around and slowly guided it to a docking with the LM Intrepid still attached to the top of the S-IVB"; "completing the Transposition and Docking maneuver"',
+        ),
+        transcript(
+          'Tape 3/1, page 23 (PDF page 26): CDR, "I got an awful pretty looking Intrepid sitting out the window here, gang. We\'ll go get her." at 00 03 20 25',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Intrepid free',
+      chapter: 'outbound',
+      elapsed: '004:13:00.9',
+      utc: '1969-11-14T20:35:00Z',
+      text: {
+        short:
+          'With Intrepid docked to its nose, Yankee Clipper backs away from the rocket stage and pulls Intrepid free. Now the two spacecraft fly on together.',
+        more: "The crew pressurized Intrepid, and 4 hours 13 minutes after launch the two spacecraft were released from the S-IVB as Gordon backed Yankee Clipper away, pulling Intrepid out with it. The S-IVB then moved out of Apollo 12's way. Because of the lightning, Conrad and Bean went into Intrepid earlier than planned, about 7 hours 20 minutes after launch, to make sure it had not been harmed. The checks showed its systems were satisfactory.",
+      },
+      citations: [
+        timeline('CSM/LM ejected from S-IVB.'),
+        sequence('Spacecraft ejection', '5-2'),
+        summary('Translunar Phase'),
+        fiftyYearsAgo(
+          'apollo-12-nasa-return-to-the-moon',
+          '"After the docking, the crew pressurized the LM before Gordon backed away from the third stage, extracting the LM in the process"; "The S-IVB performed an evasive maneuver to ensure it wouldn\'t interfere with Apollo 12"',
+        ),
+      ],
+      view: 'spacecraft',
     },
     {
       id: 'lunar-orbit-insertion',
@@ -571,6 +700,33 @@ export const story: Mission = {
       ),
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'powered-descent',
+      title: 'Powered descent begins',
+      chapter: 'landing',
+      elapsed: '110:20:38.1',
+      utc: '1969-11-19T06:42:38Z',
+      text: {
+        short:
+          "Intrepid fires its descent engine to begin the final, 12-minute drop to the Moon's surface.",
+        more: "The descent engine fired 110 hours 20 minutes after launch, with Intrepid 7.96 nautical miles (about 9.2 miles, or 14.7 kilometers) above the Moon, and burned for 11 minutes 57.0 seconds, until 1.1 seconds before touchdown. Less than two minutes after it started, Mission Control sent the crew a corrected landing point, which they entered into Intrepid's computer.",
+      },
+      citations: [
+        timeline('LM powered descent engine ignition.'),
+        timeline('LM powered descent engine cutoff.'),
+        timeline('LM landing site correction initiated.'),
+        timeline('LM landing site correction entered.'),
+        sequence('Powered descent initiation', '5-2'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        report(
+          '4.2.1, Preparation for Powered Descent',
+          '4-5',
+          59,
+          '"a downrange landing point correction of 4200 feet was transmitted to the crew and inserted into the guidance computer approximately 1.5 minutes after ignition for powered descent"',
+        ),
+      ],
+      view: 'moon',
     },
     {
       id: 'landing',
@@ -703,30 +859,197 @@ export const story: Mission = {
       utc: '1969-11-20T14:25:47Z',
       text: {
         short:
-          "Intrepid's top half launches off the Moon and catches up with Yankee Clipper. Later, the empty top half is crashed into the Moon on purpose, so the moonquake detector the crew left behind can feel it.",
-        more: 'The ascent engine fired 142 hours 3 minutes after launch, after 31 hours 31 minutes 11.6 seconds on the surface, and Intrepid docked with Yankee Clipper at 145 hours 36 minutes. Once the crew and samples were aboard, the ascent stage was cast off and steered by remote control into the Moon about 40 nautical miles (74 kilometers) from the landing site. The seismometer felt strong shaking for more than half an hour: the first moonquake made on purpose and recorded. About a day later, after 45 trips around the Moon, Yankee Clipper fired its main engine at 172 hours 27 minutes to head home.',
+          "Intrepid's top half launches off the Moon, leaving its bottom half behind in the Ocean of Storms.",
+        more: 'The ascent engine fired 142 hours 3 minutes after launch, after 31 hours 31 minutes 11.6 seconds on the surface. The burn lasted 7 minutes 14 seconds, 1.2 seconds longer than planned, and put Intrepid in orbit around the Moon at 142 hours 10 minutes.',
       },
       citations: [
         timeline('LM lunar liftoff ignition (LM APS).'),
-        timeline('CSM/LM docked.'),
-        timeline('LM ascent stage jettisoned.'),
-        timeline('Transearth injection ignition (SPS).'),
+        timeline('LM ascent stage orbit insertion.'),
         sequence('Lunar lift-off', '5-2'),
         summary('Lunar Orbit/Lunar Surface Phase'),
+        nmc(
+          'lm',
+          'Lunar Module Spacecraft and Subsystems: "The descent stage served as a platform for launching the ascent stage and was left behind on the Moon"',
+        ),
+      ],
+      view: 'moon',
+    },
+    {
+      id: 'docking',
+      title: 'Back together',
+      chapter: 'return',
+      elapsed: '145:36:20.2',
+      utc: '1969-11-20T17:58:20Z',
+      text: {
+        short:
+          'Intrepid catches up with Yankee Clipper and the two spacecraft dock. Conrad and Bean move back into Yankee Clipper with Gordon.',
+        more: 'After several engine firings to catch up, the last a 38.0-second firing at 145 hours 19 minutes, Intrepid docked with Yankee Clipper 145 hours 36 minutes after launch, about three and a half hours after leaving the Moon. The two had been apart for 37 hours 42 minutes 17.9 seconds. Gordon sent color television of the docking to Mission Control.',
+      },
+      citations: [
+        timeline('LM terminal phase finalize ignition.'),
+        timeline('CSM/LM docked.'),
+        sequence('Lunar orbit docking', '5-2'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        fiftyYearsAgo(
+          'apollo-12-nasa-journey-home',
+          '"Gordon relayed color TV views of the docking to Mission Control. Their independent flights had lasted 37 hours and 42 minutes."',
+        ),
+      ],
+      discrepancy: `${NMC_DIFFERS} lunar module gives docking at 17:58:22 UT. Apollo by the Numbers gives 17:58:20 GMT (145:36:20.2), agreeing with the Mission Report's 145:36:20, which we follow.`,
+      view: 'spacecraft',
+    },
+    {
+      id: 'ascent-stage-jettison',
+      title: 'Letting Intrepid go',
+      chapter: 'return',
+      elapsed: '147:59:31.6',
+      utc: '1969-11-20T20:21:31Z',
+      text: {
+        short:
+          "With the crew and Moon samples safely in Yankee Clipper, the astronauts let go of Intrepid's top half. Controllers on Earth then steer it down to crash into the Moon.",
+        more: 'The crew moved the Moon samples, cameras, and film into Yankee Clipper. Conrad and Bean took off their spacesuits in Intrepid before moving them across, to keep Moon dust out of Yankee Clipper, and Gordon put things they no longer needed into Intrepid. The ascent stage was cast off 147 hours 59 minutes after launch, and a 5.4-second firing about 5 minutes later moved Yankee Clipper away from it. Steered by remote control, it hit the Moon at 149 hours 55 minutes, about 40 nautical miles (74 kilometers) east-southeast of the landing site. The seismometer the crew had left on the Moon felt strong shaking for more than half an hour: the first moonquake made on purpose and recorded.',
+      },
+      citations: [
+        timeline('LM ascent stage jettisoned.'),
+        timeline('LM ascent stage separation maneuver ignition.'),
+        timeline('LM ascent stage impact on lunar surface.'),
+        sequence('Ascent stage jettison', '5-2'),
+        sequence('Ascent stage impact', '5-2'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        fiftyYearsAgo(
+          'apollo-12-nasa-journey-home',
+          '"including all the lunar samples, cameras, and film. Conrad and Bean decided to remove their spacesuits in Intrepid and then transfer them across in an attempt to minimize contaminating Yankee Clipper with lunar dust. Gordon transferred some unneeded items to be jettisoned in Intrepid."',
+        ),
         report(
           '5.0, Trajectory',
           '5-8',
           90,
           '"The spacecraft impacted approximately 40 miles east-southeast of the Apollo landing site"',
         ),
+        pinpoint('Mission Highlights: "strong signals lasted for more than a half hour"'),
         nmc(
           'lm',
           'Mission Profile: "the LM was jettisoned at 20:21:30 and intentionally crashed into the Moon ... creating the first recorded artificial moonquake"',
         ),
-        pinpoint('Mission Highlights: "strong signals lasted for more than a half hour"'),
       ],
-      discrepancy: `${NMC_DIFFERS} lunar module gives docking at 17:58:22 UT. Apollo by the Numbers gives 17:58:20 GMT (145:36:20.2), agreeing with the Mission Report's 145:36:20, which we follow. Apollo by the Numbers puts the impact 39 nautical miles from the landing site; the Mission Report says approximately 40.`,
-      view: 'moon',
+      discrepancy: `${NMC_DIFFERS} lunar module gives the jettison as 20:21:30 UT. Apollo by the Numbers gives 20:21:31 GMT (147:59:31.6), agreeing with the Mission Report's 147:59:32, which we follow. Apollo by the Numbers puts the impact at 149:55:17.7, 39 nautical miles from the landing site; the Mission Report gives 149:55:16 (Table 5-I) and approximately 40 miles, which we follow. NASA's ${JOURNEY_HOME} says the seismometer recorded signals for nearly one hour; NASA's "Apollo 12: The Pinpoint Mission" says strong signals lasted for more than half an hour, which we follow.`,
+      view: 'spacecraft',
+    },
+    {
+      id: 'transearth-injection',
+      title: 'Heading home',
+      chapter: 'return',
+      elapsed: '172:27:16.81',
+      utc: '1969-11-21T20:49:16Z',
+      text: {
+        short:
+          'Behind the Moon, Yankee Clipper fires its main engine for about two minutes to leave lunar orbit and head back to Earth.',
+        more: 'On their last day around the Moon, the crew photographed it with a long lens, including places where later crews might land. The firing, transearth injection, began 172 hours 27 minutes after launch and lasted 2 minutes 10.32 seconds. Apollo 12 had circled the Moon 45 times over 88 hours 58 minutes 11.52 seconds. Coming out from behind the Moon, Conrad radioed, "Hello, Houston. Apollo 12\'s en route home," and the crew soon sent television of the Moon shrinking behind them.',
+      },
+      citations: [
+        timeline('Transearth injection ignition (SPS).'),
+        timeline('Transearth injection cutoff.'),
+        sequence('Transearth injection maneuver', '5-2'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        fiftyYearsAgo(
+          'apollo-12-nasa-journey-home',
+          '"The primary activity for their remaining time around the Moon consisted of photographing potential landing sites for future Apollo missions"; "On their 45th revolution, they went around to the Moon\'s backside for the last time as they fired the SPS for the 2-minute and 10-second Trans Earth Injection (TEI) burn"',
+        ),
+        transcript(
+          'Tape 111/2, page 863 (PDF page 864): CDR, "Hello, Houston. Apollo 12\'s en route home." at 07 04 41 07',
+        ),
+      ],
+      view: 'journey',
+    },
+    {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'return',
+      elapsed: '244:07:20.1',
+      utc: '1969-11-24T20:29:20Z',
+      text: {
+        short:
+          'Shortly before reaching Earth, the crew lets go of the service module. Only the cone-shaped command module will come home.',
+        more: "The service module carried the main engine and most of the supplies, including oxygen, water, and fuel. It was cast off 244 hours 7 minutes after launch, 4,245 miles (6,832 kilometers) above Earth, and the command module turned to point its heat shield forward. The service module's thrusters were then fired until their fuel ran out, which was meant to send it skipping off the atmosphere into a high orbit. No one saw it or picked it up on radar afterward; it was believed to have become unstable during the firing and probably came down before it could be detected.",
+      },
+      citations: [
+        timeline('CM/SM separation.'),
+        sequence('Command module/service module separation', '5-2'),
+        summary('Recovery'),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems: the Service Module "carried most of the consumables (oxygen, water, helium, fuel cells, and fuel) and the main propulsion system"; Command Module: "The CM was a conical pressure vessel"',
+        ),
+        fiftyYearsAgo(
+          'apollo-12-nasa-three-more-like-before',
+          '"At an altitude of 4,245 miles, the CM separated from the Service Module and rotated to point its heatshield into the direction of flight."',
+        ),
+      ],
+      discrepancy: `${NMC_DIFFERS} command and service module gives the separation as 20:29:21 UT. Apollo by the Numbers gives 20:29:20 GMT (244:07:20.1), agreeing with the Mission Report's 244:07:20, which we follow.`,
+      view: 'spacecraft',
+    },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'return',
+      elapsed: '244:22:19.09',
+      utc: '1969-11-24T20:44:19Z',
+      text: {
+        short:
+          "Yankee Clipper reaches the top of Earth's atmosphere moving at about 24,600 miles per hour (39,600 kilometers per hour). The air begins to slow it down.",
+        more: "Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up, which Yankee Clipper reached 244 hours 22 minutes after launch, after a coast home from the Moon of 71 hours 52 minutes 52.0 seconds. Hot gases around the spacecraft blocked radio contact for about four minutes. The crew felt a peak of 6.57 g, about six and a half times their normal weight. A heat shield made of ablative material covered the command module's base.",
+      },
+      citations: [
+        timeline('Entry.'),
+        sequence('Entry interface', '5-2'),
+        summary('Recovery'),
+        table(
+          'Entry, Splashdown, and Recovery',
+          'Apollo 12 column: Earth Entry, GET, Velocity (ft/sec), and Maximum g rows',
+          ABTN_ENTRY,
+        ),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems, Command Module: "The base of the CM consisted of a heat shield made of brazed stainless steel honeycomb filled with a phenolic epoxy resin as an ablative material"',
+        ),
+        fiftyYearsAgo(
+          'apollo-12-nasa-three-more-like-before',
+          '"At an altitude of 400,000 feet, Yankee Clipper now travelling at 24,625 miles per hour encountered the first tendrils of Earth\'s atmosphere. About four minutes of radio blackout followed as ionized gases created by the heat of reentry surrounded the spacecraft."',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'return',
+      elapsed: '244:30:39.7',
+      utc: '1969-11-24T20:52:39Z',
+      text: {
+        short:
+          'Two small drogue parachutes open as Yankee Clipper falls toward the Pacific Ocean. Less than a minute later, three big main parachutes open.',
+        more: 'At about 24,000 feet, the command module threw off the cover on its top, and the two drogue parachutes opened 244 hours 30 minutes after launch. Bean called, "Got drogues, Houston." The three main parachutes, 83 feet (25.4 meters) across, opened at about 10,000 feet, and Conrad reported, "Three gorgeous, beautiful chutes." The recovery ship, USS Hornet, already had the spacecraft on radar.',
+      },
+      citations: [
+        timeline('Drogue parachute deployed'),
+        timeline('Main parachute deployed.'),
+        timeline('Radar contact with CM established by recovery ship.'),
+        table('Entry, Splashdown, and Recovery', 'Apollo 12 column: Recovery Ship row', ABTN_ENTRY),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems, Command Module: the forward compartment held "the three 25.4 m diameter main parachutes, two 5 m drogue parachutes"',
+        ),
+        fiftyYearsAgo(
+          'apollo-12-nasa-three-more-like-before',
+          '"At an altitude of about 24,000 feet, the spacecraft jettisoned its apex cover, followed by the deployment of the two drogue parachutes"; "At 10,000 feet, the three main 83-foot diameter orange and white parachutes deployed"',
+        ),
+        transcript(
+          'Tape 157/2, page 1064 (PDF page 1065): LMP, "Got drogues, Houston." at 10 04 30 44; and CDR, "There go the mains. ... Three gorgeous, beautiful chutes." at 10 04 31 33',
+        ),
+      ],
+      discrepancy:
+        'NASA\'s "Three More Like Before" article quotes Conrad as saying "Three gorgeous beautiful chutes." We quote NASA\'s technical air-to-ground transcript.',
+      view: 'earth',
     },
     {
       id: 'splashdown',

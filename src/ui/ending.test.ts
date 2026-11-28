@@ -80,13 +80,16 @@ async function finishExploring(
   return mounted;
 }
 
-/** Longer than any trip between two tour stops takes. */
+/**
+ * Longer than any trip between two stops of Gemini 3's tour takes, with the
+ * moment a stop rests after a part falls away.
+ */
 const A_WHOLE_TRIP = 16;
 
-/** Take Gemini 3's six-stop tour to its last stop and press Finish. */
+/** Take Gemini 3's twelve-stop tour to its last stop and press Finish. */
 async function atTheEndOfTheGemini3Tour(): Promise<MountedMission> {
   const mounted = await mountMission('gemini-3', { start: 'tour' });
-  for (let stop = 2; stop <= 6; stop += 1) {
+  for (let stop = 2; stop <= 12; stop += 1) {
     await mounted.user.click(screen.getByRole('button', { name: 'Next' }));
     mounted.frames.advance(A_WHOLE_TRIP);
   }

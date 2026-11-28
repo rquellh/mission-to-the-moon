@@ -33,6 +33,17 @@
  * meters to feet, feet per second to miles per hour) are our arithmetic on
  * the cited values, rounded to the digits the source gives.
  *
+ * "Entering the atmosphere" rests on the onboard computer's state at about
+ * 400,000 feet (Supplemental Report 5, re-entry report, Table I), which
+ * flight.ts uses as the start of entry; its T_E, 92,170.375 seconds, is
+ * 25:36:10.375 (flight.ts says why T_E is read as time from lift-off, and
+ * why the table's speed is read as measured against the turning Earth). Our
+ * arithmetic: 20 minutes 12 seconds is that time less the chronology's
+ * retrofire, 25:15:58; 400,000 feet is 121.92 kilometers and 75.76 miles;
+ * 24,389.179 feet per second is 16,629 miles per hour and 26,762 kilometers
+ * per hour, written "about 16,600" and "about 26,800" in the short text.
+ * "400K" in the transcript is read as 400,000 feet (our reading).
+ *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
@@ -144,6 +155,7 @@ export const story: Mission = {
   name: 'Gemini 6A',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -388,6 +400,27 @@ export const story: Mission = {
       ),
       view: 'earth',
       keyMoment: true,
+    },
+    {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:39',
+      text: {
+        short:
+          "The rocket's first stage falls away. The second stage fires its engine and keeps climbing toward orbit.",
+        more: '"Staging," Schirra called 2 minutes 39 seconds after liftoff, and the capsule communicator answered, "Roger. Staging." The second stage\'s engine pushed on toward orbit. "She looks like a dream," Schirra said, and a few seconds later, "I saw some flash in that stage."',
+      },
+      citations: [
+        transcript('00:02:39, command pilot', 'Staging.', 2),
+        transcript('00:02:41, capsule communicator', 'Roger. Staging.', 2),
+        transcript('00:03:10, command pilot', 'Roger. She looks like a dream.', 2),
+        transcript('00:03:15, command pilot', 'I saw some flash in that stage.', 2),
+        supplemental(
+          'Ascent report, section 2.1, "Gimbal Angle and Attitude Error Behavior" (page 3, PDF page 9): "After staging, this signal changed abruptly to -1.5°, reflecting the Stage II engine thrust alignment. The signal remained at this approximate level until SECO."',
+        ),
+      ],
+      view: 'earth',
     },
     {
       id: 'in-orbit',
@@ -858,8 +891,8 @@ export const story: Mission = {
       utc: '1965-12-16T14:53:24Z',
       text: {
         short:
-          'Four small rockets fire to slow Gemini 6A down, and it starts falling out of orbit toward the Atlantic Ocean.',
-        more: '"Really a good job, Frank and Jim. We\'ll see you on the beach," Schirra told the Gemini 7 crew. He turned the spacecraft blunt end first, the equipment section at the back was cast off, and retrofire, the engine firing that starts the trip home, followed automatically as Houston counted down to zero. About two minutes later the crew reported that the section that had held the retrorockets was gone too.',
+          'Four small rockets fire to slow Gemini 6A down, and it starts falling out of orbit toward the Atlantic Ocean. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: '"Really a good job, Frank and Jim. We\'ll see you on the beach," Schirra told the Gemini 7 crew. He turned the spacecraft blunt end first, the equipment section at the back was cast off, and retrofire, the engine firing that starts the trip home, followed automatically as Houston counted down to zero. About two minutes later, at 25 hours 18 minutes 12 seconds, the crew reported that the section that had held the retrorockets was gone too.',
       },
       citations: [
         chronologyTable('A', '"G.E.T. to retrofire (hr; min; sec)" row, 25:15:58'),
@@ -874,6 +907,7 @@ export const story: Mission = {
           "Hawaii, we're all clean and Reentry Attitude now.",
           123,
         ),
+        transcript('25:18:02, capsule communicator', 'Very good. Advise retrojett.', 123),
         nmc(
           'Spacecraft description, Reentry section: "The retrorockets consisted of four spherical-case polysulfide ammonium perchlorate solid-propellant motors mounted near the center of the reentry adaptor module"',
         ),
@@ -884,6 +918,29 @@ export const story: Mission = {
       ],
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'coming-home',
+      elapsed: '025:36:10.375',
+      text: {
+        short:
+          "Gemini 6A drops back into Earth's atmosphere, about 76 miles (122 kilometers) up. It is moving at about 16,600 miles per hour (26,800 kilometers per hour).",
+        more: 'Gemini 6A passed about 400,000 feet (76 miles, or 122 kilometers) 20 minutes 12 seconds after retrofire. There the onboard computer measured its speed against the turning Earth as 24,389.179 feet per second, about 16,629 miles per hour, on a path tilted only 1.422 degrees below level. Shortly before, Houston had radioed, "Gemini VI, your 400K time is good": the time worked out for when the spacecraft would pass 400,000 feet. The entry into the atmosphere went as planned.',
+      },
+      citations: [
+        supplemental(
+          'Re-entry report, Table I "(S/C 6) (T_E = 92170.375 sec)" (page 2, PDF page 61), telemetry ("T/M") row: "V_E" 24389.179 fps, "γ" -1.422°; T_E read as time from lift-off (Discussion, page 3, PDF page 62: "the TRS time T_E ... and the elapsed time from lift-off at which retro-fire occurred"), and the reconstruction "terminates below an altitude of 400,000 feet" (page 2)',
+        ),
+        chronologyTable('A', '"G.E.T. to retrofire (hr; min; sec)" row, 25:15:58'),
+        transcript('25:34:22, capsule communicator', 'Gemini VI, your 400K time is good.', 126),
+        transcript('25:22:33, command pilot', 'Do you have a time for 400K?', 125),
+        spirit(
+          '"After a nominal entry into the Earth\'s atmosphere, the spacecraft deployed first its drogue parachute"',
+        ),
+      ],
+      view: 'earth',
     },
     {
       id: 'parachutes',

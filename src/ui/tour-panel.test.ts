@@ -1,10 +1,10 @@
 /**
- * The guided tour in the moment card, on Gemini 3's six stops: where the
- * tour is, the trip to the next stop, Skip, the ways out, and the tour
- * handing over to the end of the flight (whose own details are in
- * ending.test.ts). How long a trip takes and when the camera moves
- * belong to the tour itself (src/app/tour.test.ts); here the frames only
- * carry each trip to its end.
+ * The guided tour in the moment card, on Gemini 3's twelve stops, one at
+ * each of its events: where the tour is, the trip to the next stop, Skip,
+ * the ways out, and the tour handing over to the end of the flight (whose
+ * own details are in ending.test.ts). How long a trip takes and when the
+ * camera moves belong to the tour itself (src/app/tour.test.ts); here the
+ * frames only carry each trip to its end.
  */
 import { describe, expect, it } from 'vitest';
 import { copy } from '../content/copy.ts';
@@ -15,10 +15,14 @@ import {
   sound,
   within,
   type Frames,
+  type MountedMission,
   type User,
 } from '../test/test-utils.ts';
 
-/** Longer than any trip between two stops takes. */
+/**
+ * Longer than any trip between two stops of Gemini 3's or Gemini 8's tour
+ * takes, with the moment a stop rests after a part falls away.
+ */
 const A_WHOLE_TRIP = 16;
 
 const theCard = (): HTMLElement => screen.getByRole('region', { name: 'What is happening' });
@@ -35,7 +39,7 @@ describe('the tour panel', () => {
       await mountMission('gemini-3', { start: 'tour' });
 
       const panel = within(theCard()).getByRole('region', { name: 'Guided tour' });
-      expect(panel).toHaveTextContent('Stop 1 of 6');
+      expect(panel).toHaveTextContent('Stop 1 of 12');
       expect(within(panel).getByRole('button', { name: 'Back' })).toBeDisabled();
       expect(within(panel).getByRole('button', { name: 'Next' })).toHaveFocus();
       expect(
@@ -57,7 +61,8 @@ describe('the tour panel', () => {
       expect(screen.getByRole('region', { name: 'Liftoff' })).toBeVisible();
       await travelToNextStop(user, frames);
 
-      expect(screen.getByRole('region', { name: 'The first orbit change' })).toBeVisible();
+      // The second stop: the rocket's first stage falls away.
+      expect(screen.getByRole('region', { name: 'First stage falls away' })).toBeVisible();
       expect(within(theCard()).getByRole('button', { name: 'Tell me more' })).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -72,7 +77,7 @@ describe('the tour panel', () => {
 
       await user.click(within(panel).getByRole('button', { name: 'Next' }));
 
-      expect(panel).toHaveTextContent('On the way to Stop 2 of 6');
+      expect(panel).toHaveTextContent('On the way to Stop 2 of 12');
       expect(within(panel).getByRole('button', { name: 'Skip to this stop' })).toHaveTextContent(
         'Skip',
       );
@@ -81,13 +86,15 @@ describe('the tour panel', () => {
         within(theCard()).getByRole('heading', { level: 3, name: 'Liftoff' }),
       ).toBeInTheDocument();
 
+      // The trip is over once the first stage has fallen away, a moment after the second
+      // stop's event.
       frames.advance(A_WHOLE_TRIP);
 
-      expect(panel).toHaveTextContent('Stop 2 of 6');
+      expect(panel).toHaveTextContent('Stop 2 of 12');
       expect(panel).not.toHaveTextContent('On the way to');
       expect(within(panel).getByRole('button', { name: 'Next' })).toBeEnabled();
       expect(
-        within(theCard()).getByRole('heading', { level: 3, name: 'The first orbit change' }),
+        within(theCard()).getByRole('heading', { level: 3, name: 'First stage falls away' }),
       ).toBeInTheDocument();
     });
 
@@ -99,7 +106,7 @@ describe('the tour panel', () => {
 
       await user.click(within(panel).getByRole('button', { name: 'Skip to this stop' }));
 
-      expect(panel).toHaveTextContent('Stop 2 of 6');
+      expect(panel).toHaveTextContent('Stop 2 of 12');
       expect(panel).not.toHaveTextContent('On the way to');
       expect(within(panel).getByRole('button', { name: 'Next' })).toHaveFocus();
     });
@@ -111,16 +118,17 @@ describe('the tour panel', () => {
       await user.click(screen.getByRole('button', { name: 'Back' }));
       frames.advance(A_WHOLE_TRIP);
 
-      expect(screen.getByRole('region', { name: 'Guided tour' })).toHaveTextContent('Stop 1 of 6');
+      expect(screen.getByRole('region', { name: 'Guided tour' })).toHaveTextContent('Stop 1 of 12');
       expect(
         within(theCard()).getByRole('heading', { level: 3, name: 'Liftoff' }),
       ).toBeInTheDocument();
     });
 
     it("offers a game's Play button at a stop, and holds it back on the way, even on the stop just left", async () => {
-      // Gemini 8's tour starts at the target's launch, before its own liftoff, which has a game.
+      // Gemini 8's tour starts at the target's launch, three stops before its own liftoff,
+      // which has a game.
       const { user, frames } = await mountMission('gemini-8', { start: 'tour' });
-      await travelToNextStop(user, frames);
+      for (let stop = 2; stop <= 4; stop += 1) await travelToNextStop(user, frames);
       expect(within(theCard()).getByRole('heading', { level: 3 })).toHaveTextContent('Liftoff');
       expect(within(theCard()).getByRole('button', { name: 'Play: Fly to orbit' })).toBeVisible();
 
@@ -276,9 +284,21 @@ describe('the tour panel', () => {
   describe('fast forward', () => {
     const thePanel = (): HTMLElement => screen.getByRole('region', { name: 'Guided tour' });
 
+    /**
+     * Gemini 3's tour set off from its third stop, "In orbit", for its fourth, "The first
+     * orbit change": nearly a whole orbit, on which the clock runs fast enough for the
+     * scene's fast forward, as it never does on the trips before, through the climb to orbit.
+     */
+    async function onTheWayToTheFirstOrbitChange(): Promise<MountedMission> {
+      const mounted = await mountMission('gemini-3', { start: 'tour' });
+      for (let stop = 2; stop <= 3; stop += 1) await travelToNextStop(mounted.user, mounted.frames);
+      expect(within(theCard()).getByRole('heading', { level: 3 })).toHaveTextContent('In orbit');
+      await mounted.user.click(within(thePanel()).getByRole('button', { name: 'Next' }));
+      return mounted;
+    }
+
     it('says "Fast forward" on a trip while the clock runs fast, then counts the orbits', async () => {
-      const { user, director } = await mountMission('gemini-3', { start: 'tour' });
-      await user.click(within(thePanel()).getByRole('button', { name: 'Next' }));
+      const { director } = await onTheWayToTheFirstOrbitChange();
 
       director.setFastForward(true);
 
@@ -286,7 +306,7 @@ describe('the tour panel', () => {
       expect(mark).toBeVisible();
       expect(mark).toHaveTextContent(/^Fast forward$/);
       expect(mark).toHaveAttribute('title', copy.timeline.fastForwardHint);
-      expect(thePanel()).toHaveTextContent('On the way to Stop 2 of 6');
+      expect(thePanel()).toHaveTextContent('On the way to Stop 4 of 12');
 
       director.setFastForwardLaps(1.5);
       expect(mark).toHaveTextContent(/^Fast forward 1 orbit$/);
@@ -302,13 +322,12 @@ describe('the tour panel', () => {
       director.setFastForward(true);
       director.setFastForwardLaps(3.5);
 
-      expect(thePanel()).toHaveTextContent('Stop 1 of 6');
+      expect(thePanel()).toHaveTextContent('Stop 1 of 12');
       expect(within(thePanel()).queryByText('Fast forward')).not.toBeInTheDocument();
     });
 
     it('goes when the clock slows down again, on the same trip', async () => {
-      const { user, director } = await mountMission('gemini-3', { start: 'tour' });
-      await user.click(within(thePanel()).getByRole('button', { name: 'Next' }));
+      const { director } = await onTheWayToTheFirstOrbitChange();
       director.setFastForward(true);
       director.setFastForwardLaps(4.1);
       expect(within(thePanel()).getByText('4 orbits')).toBeVisible();
@@ -316,36 +335,35 @@ describe('the tour panel', () => {
       director.setFastForward(false);
 
       expect(within(thePanel()).queryByText('Fast forward')).not.toBeInTheDocument();
-      expect(thePanel()).toHaveTextContent('On the way to Stop 2 of 6');
+      expect(thePanel()).toHaveTextContent('On the way to Stop 4 of 12');
     });
 
     it('goes when the trip arrives', async () => {
-      const { user, director, frames } = await mountMission('gemini-3', { start: 'tour' });
-      await user.click(within(thePanel()).getByRole('button', { name: 'Next' }));
+      const { director, frames } = await onTheWayToTheFirstOrbitChange();
       director.setFastForward(true);
       director.setFastForwardLaps(2.3);
       expect(within(thePanel()).getByText('2 orbits')).toBeVisible();
 
       frames.advance(A_WHOLE_TRIP);
 
-      expect(thePanel()).toHaveTextContent('Stop 2 of 6');
+      expect(thePanel()).toHaveTextContent('Stop 4 of 12');
       expect(thePanel()).not.toHaveTextContent('On the way to');
       expect(within(thePanel()).queryByText('Fast forward')).not.toBeInTheDocument();
     });
   });
 
   describe('the ending', () => {
-    /** Tour Gemini 3 to its last stop. */
+    /** Tour Gemini 3 to its last stop, the twelfth, "Molly Brown comes aboard". */
     async function atTheLastStop(): Promise<{ user: User; frames: Frames }> {
       const { user, frames } = await mountMission('gemini-3', { start: 'tour' });
-      for (let stop = 2; stop <= 6; stop += 1) await travelToNextStop(user, frames);
+      for (let stop = 2; stop <= 12; stop += 1) await travelToNextStop(user, frames);
       return { user, frames };
     }
 
     it('reads Finish on the last stop, then steps aside for the end of the flight', async () => {
       const { user } = await atTheLastStop();
       const panel = screen.getByRole('region', { name: 'Guided tour' });
-      expect(panel).toHaveTextContent('Stop 6 of 6');
+      expect(panel).toHaveTextContent('Stop 12 of 12');
 
       await user.click(within(panel).getByRole('button', { name: 'Finish' }));
 
@@ -383,7 +401,7 @@ describe('the tour panel', () => {
 
       expect(screen.queryByRole('region', { name: 'That’s the flight!' })).not.toBeInTheDocument();
       const panel = screen.getByRole('region', { name: 'Guided tour' });
-      expect(panel).toHaveTextContent('Stop 1 of 6');
+      expect(panel).toHaveTextContent('Stop 1 of 12');
       expect(within(panel).getByRole('button', { name: 'Next' })).toHaveFocus();
     });
 
@@ -428,7 +446,9 @@ describe('the tour panel', () => {
   describe('leaving', () => {
     it('leaves the tour where it is and gives the card Play and Controls back', async () => {
       const { user, frames } = await mountMission('gemini-3', { start: 'tour', wide: true });
-      await travelToNextStop(user, frames);
+      // On to the third stop, "In orbit", which rests on its own event (the second rests a
+      // moment after it, once the first stage has fallen away).
+      for (let stop = 2; stop <= 3; stop += 1) await travelToNextStop(user, frames);
 
       await user.click(screen.getByRole('button', { name: 'Exit tour' }));
 
@@ -437,7 +457,7 @@ describe('the tour panel', () => {
       expect(within(theCard()).getByRole('button', { name: 'Play' })).toHaveFocus();
       await user.click(within(theCard()).getByRole('button', { name: 'Controls' }));
       const timeline = screen.getByRole('region', { name: 'Timeline' });
-      expect(within(timeline).getByText('01:33:00')).toBeVisible();
+      expect(within(timeline).getByText('00:05:54')).toBeVisible();
       expect(within(timeline).getByRole('button', { name: 'Next event' })).toBeEnabled();
     });
   });

@@ -4,6 +4,7 @@ import {
   type Mission,
   type MissionEvent,
 } from '../content/types.ts';
+import { TURN_AROUND_STORY_SECONDS } from '../content/vehicle-types.ts';
 import type { Parting } from '../sim/story-time.ts';
 import { stillBetween, type Stay } from '../sim/surface.ts';
 import type { Director, Player } from './contract.ts';
@@ -44,6 +45,13 @@ export interface TourOptions {
    * DROP_REST_STORY_SECONDS).
    */
   drops?: readonly number[];
+  /**
+   * The mission seconds of each event at which a ship turns end for end, or
+   * leaves the craft it was docked to (see turnsAtEvents in drops.ts). An
+   * every-event tour's stop there rests just after it, once the turn has
+   * played (see TURN_AROUND_STORY_SECONDS), as it does for a part let go.
+   */
+  turns?: readonly number[];
   /**
    * Where the craft the story follows rests on a surface (see staysOnSurface
    * in src/sim/surface.ts). An every-event tour turns straight from one stop
@@ -322,7 +330,11 @@ export interface StyleRules {
    * leave the camera where it is, so a visitor's drag stays.
    */
   viewOnTrips: boolean;
-  /** True when a stop where a craft lets go of a part rests just after it (see DROP_REST_STORY_SECONDS). */
+  /**
+   * True when a stop where a craft lets go of a part, turns end for end, or
+   * leaves the craft it was docked to rests just after it (see
+   * DROP_REST_STORY_SECONDS and TourOptions.turns).
+   */
   showsDrops: boolean;
   /**
    * True when Next and Back turn straight to the next page, with the clock
@@ -732,7 +744,10 @@ export class Tour {
    * Mission seconds where the clock rests at a stop whose event is at
    * `eventSeconds` (`eventStory` in story seconds): the event itself, or for
    * a parting a little after it (see PARTING_REST_STORY_SECONDS), and on an
-   * every-event tour for a part let go too (see DROP_REST_STORY_SECONDS).
+   * every-event tour for a part let go too (see DROP_REST_STORY_SECONDS), or
+   * for a turn end for end or a craft leaving the craft it was docked to
+   * (see TourOptions.turns): the longer of the two where both are at the
+   * event, no later than PARTING_REST_MAX_SHARE of the way to the next stop.
    */
   private restFor(eventSeconds: number, eventStory: number): number {
     const at = (time: number): boolean => Math.abs(time - eventSeconds) < 1e-6;
@@ -743,18 +758,24 @@ export class Tour {
       const after = Math.min(PARTING_REST_STORY_SECONDS, PARTING_REST_MAX_SHARE * besideStory);
       return this.player.story.toElapsed(eventStory + after);
     }
-    if (this.rules.showsDrops && this.options.drops?.some(at)) {
+    const drop = this.options.drops?.some(at) === true;
+    const turn = this.options.turns?.some(at) === true;
+    if (this.rules.showsDrops && (drop || turn)) {
       const next =
         this.stopStories.find((story) => story > eventStory + SAME_STORY_SECONDS) ??
         this.player.story.duration;
-      const after = Math.min(DROP_REST_STORY_SECONDS, PARTING_REST_MAX_SHARE * (next - eventStory));
+      const rest = Math.max(
+        drop ? DROP_REST_STORY_SECONDS : 0,
+        turn ? TURN_AROUND_STORY_SECONDS : 0,
+      );
+      const after = Math.min(rest, PARTING_REST_MAX_SHARE * (next - eventStory));
       if (after > SAME_STORY_SECONDS) return this.player.story.toElapsed(eventStory + after);
     }
     return eventSeconds;
   }
 
   /**
-   * At a parting's event (or a part let go): hold the clock still there, so
+   * At a parting's event (or a part let go, or a turn): hold the clock still there, so
    * the two craft are seen docked once the camera has settled, then play on
    * to the rest point (see PARTING_HOLD_SECONDS). The tour is still
    * traveling throughout (`phase`), so Next skips to the rest point, but it

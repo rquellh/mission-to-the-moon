@@ -67,17 +67,24 @@ export const EXTRAS = [
 ] as const;
 
 /**
- * The guided tour the tests take: Gemini 6A, named by its first three stops,
- * and how many it makes in all. Its first trip is one of the shortest of any
- * tour, which keeps the test quick.
+ * The guided tour the tests take: Gemini 6A's, which stops at every event
+ * of its story (src/content/missions/gemini-6a/story.ts), named by its first
+ * three stops, and how many it makes in all.
+ *
+ * Its first trip, from liftoff to the first stage falling away, is long
+ * enough for a Skip to be seen to arrive at once (TourPanelPage.skipTrip):
+ * over 5 seconds to the event, then a hold there and a rest just after,
+ * once the stage has gone. Its second, from that rest into orbit, is the
+ * shortest of the tour, about 4 seconds, which keeps the wait for a trip
+ * that arrives by itself quick. Every later trip takes 4.5 seconds or more.
  */
 export const TOUR = {
   mission: 'gemini-6a',
-  stopCount: 10,
+  stopCount: 21,
   stops: [
     { id: 'liftoff', title: 'Liftoff, at last' },
+    { id: 'first-stage-falls-away', title: 'First stage falls away' },
     { id: 'in-orbit', title: 'In orbit, far behind' },
-    { id: 'bright-star', title: 'A bright star ahead' },
   ],
 } as const;
 

@@ -697,17 +697,54 @@ export const flight: FlightPlan = {
       role: 'lander',
       phases: [
         {
+          // The two undocked and separated at once, with a 1-foot-per-second
+          // firing (Apollo by the Numbers, Lunar Orbit Phase table, "CSM/LM
+          // separation initiated" and "cutoff" rows, 107:47:56 to
+          // 107:47:59.4), and then shared one orbit, looking each other
+          // over, until America's circularization firing about an hour and
+          // a half later (the "undocking" event in story.ts, and the sources
+          // on this phase's end): drawn as flying beside America. No
+          // distance between them is published for this stretch; the scene
+          // draws them a little apart.
+          kind: 'station',
+          label: 'Beside America',
+          start: at('107:47:56', lunarOrbitTable('CSM/LM separation initiated')),
+          end: {
+            value: '109:17:28.92',
+            citations: [
+              lunarOrbitTable('CSM orbit circularization ignition'),
+              {
+                source: 'nasa-apollo-17-lands',
+                locator:
+                  'Paragraph on landing day: after the undocking, "For the next hour and a half, the crews visually inspected each other\'s spacecraft and found everything in working order. Evans fired the SPS engine for 3.8 seconds to circularize his spacecraft\'s orbit"',
+              },
+              {
+                source: 'apollo-17-mission-report',
+                locator:
+                  'Section 10.6.3, "Lunar Module Activation Checkout" (printed page 10-9, PDF page 155): "Undocking and separation were completed on time. Following separation, the lunar module crew visually tracked the command and service module as it maneuvered for landmark tracking over the landing site"',
+                url: MISSION_REPORT,
+              },
+            ],
+          },
+          target: 'csm',
+        },
+        {
+          // It starts on America's orbit, which it kept until its own
+          // descent orbit insertion firing. No fix is given at its end:
+          // Table 3-III's longitude at that firing's ignition (-165.78) comes
+          // only 5 minutes 13 seconds after America's at its circularization
+          // (-149.17), where this phase starts, and the drawn orbit would
+          // have to run 2.65% fast to meet both (more than the 1.5% the
+          // tests allow). The firing's blend into the descent orbit, whose
+          // start is fixed at -166.77 (Table 3-III, "Second descent orbit
+          // insertion, Cutoff"), takes up the difference.
           kind: 'orbit',
           label: 'Undocked',
           body: 'moon',
-          start: at('107:47:56', lunarOrbitTable('CSM/LM separation initiated')),
+          start: at('109:17:28.92', lunarOrbitTable('CSM orbit circularization ignition')),
           end: at('109:22:42', lunarOrbitTable('LM 2 nd descent orbit insertion ignition')),
           ...AT_UNDOCKING,
           sense: RETROGRADE,
-          from: 'csm',
-          endFix: {
-            longitude: cite(-165.78, trajectoryTable('Second descent orbit insertion, Ignition')),
-          },
         },
         {
           // Challenger's own thrusters lowered its orbit's low point for

@@ -337,22 +337,22 @@ it('sets off for the next stop, and arrives when the trip is over', async () => 
 
   await user.click(within(panel).getByRole('button', { name: 'Next' }));
 
-  expect(panel).toHaveTextContent('On the way to Stop 2 of 6');
+  expect(panel).toHaveTextContent('On the way to Stop 2 of 12');
   expect(within(panel).getByRole('button', { name: 'Skip to this stop' })).toHaveTextContent(
     'Skip',
   );
 
   frames.advance(A_WHOLE_TRIP);
 
-  expect(panel).toHaveTextContent('Stop 2 of 6');
+  expect(panel).toHaveTextContent('Stop 2 of 12');
   expect(panel).not.toHaveTextContent('On the way to');
   expect(within(panel).getByRole('button', { name: 'Next' })).toBeEnabled();
 });
 ```
 
-Draw "enough" frames (`A_WHOLE_TRIP` is 16 seconds, longer than any trip of a key-moments tour) and check where things ended up. A stop where two craft part (Apollo 11's "Eagle undocks") takes longer: after its trip the clock holds on the event and plays on to rest just after it, up to 22 seconds in all.
+Draw "enough" frames (`A_WHOLE_TRIP` is 16 seconds, longer than any trip of Gemini 3's or Gemini 8's tour, with the rest after a dropped part) and check where things ended up. A stop where two craft part (Apollo 11's "Eagle undocks") takes longer: after its trip the clock holds on the event and plays on to rest just after it, up to 22 seconds in all.
 
-A flight's tour has one of two styles (the mission's `tour` field; see `TourStyle` in `src/content/types.ts`). Apollo 11's is every-event: 25 stops, the Ship view throughout, trips of up to about 23 seconds, and page turns on the surface. Every other flight's is key-moments. To test key-moments behaviour on Apollo 11's content, mount it with that style: `mountMission('apollo-11', { start: 'tour', story: (mission) => ({ ...mission, tour: 'key-moments' }) })`. How long a trip takes, its easing, and when the camera moves are the tour's own tests (`src/app/tour.test.ts`); an interface test never measures them.
+A tour has one of two styles (the mission's `tour` field; see `TourStyle` in `src/content/types.ts`). Every flight's is every-event: a stop at each event (Apollo 11 has 25, Gemini 3 has 12), the Ship view throughout, a rest after a part falls away, trips of up to 30 seconds, and page turns on the surface. No flight takes the key-moments style any more, but the tour still knows it. To test key-moments behaviour on a flight's content, mount it with that style: `mountMission('apollo-11', { start: 'tour', story: (mission) => ({ ...mission, tour: 'key-moments' }) })`. How long a trip takes, its easing, and when the camera moves are the tour's own tests (`src/app/tour.test.ts`); an interface test never measures them.
 
 ### Sound: `sound`
 
@@ -525,7 +525,7 @@ The data is the real content. Pick missions that differ in the way the test need
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A Moon flight with two craft, a landing, recordings, call signs        | `apollo-11`, `apollo-17`                                                                                                                                                                                                       |
 | Earth orbit, two craft, an event before liftoff, a spin, no call signs | `gemini-8`                                                                                                                                                                                                                     |
-| A short tour (6 stops), one craft                                      | `gemini-3`                                                                                                                                                                                                                     |
+| A short tour (12 stops), one craft                                     | `gemini-3`                                                                                                                                                                                                                     |
 | Sources borrowed from other missions                                   | `gemini-7` (from Gemini 6A and Gemini 8)                                                                                                                                                                                       |
 | A Moon flight with no landing, one craft                               | `apollo-8`                                                                                                                                                                                                                     |
 | A memorial page                                                        | `apollo-1` (opened from the mission list)                                                                                                                                                                                      |
@@ -533,7 +533,7 @@ The data is the real content. Pick missions that differ in the way the test need
 | The end of a flight                                                    | `apollo-11` with `event: 'splashdown'` (the last moment, at the end of the clock: Finish shows); `gemini-8` (suggests the docking and the rockets); `gemini-3` (no crew patch)                                                 |
 | The end of a run in an extra ("Up next")                               | `apollo-11` with `event: 'liftoff'` and "Play" (from a flight: back to Apollo 11; the picks are the stages and the landing sites); the docking opened from the list (Fly Gemini 8; the picks are Fly to orbit and the rockets) |
 
-Assert with the content's own words, written out: `'The Eagle has landed'`, `'Stop 1 of 6'`, `'102:45:39'`. When the test passes text in (a no-3D note), take it from `copy` (`src/content/copy.ts`) as the site does.
+Assert with the content's own words, written out: `'The Eagle has landed'`, `'Stop 1 of 12'`, `'102:45:39'`. When the test passes text in (a no-3D note), take it from `copy` (`src/content/copy.ts`) as the site does.
 
 Do not loop an interface test over all 21 missions. A rule every mission must keep is a content test, once, in `src/sim/test/all-missions.test.ts`.
 
@@ -1139,7 +1139,7 @@ frames.advance(2);
 expect(document.getElementById('tour')?.dataset['phase']).toBe('stopped');
 
 // CORRECT - what the panel says
-expect(panel).toHaveTextContent('Stop 2 of 6');
+expect(panel).toHaveTextContent('Stop 2 of 12');
 expect(panel).not.toHaveTextContent('On the way to');
 ```
 

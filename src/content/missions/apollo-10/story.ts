@@ -19,6 +19,13 @@
  * more as minutes and seconds: the source's 356.1 seconds is "5 minutes
  * 56.1 seconds" here.
  *
+ * Two durations in the text are our differences of two timeline times:
+ * the 4 minutes 28 seconds without radio during entry (communication
+ * blackout from 191:49:12 to 191:53:40) and the 47 seconds from the
+ * drogue parachutes (191:57:18.0) to the main parachutes (191:58:05).
+ * "Nearly seven times their normal weight" is our reading of the 6.78 g
+ * peak.
+ *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
@@ -131,6 +138,7 @@ export const story: Mission = {
   name: 'Apollo 10',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -355,6 +363,57 @@ export const story: Mission = {
       view: 'earth',
       keyMoment: true,
     },
+    {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:42.31',
+      utc: '1969-05-18T16:51:42Z',
+      text: {
+        short:
+          "The rocket's giant first stage shuts down and falls away. The second stage fires its engines to keep climbing.",
+        more: 'The first stage, called the S-IC, shut down its engines at 2 minutes 41.63 seconds on the mission clock and separated a moment later. The second stage, the S-II, ignited at 2 minutes 44.05 seconds. At 3 minutes 12.3 seconds the second stage dropped its aft interstage, and at 3 minutes 17.8 seconds the launch escape tower was cast off. The spent first stage fell into the Atlantic Ocean 348.80 nautical miles (about 401 miles, or 646 kilometers) from the launch site.',
+      },
+      citations: [
+        timeline('S-IC outboard engine cutoff.'),
+        timeline('S-IC/S-II separation command.'),
+        timeline('S-II ignition.'),
+        timeline('S-II aft interstage jettisoned.'),
+        timeline('Launch escape tower jettisoned.'),
+        sequence('S-IC outboard engine cutoff'),
+        sequence('Launch escape tower jettison'),
+        summary('Ascent Phase'),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:11:53.76',
+      utc: '1969-05-18T17:00:53Z',
+      text: {
+        short:
+          'About 12 minutes after liftoff, Apollo 10 is circling Earth. The crew checks the spacecraft before heading for the Moon.',
+        more: 'The second stage shut down at 9 minutes 12.64 seconds on the mission clock and dropped away, and the third stage, the S-IVB, ignited at 9 minutes 16.81 seconds. It shut down at 11 minutes 43.76 seconds, only 0.23 feet per second slower and 0.08 nautical miles lower than planned. Ten seconds later Apollo 10 was in an orbit 100.32 by 99.71 nautical miles above Earth (about 115 miles, or 185 kilometers).',
+      },
+      citations: [
+        timeline('S-II outboard engine cutoff.'),
+        timeline('S-II maximum Earth-fixed velocity. S-II/S-IVB separation command.'),
+        timeline('S-IVB 1st burn ignition.'),
+        timeline('S-IVB 1st burn cutoff command.'),
+        timeline('Earth orbit insertion.'),
+        sequence('Parking orbit insertion'),
+        table(
+          'Apollo 10 Earth Orbit Phase',
+          '"Earth orbit insertion" row, Apogee and Perigee (n mi)',
+          `${ABTN}Apollo_10e_Earth_Orbit_Phase.htm`,
+        ),
+        summary('Ascent Phase'),
+        summary('Earth Orbit Phase'),
+      ],
+      view: 'earth',
+    },
 
     /* --------------------------- To the Moon -------------------------- */
     {
@@ -366,18 +425,13 @@ export const story: Mission = {
       text: {
         short:
           "After one and a half trips around Earth, the rocket's third stage fires again and sends Apollo 10 on its way to the Moon.",
-        more: 'Apollo 10 first circled Earth about 115 miles (185 kilometers) up while the crew checked the spacecraft. Then the third stage, the S-IVB, fired again for translunar injection, the engine firing that leaves Earth orbit for the Moon. It began at 2 hours 33 minutes 27.52 seconds on the mission clock and ended at 2 hours 39 minutes 10.58 seconds. Ten seconds later Apollo 10 was moving at 35,562.96 feet per second, about 24,250 miles per hour (39,020 kilometers per hour).',
+        more: 'The third stage, the S-IVB, fired again for translunar injection, the engine firing that leaves Earth orbit for the Moon. It began at 2 hours 33 minutes 27.52 seconds on the mission clock and ended at 2 hours 39 minutes 10.58 seconds. Ten seconds later Apollo 10 was moving at 35,562.96 feet per second, about 24,250 miles per hour (39,020 kilometers per hour).',
       },
       citations: [
         timeline('S-IVB 2nd burn ignition.'),
         timeline('S-IVB 2nd burn cutoff.'),
         timeline('Translunar injection.'),
         sequence('S-IVB ignition (translunar injection)'),
-        table(
-          'Apollo 10 Earth Orbit Phase',
-          '"Earth orbit insertion" row, Apogee and Perigee (n mi)',
-          `${ABTN}Apollo_10e_Earth_Orbit_Phase.htm`,
-        ),
         table('Translunar Injection', '"GET" and "Space-Fixed Velocity (ft/sec)" rows', ABTN_TLI),
         summary('Earth Orbit Phase'),
       ],
@@ -392,11 +446,10 @@ export const story: Mission = {
       text: {
         short:
           "Charlie Brown separates from the rocket's third stage, turns around, and docks nose to nose with Snoopy, the lunar module, which rode on top of the stage under a cover.",
-        more: 'The command and service module separated from the third stage at 3 hours 2 minutes 42.4 seconds on the mission clock and docked with the lunar module at 3 hours 17 minutes 37 seconds. Color television showed the docking to people on Earth. At 3 hours 56 minutes 25.7 seconds the docked spacecraft pulled Snoopy free of the stage, which was then sent past the Moon and into orbit around the Sun.',
+        more: 'The command and service module separated from the third stage at 3 hours 2 minutes 42.4 seconds on the mission clock and docked with the lunar module at 3 hours 17 minutes 37 seconds. Color television showed the docking to people on Earth.',
       },
       citations: [
         timeline('CSM separated from S-IVB (ignition).'),
-        timeline('CSM/LM ejected from S-IVB.'),
         sequence('First docking'),
         report(
           '6.3, Translunar Injection and Separation',
@@ -414,6 +467,38 @@ export const story: Mission = {
       ],
       discrepancy:
         'The Apollo by the Numbers Apollo 10 Timeline and mission summary give the docking as 003:17:36.0. We follow the Mission Report (Table 3-I and Section 6.3), 3:17:37.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Snoopy free',
+      chapter: 'outbound',
+      elapsed: '003:56:25.7',
+      utc: '1969-05-18T20:45:25Z',
+      text: {
+        short:
+          "With Snoopy docked to its nose, Charlie Brown pulls away from the rocket's third stage. Now the two spacecraft fly on to the Moon together.",
+        more: "The docked spacecraft were released from the S-IVB at 3 hours 56 minutes 25.7 seconds on the mission clock, while television showed the scene on Earth. A short firing of Charlie Brown's main engine at 4 hours 39 minutes moved them away from the stage. On a command from the ground, the S-IVB then vented its leftover propellants, which sent it past the Moon and into orbit around the Sun.",
+      },
+      citations: [
+        timeline('CSM/LM ejected from S-IVB.'),
+        timeline('CSM SPS evasive maneuver ignition.'),
+        sequence('Spacecraft ejection'),
+        sequence('Spacecraft separation maneuver'),
+        summary('Translunar Phase'),
+        report(
+          '3.0, Mission Description',
+          '3-1',
+          12,
+          '"the spacecraft were ejected from the S-IVB at about 4 hours. A separation maneuver using the service propulsion system was then performed, and residual propellants were propulsively vented to place the S-IVB into a solar orbit"',
+        ),
+        report(
+          '6.3, Translunar Injection and Separation',
+          '6-2',
+          43,
+          '"The spacecraft were ejected normally and then separated from the S-IVB by a small service propulsion maneuver at 4:39:10. The S-IVB was then placed into a solar orbit, as in Apollo 8, by propulsively venting the residual propellants through the engine"',
+        ),
+      ],
       view: 'spacecraft',
     },
 
@@ -558,6 +643,44 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'terminal-phase',
+      title: 'Closing in on Charlie Brown',
+      chapter: 'lunar-orbit',
+      elapsed: '105:22:55.58',
+      utc: '1969-05-23T02:11:55Z',
+      text: {
+        short:
+          'Snoopy fires its small thrusters to start the last part of its chase. The push puts it on a path that climbs up to meet Charlie Brown.',
+        more: "This firing, called terminal phase initiation, came at 105 hours 22 minutes 55.58 seconds on the mission clock, about 2 minutes later than the time worked out before the rendezvous. It lasted 16.50 seconds and raised Snoopy's orbit to 58.3 by 46.8 nautical miles (about 67 by 54 miles, or 108 by 87 kilometers). It was so accurate that the two small corrections after it were each less than 2 feet per second. Snoopy then braked behind the Moon, out of contact with Earth.",
+      },
+      citations: [
+        timeline('Terminal phase initiation ignition.'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('Midcourse correction (lunar orbit).'),
+        timeline('Braking maneuver.'),
+        sequence('Terminal phase initiation'),
+        table(
+          'Apollo 10 Lunar Orbit Phase',
+          '"LM terminal phase initiation ignition" and "LM terminal phase initiation cutoff" rows',
+          ABTN_LUNAR_ORBIT,
+        ),
+        summary('Lunar Orbit Phase'),
+        {
+          source: 'apollo-10-mission-report',
+          locator:
+            'Table 6-IV, "Lunar Orbit Maneuver Summary" (page 6-11, PDF page 52), "Terminal phase initiation" row: lunar module reaction control, 105:22:55.6, 16.5 seconds, 24.1 ft/sec, 58.3 by 46.8 miles',
+          url: MISSION_REPORT,
+        },
+        report(
+          '4.1, Trajectory',
+          '4-2',
+          25,
+          '"The lunar module initiated the terminal phase at 105:22:55.6, or about 2 minutes later than the targeted value calculated before the rendezvous", "The terminal phase initiation solution and execution were very accurate, as evidenced by the two midcourse maneuvers of less than 2 ft/sec for each", and "The braking maneuvers were performed behind the moon"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'redocking',
       title: 'Back together',
       chapter: 'lunar-orbit',
@@ -566,13 +689,48 @@ export const story: Mission = {
       text: {
         short:
           'After a long chase around the Moon, Snoopy catches up with Charlie Brown, and Young docks the two spacecraft. "Snoopy and Charlie Brown are hugging each other," Stafford says.',
-        more: 'Snoopy used the same series of engine firings a crew coming up from the Moon would use to catch the command module. Docking came at 106 hours 22 minutes 2 seconds on the mission clock, 8 hours 10 minutes 5 seconds after the two had parted; at times they had been up to 390 miles apart. Stafford and Cernan moved back into Charlie Brown with their film, and at 108 hours 24 minutes 36 seconds the crew let Snoopy go. Its ascent engine was then fired by remote control for 4 minutes 9.0 seconds, until its propellant ran out, sending it out of lunar orbit and into orbit around the Sun.',
+        more: 'Snoopy used the same series of engine firings a crew coming up from the Moon would use to catch the command module. Docking came at 106 hours 22 minutes 2 seconds on the mission clock, 8 hours 10 minutes 5 seconds after the two had parted; at times they had been up to 390 miles apart. Stafford and Cernan moved back into Charlie Brown with their film.',
       },
       citations: [
         timeline('CSM/LM docked.'),
+        timeline('CDR and LMP entered CM.'),
+        sequence('Second docking', '3-4'),
+        summary('Lunar Orbit Phase'),
+        report(
+          '3.0, Mission Description',
+          '3-2',
+          13,
+          '"docking was performed from the command module an hour later"',
+        ),
+        lunarOrbitArticle(
+          '"Young completed the docking just after the two spacecraft reappeared from behind the Moon, and Stafford exclaimed, \'Snoopy and Charlie Brown are hugging each other.\' Snoopy had been on a very long leash, travelling up to 390 miles from Charlie Brown"',
+        ),
+      ],
+      photo: nasaPhoto(
+        'as10-34-5112',
+        1600,
+        1600,
+        "Snoopy's ascent stage, a small, angular craft of silver and black, approaches against the gray, cratered Moon, seen through Charlie Brown's window, whose frame shows as a blurred red and blue band.",
+      ),
+      view: 'spacecraft',
+      keyMoment: true,
+    },
+    {
+      id: 'ascent-stage-jettison',
+      title: 'Letting Snoopy go',
+      chapter: 'lunar-orbit',
+      elapsed: '108:24:36',
+      utc: '1969-05-23T05:13:36Z',
+      text: {
+        short:
+          "With Stafford and Cernan safely back in Charlie Brown, the crew lets go of Snoopy's top half. Soon its engine fires one last time and sends it away from the Moon.",
+        more: 'The ascent stage was cast off at 108 hours 24 minutes 36 seconds on the mission clock. The explosive charges that released it made the loudest bang the crew heard on the whole flight. They filmed it drifting away, but after about 13 frames Snoopy disappeared into the sunlight. About one trip around the Moon later, at 108 hours 52 minutes 5.5 seconds, its ascent engine was fired by remote control for 4 minutes 9.0 seconds, until its propellant ran out, sending it out of lunar orbit and into orbit around the Sun.',
+      },
+      citations: [
         timeline('LM ascent stage jettisoned.'),
         timeline('LM ascent propulsion system ignition.'),
-        sequence('Second docking', '3-4'),
+        sequence('Ascent stage jettison', '3-4'),
+        sequence('Ascent engine firing to propellant depletion', '3-4'),
         summary('Lunar Orbit Phase'),
         table(
           'Apollo 10 Lunar Orbit Phase',
@@ -583,24 +741,20 @@ export const story: Mission = {
           '3.0, Mission Description',
           '3-2',
           13,
-          '"docking was performed from the command module an hour later" and "the ascent propulsion system was fired to propellant depletion at 109 hours. The firing was nominal and placed the vehicle into a solar orbit"',
+          '"After crew transfer, the lunar module ascent stage was jettisoned, and the ascent propulsion system was fired to propellant depletion at 109 hours. The firing was nominal and placed the vehicle into a solar orbit"',
         ),
-        lunarOrbitArticle(
-          '"Young completed the docking just after the two spacecraft reappeared from behind the Moon, and Stafford exclaimed, \'Snoopy and Charlie Brown are hugging each other.\' Snoopy had been on a very long leash, travelling up to 390 miles from Charlie Brown"',
+        report(
+          '9.9.8, Docking and Lunar Module Jettison',
+          '9-19',
+          167,
+          '"Sequence films were made of separation, but after approximately 13 frames the lunar module disappeared into the sunlight and was only seen momentarily during the depletion firing" and "The lunar module final separation sequence imparted the largest velocity change and was accompanied by the loudest audible pyrotechnic cue during the flight"',
         ),
         {
           source: 'nssdca-apollo-current-locations',
           locator: 'Apollo 10, Lunar Module "Snoopy": "In heliocentric orbit"',
         },
       ],
-      photo: nasaPhoto(
-        'as10-34-5112',
-        1600,
-        1600,
-        "Snoopy's ascent stage, a small, angular craft of silver and black, approaches against the gray, cratered Moon, seen through Charlie Brown's window, whose frame shows as a blurred red and blue band.",
-      ),
       view: 'spacecraft',
-      keyMoment: true,
     },
 
     /* --------------------------- Coming home -------------------------- */
@@ -641,6 +795,107 @@ export const story: Mission = {
       view: 'journey',
     },
     {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'return',
+      elapsed: '191:33:26',
+      utc: '1969-05-26T16:22:26Z',
+      text: {
+        short:
+          'Shortly before reaching Earth, the crew lets go of the service module. Only the command module, Charlie Brown, will come home.',
+        more: 'The service module was cast off at 191 hours 33 minutes 26 seconds on the mission clock, about 15 minutes before Charlie Brown reached the top of the atmosphere. The explosive charges that released it were very loud. The command module then followed a normal path into the atmosphere, while the service module fell into the Pacific Ocean on its own.',
+      },
+      citations: [
+        timeline('CM/SM separation.'),
+        sequence('Command module/service module separation', '3-4'),
+        summary('Transearth Phase'),
+        report(
+          '3.0, Mission Description',
+          '3-2',
+          13,
+          '"The command module was separated from the service module at 191.5 hours, followed by entry 15 minutes later"',
+        ),
+        report(
+          '9.13.1, Entry Preparation',
+          '9-23',
+          171,
+          '"The pyrotechnic firing was very loud at command and service module separation"',
+        ),
+        nmc('"CM-SM separation took place on 26 May at 16:22:26 UT"'),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'return',
+      elapsed: '191:48:54.5',
+      utc: '1969-05-26T16:37:54Z',
+      text: {
+        short:
+          "Charlie Brown reaches the top of Earth's atmosphere moving at about 24,760 miles per hour (39,850 kilometers per hour). The air begins to slow it down.",
+        more: 'Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up, which Charlie Brown reached at 191 hours 48 minutes 54.5 seconds on the mission clock, moving at 36,314 feet per second, after a coast home of 54 hours 3 minutes 40.9 seconds. Just before the air began to slow it, a brilliant white glow of hot gas surrounded the spacecraft, and the crew turned the cabin lights up full. They felt a peak of 6.78 g, nearly seven times their normal weight, and for 4 minutes 28 seconds radio contact with Earth was cut off.',
+      },
+      citations: [
+        timeline('Entry.'),
+        timeline('Communication blackout started.'),
+        timeline('Maximum entry g force (6.78 g).'),
+        timeline('Communication blackout ended.'),
+        sequence('Entry interface (400 000 feet altitude)', '3-4'),
+        table(
+          'Entry, Splashdown, and Recovery',
+          'Earth Entry GET, Velocity (ft/sec), and Maximum g rows',
+          ABTN_ENTRY,
+        ),
+        summary('Transearth Phase'),
+        {
+          source: 'apollo-10-mission-report',
+          locator:
+            'Table 6-VII, "Entry Trajectory Parameters" (page 6-13, PDF page 54): "Entry interface (400 000 feet altitude)" rows, Time 191:48:54.5 and Space-fixed velocity 36 314 ft/sec; "Maximum conditions", Acceleration 6.78 g',
+          url: MISSION_REPORT,
+        },
+        report(
+          '9.13.2, Entry',
+          '9-24',
+          172,
+          '"Approximately 15 seconds prior to reaching 0.05g, a brilliant white plasma flow outside the spacecraft made entry a completely "IFR" event, and the cabin lights were turned full bright"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'return',
+      elapsed: '191:57:18.0',
+      utc: '1969-05-26T16:46:18Z',
+      text: {
+        short:
+          'Small drogue parachutes open as Charlie Brown falls toward the Pacific Ocean. Less than a minute later, the big main parachutes open above it.',
+        more: 'The drogue parachutes opened automatically at 191 hours 57 minutes 18.0 seconds on the mission clock. While they were still only partly open, the spacecraft swung back and forth roughly for a moment, and the swinging died away quickly once they opened fully. The main parachutes followed 47 seconds later, at 191 hours 58 minutes 5 seconds, which the crew felt as "a pleasant series of soft cushioned jolts." Recovery forces, who had first seen Charlie Brown as a streak on the night sky, watched it come down on its main parachutes in the predawn twilight, and helicopters flew alongside it for the last 3,000 to 4,000 feet.',
+      },
+      citations: [
+        timeline('Drogue parachute deployed'),
+        timeline('Main parachute deployed.'),
+        timeline('Visual contact with CM established by recovery forces.'),
+        sequence('Drogue deployment', '3-4'),
+        sequence('Main parachute deployment', '3-4'),
+        report(
+          '9.13.3, Parachute Deployment',
+          '9-25',
+          173,
+          '"the drogues were deployed automatically. During drogue reefing, there were some momentary and moderately violent spacecraft oscillations which damped very rapidly when the drogues disreefed", "When the main parachutes deployed and disreefed, the physiological effect was a pleasant series of soft cushioned jolts", and "Between 3000 and 4000 feet, recovery helicopters commenced flying formation with the spacecraft until it landed"',
+        ),
+        report(
+          '12.3.1, Command Module Location and Retrieval',
+          '12-4',
+          213,
+          '"appeared as a streak on the night sky" and "the spacecraft was observed descending on the main parachutes in predawn twilight"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
       id: 'splashdown',
       title: 'Splashdown',
       chapter: 'return',
@@ -649,16 +904,15 @@ export const story: Mission = {
       text: {
         short:
           'The command module Charlie Brown parachutes into the Pacific Ocean near the recovery ship USS Princeton. A helicopter carries the crew to the ship.',
-        more: 'Charlie Brown reached the top of the atmosphere moving at 36,314 feet per second, about 24,760 miles per hour (39,850 kilometers per hour). Splashdown came at 192 hours 3 minutes 23 seconds on the mission clock, at 12:52 p.m. Eastern Daylight Time on May 26, about 400 miles east of American Samoa and 2.9 nautical miles from the Princeton. Recovery forces saw Charlie Brown come in as a streak on the night sky, then on its main parachutes in the predawn twilight; the crew were picked up at daybreak and were aboard the ship 39 minutes after splashdown.',
+        more: 'Splashdown came at 192 hours 3 minutes 23 seconds on the mission clock, at 12:52 p.m. Eastern Daylight Time on May 26, about 400 miles east of American Samoa and 2.9 nautical miles from the Princeton. The crew were picked up at daybreak and were aboard the ship 39 minutes after splashdown.',
       },
       citations: [
-        timeline('Entry.'),
         timeline('Splashdown (went to apex-up).'),
         timeline('Crew aboard recovery ship.'),
         sequence('Landing', '3-4'),
         table(
           'Entry, Splashdown, and Recovery',
-          'Earth Entry Velocity (ft/sec), and Earth Splashdown GET, Distance To Recovery Ship (n mi), and Recovery Ship rows',
+          'Earth Splashdown GET, Distance To Recovery Ship (n mi), and Recovery Ship rows',
           ABTN_ENTRY,
         ),
         summary('Recovery'),
@@ -672,7 +926,7 @@ export const story: Mission = {
           '12.3.1, Command Module Location and Retrieval',
           '12-4',
           213,
-          '"appeared as a streak on the night sky", "the spacecraft was observed descending on the main parachutes in predawn twilight", and "The crew was retrieved and onboard the Princeton 39 minutes after landing"',
+          '"The crew was retrieved and onboard the Princeton 39 minutes after landing"',
         ),
         nmc(
           '"The splashdown point was 15 deg 2 min S, 164 deg 39 min W, 400 miles east of American Samoa"',

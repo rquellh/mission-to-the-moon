@@ -26,7 +26,7 @@ went around the Moon, and landed on it six times. Mission to the Moon lets you r
 every one of them.
 
 The site opens on one flight: Apollo 11, unless a link names another. **Take the tour** to step
-through its key moments, or **Explore on my own** and roam. **All missions** lists every flight.
+through the flight one event at a time, or **Explore on my own** and roam. **All missions** lists every flight.
 
 A card at the bottom of the screen always tells the moment on the clock, in a few words. Press
 its play button to fly the mission. The trip is paced so every stretch is worth watching: you get

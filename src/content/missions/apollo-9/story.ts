@@ -7,20 +7,32 @@
  * the spacewalk; Apollo by the Numbers (NASA SP-2000-4029) is used where it
  * prints the same moment to the hundredth of a second, and for moments the
  * report's table does not list. Universal times come from the GMT column of
- * Apollo by the Numbers' Apollo 9 Timeline. Where a source gives a different
- * value, the `discrepancy` field says what it gives and which we follow.
- * NASA's own link to the mission report no longer works, so the source
- * registry links to NASA's copy as saved by the Internet Archive.
+ * Apollo by the Numbers' Apollo 9 Timeline, except for the ejection from the
+ * S-IVB, where that table's time differs from the report's: there the
+ * universal time is range zero plus the report's 4:08:06 (our arithmetic).
+ * Where a source gives a different value, the `discrepancy` field says what
+ * it gives and which we follow. NASA's own link to the mission report no
+ * longer works, so the source registry links to NASA's copy as saved by the
+ * Internet Archive. The report gives every distance in nautical miles and
+ * calls them miles (its section 2.0).
  *
  * Elapsed times are ground elapsed time, counted from range zero (16:00:00
  * G.m.t. on March 3, 1969). Lift-off itself came 0.67 second later.
  *
- * Unit conversions in the text (nautical miles to miles and kilometers) are
+ * Unit conversions in the text (nautical miles to miles and kilometers,
+ * feet per second to miles and kilometers per hour, feet to meters) are
  * our arithmetic on the cited values, as are durations between two cited
  * times (for example, the spacewalk from 72:59:02 to 73:46:03 is 47 minutes
- * 1 second) and durations of a minute or more written as minutes and
- * seconds with the source's full precision kept (371.51 seconds is "6
- * minutes 11.51 seconds").
+ * 1 second; Schweickart's ingress from 73:45:00 to 73:46:03 is 1 minute 3
+ * seconds; the aft interstage, 000:03:13.5, dropped about half a minute
+ * after the first stage separated, 000:02:43.45; the radio blackout from
+ * 240:47:01 to 240:50:43 is 3 minutes 42 seconds; the main parachutes,
+ * 240:55:59.0, opened 51.2 seconds after the drogues, 240:55:07.8) and
+ * durations of a minute or more written as minutes and seconds with the
+ * source's full precision kept (371.51 seconds is "6 minutes 11.51
+ * seconds"; an orbit of 88.20 minutes is "88 minutes 12 seconds", about an
+ * hour and a half). So is "about three and a third times their normal
+ * weight" for a peak of 3.35 g.
  *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
@@ -156,6 +168,7 @@ export const story: Mission = {
   name: 'Apollo 9',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -322,12 +335,11 @@ export const story: Mission = {
       text: {
         short:
           'A Saturn V rocket lifts Apollo 9 off the launch pad in Florida. Packed inside is a lunar module, the craft built to land astronauts on the Moon.',
-        more: 'Apollo 9 lifted off from Launch Complex 39, Pad A, at Kennedy Space Center at 11:00 a.m. Eastern Standard Time on March 3, 1969. The launch had been set for February 28, but the crew had come down with a mild viral illness, so it was put off three days. James McDivitt was the commander, David Scott the command module pilot, and Rusty Schweickart the lunar module pilot. About 11 minutes after liftoff they were in orbit around Earth.',
+        more: 'Apollo 9 lifted off from Launch Complex 39, Pad A, at Kennedy Space Center at 11:00 a.m. Eastern Standard Time on March 3, 1969. The launch had been set for February 28, but the crew had come down with a mild viral illness, so it was put off three days. James McDivitt was the commander, David Scott the command module pilot, and Rusty Schweickart the lunar module pilot.',
       },
       citations: [
         timeline('Liftoff (umbilical disconnected).'),
         sequence('Lift-off', '3-4'),
-        timeline('Earth orbit insertion. S-IVB 1st burn maximum Earth-fixed velocity.'),
         summary('Background'),
         summary('Launch Preparations'),
         summary('Ascent Phase'),
@@ -347,6 +359,85 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:43.45',
+      utc: '1969-03-03T16:02:43Z',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away. The second stage fires its engines to keep climbing.",
+        more: 'The first stage, called the S-IC, shut down its engines at 2 minutes 42.76 seconds, 3 seconds later than planned, and separated a moment later. The second stage, the S-II, ignited at 2 minutes 45.16 seconds. About half a minute after the separation, the second stage dropped its aft interstage, and at 3 minutes 18.3 seconds the launch escape tower was thrown off. The empty first stage fell into the Atlantic Ocean 346.64 nautical miles (about 399 miles, or 642 kilometers) from the launch site.',
+      },
+      citations: [
+        timeline('S-IC/S-II separation command and S-IC maximum Earth-fixed velocity.'),
+        sequence('S-IC/S-II separation', '3-4'),
+        timeline('S-IC outboard engine cutoff.'),
+        timeline('S-II ignition.'),
+        timeline('S-II aft interstage jettisoned.'),
+        timeline('Launch escape tower jettisoned.'),
+        sequence('Interstage jettison', '3-4'),
+        sequence('Launch escape tower jettison', '3-4'),
+        summary('Ascent Phase'),
+        report(
+          '7.1, "Launch Phase"',
+          'page 7-1, PDF page 83: "First stage (S-IC) cutoff was 3 seconds later than planned"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:11:14.66',
+      utc: '1969-03-03T16:11:14Z',
+      text: {
+        short:
+          "About 11 minutes after liftoff, Apollo 9 is circling Earth, still joined to the rocket's third stage. It goes once around Earth about every hour and a half.",
+        more: "The second stage shut down at 8 minutes 56.22 seconds and dropped away, and the third stage, the S-IVB, fired until 11 minutes 4.66 seconds, 10.8 seconds longer than planned. Arrival in orbit is counted from 10 seconds after that, to allow for the engine's thrust tailing off. One trip around Earth took 88 minutes 12 seconds.",
+      },
+      citations: [
+        timeline('Earth orbit insertion. S-IVB 1st burn maximum Earth-fixed velocity.'),
+        sequence('Orbital insertion', '3-4'),
+        timeline('S-II engine cutoff.'),
+        timeline('S-II/S-IVB separation command.'),
+        timeline('S-IVB 1st burn cutoff.'),
+        summary('Ascent Phase'),
+        report(
+          '7.1, "Launch Phase"',
+          'page 7-1, PDF page 83: "A nominal orbit insertion (figure 7-2) was achieved by the first S-IVB firing, which lasted 10.8 seconds longer than planned"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'csm-sivb-separation',
+      title: 'Pulling away from the rocket',
+      chapter: 'launch',
+      elapsed: '002:41:16.0',
+      utc: '1969-03-03T18:41:16Z',
+      text: {
+        short:
+          "Gumdrop separates from the rocket's third stage, and the panels that covered Spider during launch are thrown off. The crew starts turning Gumdrop around to face Spider.",
+        more: "Shortly after sunrise, Gumdrop separated from the S-IVB; the crew heard and felt the explosive charges fire. The panels of the adapter that had shielded Spider during launch were then thrown off. Fifteen seconds after separating, the crew began pitching Gumdrop up through 180 degrees, and the S-IVB came into view in the hatch window after about 70 degrees of the turn. The first try at lining up to dock failed because Gumdrop could not move to the left. About 10 minutes after separation, the crew found that valves feeding some of Gumdrop's small thrusters were closed; once they were opened, everything worked normally.",
+      },
+      citations: [
+        timeline('CSM separated from S-IVB (command).'),
+        sequence('Command and service module/S-IVB separation command', '3-4'),
+        summary('Earth Orbit Phase'),
+        report(
+          '7.2, "Spacecraft/S-IVB Separation"',
+          'page 7-1, PDF page 83: "The command and service modules remained attached to the S-IVB until 2:41:16, when the transposition and docking phase began"',
+        ),
+        report(
+          '10.2.3, "Transposition, Docking, and Separation", in the pilots\' report',
+          'pages 10-4 and 10-5, PDF pages 265 and 266: "Shortly after sunrise, the command and service modules were separated from the S-IVB with the associated pyrotechnics report and attendant acceleration"; "At 15 seconds after separation ... a 180 degrees pitch-up maneuver was initiated"; "The S-IVB became visible through the hatch window after approximately 70 degrees of rotation"; "An attempt to align the spacecraft at this time was unsuccessful because of a lack of translation capability to the left"; "Approximately 10 minutes after separation, both the primary and secondary propellant isolation valves in quad C and the secondary valves in quad D were discovered to be closed" and "After the valves were opened, all control modes returned to normal"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'transposition-docking',
       title: 'Turning around to dock with Spider',
       chapter: 'launch',
@@ -354,27 +445,19 @@ export const story: Mission = {
       utc: '1969-03-03T19:01:59Z',
       text: {
         short:
-          "Gumdrop, the crew's command module, pulls away from the rocket, turns around, and docks nose to nose with Spider, the lunar module still sitting on top of the rocket's third stage.",
-        more: "At 2 hours 41 minutes, the command and service module separated from the S-IVB, the rocket's third stage, and the panels that had covered the lunar module during launch were thrown off. The crew turned their spacecraft around and docked with Spider about 3 hours after launch. At 4 hours 8 minutes, an ejection mechanism, used for the first time, pushed the two docked spacecraft free of the stage. The empty S-IVB then fired its engine twice more and went into orbit around the Sun.",
+          "Gumdrop, the crew's command module, turns around and docks nose to nose with Spider, the lunar module still sitting on top of the rocket's third stage.",
+        more: 'The crew turned their spacecraft around and docked with Spider about 3 hours after launch.',
       },
       citations: [
         sequence('Docking', '3-4'),
-        sequence('Command and service module/S-IVB separation command', '3-4'),
-        sequence('Spacecraft ejection from S-IVB', '3-4'),
         timeline('Formation flying. CSM docked with LM/S-IVB.'),
         summary('Earth Orbit Phase'),
-        report(
-          '3.0, "Mission Description"',
-          'page 3-1, PDF page 11: "an ejection mechanism, used for the first time on this mission, ejected the docked spacecraft from the S-IVB"',
-        ),
         report('7.2, "Spacecraft/S-IVB Separation"', 'pages 7-1 and 7-2, PDF pages 83 and 84'),
         caption(
           'as9-19-2919',
           '"The Lunar Module (LM) "Spider", still attached to the Saturn V third (S-IVB) stage, is photographed from the Command and Service Modules (CSM) "Gumdrop"" and "The Spacecraft Lunar Module Adapter (SLA) panels have already been jettisoned"',
         ),
       ],
-      discrepancy:
-        'The mission report gives the ejection from the S-IVB at 4:08:06 (Table 3-I and section 7.2). Apollo by the Numbers (Timeline, "CSM/LM ejected from S-IVB.", and its mission summary) gives 004:08:09. We follow the mission report.',
       photo: nasaPhoto(
         'as9-19-2919',
         1600,
@@ -383,6 +466,39 @@ export const story: Mission = {
       ),
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Spider free',
+      chapter: 'launch',
+      elapsed: '004:08:06',
+      utc: '1969-03-03T20:08:06Z',
+      text: {
+        short:
+          'With Spider docked to its nose, Gumdrop is pushed free of the rocket stage and draws Spider out with it. Now the two spacecraft fly on together.',
+        more: 'At 4 hours 8 minutes 6 seconds, an ejection mechanism, used for the first time on this mission, separated the docked spacecraft from the S-IVB, and the crew watched Spider come out of the adapter ring on the stage. Two short thruster firings then moved them clear. When the S-IVB fired its engine again, at 4 hours 45 minutes, Gumdrop and Spider were about 1,500 feet (460 meters) behind it, and the crew watched it go. Its next firing, at 6 hours 7 minutes, sent the empty stage into orbit around the Sun.',
+      },
+      citations: [
+        sequence('Spacecraft ejection from S-IVB', '3-4'),
+        report(
+          '7.2, "Spacecraft/S-IVB Separation"',
+          'page 7-1, PDF page 83: "At 4:08:06, the docked spacecraft were separated from the S-IVB"',
+        ),
+        report(
+          '3.0, "Mission Description"',
+          'page 3-1, PDF page 11: "an ejection mechanism, used for the first time on this mission, ejected the docked spacecraft from the S-IVB"',
+        ),
+        timeline('CSM/LM ejected from S-IVB.'),
+        report(
+          '10.2.3, "Transposition, Docking, and Separation", in the pilots\' report',
+          'page 10-6, PDF page 267: separation from the S-IVB "was verified by visual observation of the lunar module withdrawal relative to the adapter ring on the S-IVB"; a 3-second aft thrust five seconds after separation and a 6-second "final separation maneuver" 3 minutes after it; "continuous visual observation of the S-IVB during the preparation for and ignition of the first S-IVB restart firing", at which the spacecraft "moved to slightly below and approximately 1500 feet behind the S-IVB"',
+        ),
+        timeline('S-IVB 2nd burn ignition (for intermediate orbit insertion).'),
+        summary('Earth Orbit Phase'),
+      ],
+      discrepancy:
+        'The mission report gives the ejection from the S-IVB at 4:08:06 (Table 3-I and section 7.2). Apollo by the Numbers (Timeline, "CSM/LM ejected from S-IVB.", and its mission summary) gives 004:08:09, at 20:08:09 GMT. We follow the mission report; the universal time given here is range zero plus 4:08:06, our arithmetic.',
+      view: 'spacecraft',
     },
 
     /* ----------------------- Testing Spider docked ---------------------- */
@@ -461,6 +577,39 @@ export const story: Mission = {
       view: 'spacecraft',
       keyMoment: true,
     },
+    {
+      id: 'spacewalk-ends',
+      title: 'Spacewalk ends',
+      chapter: 'docked',
+      elapsed: '073:46:03',
+      utc: '1969-03-06T17:46:03Z',
+      text: {
+        short:
+          "Schweickart climbs back into Spider, and Scott closes Gumdrop's side hatch. Then both spacecraft are filled with air again.",
+        more: "Schweickart began climbing back in at 73 hours 45 minutes and was inside 1 minute 3 seconds later, about 47 minutes after he had started out. The planned climb along the handrails from Spider to Gumdrop's hatch was not made, though he tried the handrails out briefly. Scott closed and locked Gumdrop's hatch at 73 hours 49 minutes, with less than 50 pounds of pull, and Spider's hatch was locked a minute later. About an hour after the spacewalk, McDivitt and Schweickart sent a television broadcast from inside Spider before moving back to Gumdrop.",
+      },
+      citations: [
+        SPACEWALK_TIMES,
+        timeline('LMP ingress completed.'),
+        report(
+          '4.2, "Actual Timeline"',
+          'page 4-2, PDF page 29: "The command module hatch was closed and locked at 73:49:00, and the lunar module hatch was locked a minute later. Both vehicles were repressurized"',
+        ),
+        report(
+          '3.0, "Mission Description"',
+          'page 3-2, PDF page 12: "Although the planned transfer from the lunar module to the command module was not conducted because of the abbreviated operation, an evaluation of the lunar module handrails that would have been used was conducted"',
+        ),
+        report(
+          '10.2.6, "Extravehicular Activity", in the pilots\' report',
+          'pages 10-13 and 10-14, PDF pages 274 and 275: "The television transmission was accomplished about 1 hour after ingress with apparently good results" and the command module\'s side hatch "was closed with little effort (less than 50 pounds of pull)"',
+        ),
+        summary('Earth Orbit Phase'),
+        timeline('TV transmission started.'),
+      ],
+      discrepancy:
+        'Apollo by the Numbers (Timeline, "CM side hatch reported closed and locked.", and its mission summary) gives 073:49:23 for Gumdrop\'s hatch. We follow the mission report, 73:49:00.',
+      view: 'spacecraft',
+    },
 
     /* ------------------------- Spider on its own ------------------------ */
     {
@@ -534,6 +683,36 @@ export const story: Mission = {
       view: 'spacecraft',
     },
     {
+      id: 'terminal-phase',
+      title: 'Closing in on Gumdrop',
+      chapter: 'free-flight',
+      elapsed: '097:57:59',
+      utc: '1969-03-07T17:57:59Z',
+      text: {
+        short:
+          'Spider fires its small thrusters to start the last part of its chase. Soon Gumdrop comes into view ahead, looking like a crescent.',
+        more: "This firing, called terminal phase initiation, came at 97 hours 57 minutes 59 seconds, the time Spider's own computer worked out, 1 minute 36 seconds later than planned. Two small corrections followed. At about 2 nautical miles (2.3 miles, or 3.7 kilometers), Gumdrop came into view as a blunt crescent. Spider then braked in steps until it coasted to within 100 feet (30 meters) of Gumdrop.",
+      },
+      citations: [
+        sequence('Terminal phase initiation', '3-5'),
+        timeline('LM terminal phase initiation ignition.'),
+        summary('Earth Orbit Phase'),
+        report(
+          '5.3.1, "Lunar Module"',
+          'pages 5-10 and 5-11, PDF pages 53 and 54: "the final solution was given as 97:57:59, or 1 minute 36 seconds later than nominal"; "Terminal phase initiation was executed using the reaction control system"; two midcourse corrections, "less than 2 ft/sec in any axis"; braking at ranges of 3000, 1500 and 500 feet, and "The lunar module then coasted to within 100 feet of the command module"',
+        ),
+        report(
+          '10.2.7, "Rendezvous", in the pilots\' report',
+          'page 10-17, PDF page 278: "At approximately 2 miles, the command and service modules became visible as a blunt crescent"',
+        ),
+        report(
+          '2.0, "Introduction"',
+          'page 2-1, PDF page 10: "all references to mileage distance are in nautical miles"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'docking',
       title: 'Back together',
       chapter: 'free-flight',
@@ -542,12 +721,10 @@ export const story: Mission = {
       text: {
         short:
           "Spider's top half catches up with Gumdrop, and the two dock again. It is the same chase a lunar module makes when coming back from the Moon.",
-        more: 'A thruster firing just before 98 hours set Spider on its final approach. It braked, then flew in formation with Gumdrop while both crews took pictures, and docked 99 hours 2 minutes after launch. Spider had been apart from Gumdrop for 6 hours 22 minutes 50 seconds. A tracking light on Spider had failed, so Scott could not spot it that way, but the radar and the equipment in both spacecraft did their job.',
+        more: 'Spider flew in formation with Gumdrop while both crews took pictures, and docked 99 hours 2 minutes after launch. Spider had been apart from Gumdrop for 6 hours 22 minutes 50 seconds. A tracking light on Spider had failed, so Scott could not spot it that way, but the radar and the equipment in both spacecraft did their job.',
       },
       citations: [
         sequence('Docking', '3-5'),
-        sequence('Terminal phase initiation', '3-5'),
-        timeline('Terminal phase braking.'),
         {
           source: 'apollo-by-the-numbers',
           locator: 'Apollo 9 Timeline, row "Formation flying and photography." at 098:40',
@@ -607,24 +784,108 @@ export const story: Mission = {
       text: {
         short:
           'After ten days and 151 trips around Earth, Gumdrop fires its main engine one last time to slow down and drop out of orbit.',
-        more: 'In the last days in orbit, the crew photographed the southern United States, Mexico, Brazil, and Africa for the four-camera experiment. The final firing, over Hawaii, lasted 11.74 seconds. It came one revolution later than planned because of bad weather in the planned landing area. Almost 5 minutes later the command module let go of the service module, and it reached the top of the atmosphere, 400,000 feet up, at 240 hours 44 minutes.',
+        more: 'In the last days in orbit, the crew photographed the southern United States, Mexico, Brazil, and Africa for the four-camera experiment. The final firing, over Hawaii, lasted 11.74 seconds. It came one revolution later than planned because of bad weather in the planned landing area.',
       },
       citations: [
         timeline('8th SPS ignition (deorbit).'),
         sequence('Eighth service propulsion maneuver (deorbit)', '3-5'),
-        sequence('Command module/service module separation', '3-5'),
-        sequence('Entry interface (400 000 feet altitude)', '3-5'),
         {
           source: 'apollo-by-the-numbers',
           locator: 'Apollo 9 Earth Orbit Phase table, "8th SPS cutoff" row, Event Duration (sec)',
           url: ABTN_EARTH_ORBIT,
         },
         summary('Earth Orbit Phase'),
-        summary('Recovery'),
         report(
           '7.3.2, "Undocked Firings"',
           'page 7-4, PDF page 86: the deorbit firing "occurred at 240:31:14.9 over Hawaii"',
         ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'home',
+      elapsed: '240:36:03.8',
+      utc: '1969-03-13T16:36:03Z',
+      text: {
+        short:
+          'Shortly before reaching the atmosphere, the crew lets go of the service module. Only the command module, with the three astronauts inside, will come home.',
+        more: 'The service module was cast off 240 hours 36 minutes after launch, and its own thrusters then fired to carry it clear, so that it could not bump into the command module. It was not built to survive entry in one piece. Radar tracking predicted that it would come down in the Atlantic Ocean about 175 nautical miles (201 miles, or 324 kilometers) farther along than the command module.',
+      },
+      citations: [
+        timeline('CM/SM separation.'),
+        sequence('Command module/service module separation', '3-5'),
+        summary('Recovery'),
+        report(
+          '7.4, "Entry"',
+          'page 7-4, PDF page 86: "Command module/service module separation occurred at 240:36:04"; the service module reaction control firing "was performed in order to place the service module on a trajectory which would prevent recontact"; "The service module structure cannot survive entry intact"; "Radar tracking data predicted an impact at 22.0 degrees north latitude and 65.3 degrees west longitude, or 175 miles downrange from the command module"',
+        ),
+        report(
+          '2.0, "Introduction"',
+          'page 2-1, PDF page 10: "all references to mileage distance are in nautical miles"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'entry',
+      title: 'Entering the atmosphere',
+      chapter: 'home',
+      elapsed: '240:44:10.2',
+      utc: '1969-03-13T16:44:10Z',
+      text: {
+        short:
+          "Gumdrop reaches the top of Earth's atmosphere moving at about 17,700 miles per hour (28,400 kilometers per hour). The air begins to slow it down.",
+        more: 'Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up, which Gumdrop reached 240 hours 44 minutes after launch. The crew felt a peak of 3.35 g, or about three and a third times their normal weight. For 3 minutes 42 seconds, from 240 hours 47 minutes, radio contact with the ground was lost.',
+      },
+      citations: [
+        sequence('Entry interface (400 000 feet altitude)', '3-5'),
+        timeline('Entry.'),
+        summary('Recovery'),
+        table(
+          'Entry, Splashdown, and Recovery',
+          'Earth Entry GET, Velocity (ft/sec), and Maximum g rows',
+          ABTN_ENTRY,
+        ),
+        report('7.4, "Entry"', 'page 7-4, PDF page 86: "The peak entry load factor was 3.35g"'),
+        sequence('Begin blackout', '3-5'),
+        sequence('End blackout', '3-5'),
+        timeline('Communication blackout started.'),
+        timeline('Communication blackout ended.'),
+      ],
+      discrepancy:
+        'The crew\'s report (mission report, section 10.2.9, "Retrofire, Entry, and Landing", page 10-23, PDF page 284) says "The maximum value indicated by the g-meter during entry was 3.2g." We give the peak entry load factor of section 7.4 and Apollo by the Numbers, 3.35 g.',
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'home',
+      elapsed: '240:55:07.8',
+      utc: '1969-03-13T16:55:07Z',
+      text: {
+        short:
+          'Two drogue parachutes open as Gumdrop falls toward the Atlantic Ocean. Less than a minute later, three main parachutes open to slow it for splashdown.',
+        more: 'The parachutes opened automatically, as planned: the drogues at 240 hours 55 minutes 7.8 seconds, and the main parachutes 51.2 seconds later, at 10,000 feet (about 3,000 meters). At first the crew thought only two main parachutes were out, but as they filled with air all three could be seen, working normally. McDivitt later spotted a few small holes in the canopies. A recovery aircraft already had Gumdrop on its radar.',
+      },
+      citations: [
+        sequence('Drogue deployment', '3-5'),
+        timeline('Drogue parachute deployed'),
+        sequence('Main parachute deployment', '3-5'),
+        timeline('Main parachute deployed.'),
+        report(
+          '8.1.2, "Mechanical Systems"',
+          'page 8-2, PDF page 102: "All entry events, from forward heat shield jettison through main parachute deployment, were accomplished automatically, as planned" and "The two drogues and three pilot parachutes deployed properly"',
+        ),
+        report(
+          '10.2.9, "Retrofire, Entry, and Landing", in the pilots\' report',
+          'page 10-23, PDF page 284: "initially it appeared that only two parachutes were out. As they filled with air and went to the reefed position, it became apparent that there were three normal parachutes" and "the Commander saw one small hole in one parachute and later three small holes in either the same parachute or another one"',
+        ),
+        nasaArticle(
+          'Paragraph on the entry: "after which the drogue parachutes deployed. The three main parachutes opened at 10,000 feet altitude"',
+        ),
+        timeline('Radar contact with CM established by recovery aircraft.'),
       ],
       view: 'earth',
     },

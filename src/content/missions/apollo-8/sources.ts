@@ -8,7 +8,7 @@ export const sources = {
       "NASA Manned Spacecraft Center (NASA's own copy, as saved by the Internet Archive; NASA's link to it no longer works)",
     url: 'https://web.archive.org/web/20251209023927/https://www.nasa.gov/wp-content/uploads/static/history/alsj/a410/A08_MissionReport.pdf',
     checked: '2026-11-19',
-    use: "Apollo 8 event times (Table 3-I, Sequence of Events) and where the spacecraft was at each burn, over Earth or the Moon (Table 5-II, Trajectory Parameters), the entry interface (Table 5-V), the landing point, what rode in the adapter in place of a lunar module, and the crew's report of the landing.",
+    use: "Apollo 8 event times (Table 3-I, Sequence of Events) and where the spacecraft was at each burn, over Earth or the Moon (Table 5-II, Trajectory Parameters), the entry interface (Table 5-V), the landing point, what rode in the adapter in place of a lunar module, the sizes of and reasons for the two firings away from the third stage (Sections 3.0, 5.3 and 7.2.4), and the crew's report of the landing.",
   },
   'nasa-apollo-8-mission': {
     title: 'Apollo 8',
@@ -51,6 +51,6 @@ export const sources = {
       "NASA Manned Spacecraft Center (a scan with a text layer, listed on NASA's Mission Transcripts page, https://www.nasa.gov/history/mission-transcripts-mercury-gemini-and-apollo/)",
     url: 'https://www.nasa.gov/wp-content/uploads/2026/01/as08-tec.pdf',
     checked: '2026-11-19',
-    use: "The words of Borman's close to the Christmas Eve broadcast, heard in NASA's recording of it. Its times are days, hours, minutes and seconds from range zero: 03 14 08 07 is 86:08:07.",
+    use: "The words of Borman's close to the Christmas Eve broadcast, heard in NASA's recording of it, and what the crew and Mission Control said about the third stage's venting and the two firings that moved Apollo 8 away from it. Its times are days, hours, minutes and seconds from range zero: 03 14 08 07 is 86:08:07.",
   },
 } as const satisfies Record<string, Source>;

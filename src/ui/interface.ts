@@ -61,6 +61,8 @@ export interface InterfaceOptions {
   partings: readonly Parting[];
   /** Where a craft lets go of a part at an event, for the tour to show (see dropsAtEvents). */
   drops: readonly number[];
+  /** Where a craft turns end for end or leaves the craft it was docked to at an event, for the tour to show (see turnsAtEvents). */
+  turns: readonly number[];
   /** Where the craft the story follows rests on a surface, for the tour to turn straight past (see staysOnSurface). */
   stays: readonly Stay[];
   director: Director;
@@ -243,6 +245,7 @@ export function mountInterface(options: InterfaceOptions): MissionInterface {
     jumpStraight: () => motion.matches,
     partings: options.partings,
     drops: options.drops,
+    turns: options.turns,
     stays: options.stays,
   });
   // The doors change what covers the 3D view; a resize alone may not show it (the card only moves).

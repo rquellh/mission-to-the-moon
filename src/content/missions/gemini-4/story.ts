@@ -21,6 +21,10 @@
  * source gives a time only to the minute, seconds are written as 00 and the
  * citation says so. Table 4-IV prints its times in minutes and seconds
  * ("86:46.297"); they are written here as hours, minutes and seconds.
+ * Table 4-I prints the launch phase's times in seconds from lift-off
+ * ("153.14"); they are written as hours, minutes and seconds in each
+ * event's time, and as minutes and seconds in the text ("2 minutes 33.14
+ * seconds"), our arithmetic.
  *
  * Universal times are given only where a source states them: launch
  * (Table 4-I), landing (NASA's Gemini IV page), and retrofire and the
@@ -160,6 +164,7 @@ export const story: Mission = {
   name: 'Gemini 4',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -387,6 +392,28 @@ export const story: Mission = {
       ),
       view: 'earth',
       keyMoment: true,
+    },
+    {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:33.14',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away. The second stage lights up and keeps pushing Gemini 4 toward orbit.",
+        more: "The first-stage engine shut down 2 minutes 32.43 seconds after liftoff, and the signal to start the second-stage engine went out at the same moment. The two stages began to come apart at 2 minutes 33.14 seconds. The crew felt the push drop off quickly but smoothly, and found the separation and the second stage's firing very smooth. Just before the first stage shut down, McDivitt had noticed a very slight shaking along the rocket's length, called pogo, but it did not bother him, and White did not notice it.",
+      },
+      citations: [
+        sequence('BECO (stage I engine shutdown (87FS2))', '4-12'),
+        sequence('Stage II engine ignition signal (91FS1)', '4-12'),
+        sequence('Stage separation begin', '4-12'),
+        report(
+          'Section 7.1.2.2, "Powered flight": "At BECO, which occurred normally and on time, the acceleration decreased rapidly but smoothly. Stage I separation, stage II ignition, and stage II powered flight were very smooth" and "Just before BECO, the command pilot noticed a very slight low-level longitudinal oscillation (POGO) effect, but it was not objectionable; the pilot did not notice the effect"',
+          '7-16',
+          '7-17',
+        ),
+      ],
+      view: 'earth',
     },
     {
       id: 'in-orbit',
@@ -843,13 +870,17 @@ export const story: Mission = {
       utc: '1965-06-07T16:56:00Z',
       text: {
         short:
-          'Four small rockets fire one after another to slow Gemini 4 down, and it starts its fall toward the Atlantic Ocean.',
-        more: 'Retrofire, the engine firing that starts the trip home, came automatically, about 1 second early, after a countdown from the tracking station at Guaymas, Mexico. All four retrorockets fired and slowed the spacecraft by 333.5 feet per second (about 227 miles per hour). White watched the brown, dusty plains of Texas pass below, and then the section that had held the rockets was cast off. Without the computer, McDivitt set the spacecraft rolling as it entered the atmosphere. Behind them, the cast-off section burned like an orange mushroom, and the crew felt up to 7.7 times their normal weight.',
+          'Four small rockets fire one after another to slow Gemini 4 down, and it starts its fall toward the Atlantic Ocean. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: 'The equipment section at the back of the spacecraft had been cast off at 97 hours 39 minutes 14 seconds. Retrofire, the engine firing that starts the trip home, came automatically, about 1 second early, after a countdown from the tracking station at Guaymas, Mexico. All four retrorockets fired and slowed the spacecraft by 333.5 feet per second (about 227 miles per hour). White watched the brown, dusty plains of Texas pass below, and then, at 97 hours 40 minutes 47 seconds, the section that had held the retrorockets was cast off. Without the computer, McDivitt set the spacecraft rolling as it entered the atmosphere. Behind them, the cast-off section burned like an orange mushroom, and the crew felt up to 7.7 times their normal weight.',
       },
       citations: [
         sequence('Retrofire', '4-13'),
         sequence('Retroadapter separate', '4-13'),
         ACTUAL_MISSION('4-4'),
+        report(
+          'Section 4.1, "Actual Mission": "Equipment adapter separation was commanded by the crew at 97:39:14 g.e.t."',
+          '4-4',
+        ),
         report(
           'Section 5.1.8.3, "Retrograde rocket system": "The actual imparted spacecraft velocity decrement of 333.5 ft/sec"',
           '5-34',

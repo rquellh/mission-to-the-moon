@@ -25,10 +25,24 @@
  *
  * Universal times are given only where a source states the clock time;
  * Eastern Standard Time is converted by adding 5 hours (our arithmetic).
+ * Where a `discrepancy` turns another source's Eastern clock time into
+ * mission time, that is our arithmetic too, from the lift-off above.
  *
  * Unit conversions in the text (nautical miles and kilometers to miles,
- * feet to meters, pounds to kilograms) are our arithmetic on the cited
- * values, rounded to the digits the source gives.
+ * feet to meters and kilometers, meters per second to feet per second,
+ * pounds to kilograms) are our arithmetic on the cited values, rounded to
+ * the digits the source gives: 26,000 feet is 7.92 kilometers and 16,000
+ * feet is 4.88 kilometers (1 foot = 0.3048 m), written "about 7.9" and
+ * "about 4.9"; 6 meters per second is 19.7 feet per second, written "about
+ * 20"; 3 feet is 0.91 meter, written "about 1".
+ *
+ * The parachute heights are NASA's article "Gemini IX and the Angry
+ * Alligator"; the transcript's calls on the way down agree with them.
+ *
+ * The transcript's printed pages and its PDF's pages: the scan has no
+ * printed page 302, so up to printed page 301 the PDF page is one more than
+ * the printed one, and from printed page 303 on the two are the same (the
+ * `transcript` helper below does this).
  *
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
@@ -47,11 +61,16 @@ const NMC_ATDA = 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1
 const RENDEZVOUS_PAPER =
   'https://ntrs.nasa.gov/api/citations/19680005473/downloads/19680005473.pdf';
 
-/** A line of the Gemini IX-A transcript: its time as printed, who spoke, and the words (printed page; the PDF page is one more). */
+/**
+ * A line of the Gemini IX-A transcript: its time as printed, who spoke, and
+ * the words, by printed page. The scan has no page 302: up to printed page
+ * 301 the PDF page is one more, and from printed page 303 on it is the same.
+ */
 function transcript(time: string, words: string, page: number): Citation {
+  const pdfPage = page <= 301 ? page + 1 : page;
   return {
     source: 'gemini-9a-voice-transcript',
-    locator: `Page ${page} (PDF page ${page + 1}), ${time}: "${words}"`,
+    locator: `Page ${page} (PDF page ${pdfPage}), ${time}: "${words}"`,
   };
 }
 
@@ -66,6 +85,15 @@ function chronology(day: string, words: string): Citation {
     source: 'gemini-chronology',
     locator: `Part III (B), ${day}, 1966: ${words}`,
     url: CHRONOLOGY_1966,
+  };
+}
+
+/** Appendix 1, Table D of the Gemini chronology (extravehicular activity), the Gemini IX-A row. */
+function spacewalkTable(column: string): Citation {
+  return {
+    source: 'gemini-chronology',
+    locator: `Appendix 1, Table D (Extravehicular Activity on Gemini Missions), Gemini IX-A "Umbilical" row: ${column} (V, from voice transcriptions; given to the minute)`,
+    url: 'https://www.nasa.gov/history/SP-4002/app1d.htm',
   };
 }
 
@@ -138,6 +166,7 @@ export const story: Mission = {
   name: 'Gemini 9A',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -371,6 +400,55 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:33',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away in a flash of fire. The second stage keeps pushing Gemini 9A toward orbit.",
+        more: 'About two and a half minutes after liftoff, Cernan called out, "Oh, there\'s the fireball!" Stafford answered, "Yes, we had a beautiful fireball. Staging is GO." "We pulled 5 g\'s for the first stage," he added: the push had made them feel five times their normal weight. Soon after, Cernan exclaimed that the horizon was beautiful. The second stage burned until 5 minutes 42 seconds after liftoff.',
+      },
+      citations: [
+        transcript('00:02:33, pilot', "Oh, there's the fireball!", 6),
+        transcript(
+          '00:02:37, command pilot',
+          'Yes, we had a beautiful fireball. Staging is GO.',
+          6,
+        ),
+        transcript('00:02:45, command pilot', "Okay. We pulled 5 g's for the first stage.", 6),
+        transcript('00:02:59, pilot', 'Needles are coming - oh, the horizon is beautiful!', 6),
+        transcript('00:05:42, command pilot', 'SECO. ... Zero.', 8),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'in-orbit',
+      title: 'In orbit',
+      chapter: 'launch',
+      elapsed: '000:05:42',
+      text: {
+        short:
+          'The second stage shuts down, and Gemini 9A is in orbit. Its target, the ATDA, is about 660 miles (1,060 kilometers) ahead, and the chase is on.',
+        more: 'Stafford called the second stage\'s engine cutoff 5 minutes 42 seconds after liftoff. Gemini 9A\'s orbit ranged from 85.7 to 144.0 nautical miles up (about 99 to 166 miles, or 159 to 267 kilometers), and the ATDA was about 1,060 kilometers ahead. This flight added a new step right after reaching orbit: correcting any errors in the orbit the rocket had put them in. "You are GO for IVAR," capsule communicator Neil Armstrong told the crew, and seconds later Stafford fired the thrusters to begin the chase.',
+      },
+      citations: [
+        transcript('00:05:42, command pilot', 'SECO. ... Zero.', 8),
+        transcript('00:05:50, capsule communicator', 'Roger. 60 forward. You are GO for IVAR.', 8),
+        chronologyTable(
+          'A',
+          'At insertion, "Apogee (n.m.)" row, 144.0, and "Perigee (n.m.)" row, 85.7',
+        ),
+        titans(
+          332,
+          '"he had this new IVAR (insertion error correction) to handle in starting the rendezvous sequence. Six minutes after launch, CapCom Neil Armstrong said, \'You are go for IVAR.\' Seconds later, the command pilot fired the spacecraft thrusters in the chase toward the target vehicle 1060 kilometers ahead."',
+        ),
+      ],
+      discrepancy:
+        'Gemini Control first gave the orbit as "86 nautical miles perigee by 150 nautical miles apogee" (PAO transcript, PDF page 36), and NSSDCA gives 158.8 by 266.9 km. We follow the chronology. NASA\'s "Angry Alligator" article says Gemini IX trailed the ATDA by 640 miles when it reached orbit; we follow On the Shoulders of Titans, 1,060 kilometers. The scene draws the spacecraft on its own from the engine cutoff; it separated from the second stage soon after, at a time not found.',
+      view: 'earth',
+    },
+    {
       id: 'target-sighted',
       title: 'A faint star ahead',
       chapter: 'launch',
@@ -378,17 +456,13 @@ export const story: Mission = {
       text: {
         short:
           'Tom Stafford spots a faint light ahead, like a dim star. It is their target, the ATDA, shining in the sunlight.',
-        more: 'Gemini 9A had reached orbit about 1,060 kilometers (660 miles) behind its target. A firing at 49 minutes raised the low point of its orbit, and at 2 hours 24 minutes 52 seconds another put it in a nearly round orbit about 12 nautical miles (22 kilometers) below the ATDA, slowly gaining on it. "I\'ve got it in reflected sunlight now as about a 6-magnitude star," Stafford reported, about 93 kilometers (58 miles) away. At 3 hours 35 minutes 52 seconds he fired the thrusters to head straight for it: "We\'re burning."',
+        more: 'A firing at 49 minutes raised the low point of Gemini 9A\'s orbit, and at 2 hours 24 minutes 52 seconds another put it in a nearly round orbit about 12 nautical miles (22 kilometers) below the ATDA, slowly gaining on it. "I\'ve got it in reflected sunlight now as about a 6-magnitude star," Stafford reported, about 93 kilometers (58 miles) away. At 3 hours 35 minutes 52 seconds he fired the thrusters to head straight for it: "We\'re burning."',
       },
       citations: [
         transcript(
           '03:21:37, command pilot',
           "I've got it. I've got it in reflected sunlight now as about a 6-magnitude star.",
           37,
-        ),
-        titans(
-          332,
-          '"fired the spacecraft thrusters in the chase toward the target vehicle 1060 kilometers ahead"',
         ),
         titans(
           333,
@@ -405,7 +479,7 @@ export const story: Mission = {
         transcript('03:35:52, command pilot', "START COMP. We're burning.", 40),
       ],
       discrepancy:
-        'NASA\'s "Angry Alligator" article says Gemini 9A trailed the ATDA by 640 miles in orbit and first spotted it 126 miles away. We follow On the Shoulders of Titans, 1,060 kilometers and 93 kilometers.',
+        'NASA\'s "Angry Alligator" article says the crew first spotted the ATDA 126 miles away. We follow On the Shoulders of Titans, 93 kilometers.',
       view: 'spacecraft',
     },
 
@@ -499,17 +573,51 @@ export const story: Mission = {
 
     /* ------------------------- Two more meetings ----------------------- */
     {
+      id: 'backing-away',
+      title: 'Backing away to try again',
+      chapter: 'rendezvous',
+      elapsed: '005:01:00',
+      text: {
+        short:
+          'With no way to dock, Stafford fires the thrusters to push Gemini 9A up and away from the ATDA. Soon the target is slipping out of sight below them.',
+        more: "Houston decided to go ahead with the separation. From directly above the ATDA, at 5 hours 1 minute, Stafford pointed the spacecraft's nose straight down and fired the forward thrusters for 35 seconds, adding 6 meters per second (about 20 feet per second) to its speed. The push lifted Gemini 9A into an orbit that took the same time to go around Earth as the target's, an equiperiod orbit. The crew quickly found the ATDA disappearing below them.",
+      },
+      citations: [
+        transcript(
+          '04:46:36, capsule communicator',
+          "Okay. That's a pretty good signal then. We'll plan to go ahead with Separation Burn at this point.",
+          66,
+        ),
+        transcript(
+          '04:52:25, command pilot',
+          "Roger. We're now directly above the ATDA and I'm getting into position for the burn.",
+          67,
+        ),
+        transcript('05:01:00, pilot', 'MARK. The burn.', 67),
+        transcript('05:01:37, capsule communicator', 'End the burn.', 67),
+        titans(
+          336,
+          '"Gemini IX-A now began its equiperiod rendezvous. Five hours after launch, Stafford nosed the spacecraft down 90 degrees and fired the forward thrusters for 35 seconds to increase his speed by 6 meters per second. The crew quickly found that the target was disappearing below them."',
+        ),
+        rendezvousPaper(
+          'Page 12 (PDF page 6): "An upward radial velocity change was used to separate the spacecraft from the target vehicle into an equiperiod orbit"',
+        ),
+      ],
+      discrepancy:
+        'The transcript has the capsule communicator calling "End the burn" 37 seconds after the pilot\'s "MARK. The burn." (page 67); On the Shoulders of Titans gives the firing as 35 seconds, which we follow.',
+      view: 'spacecraft',
+    },
+    {
       id: 'by-eye',
       title: 'Finding it again by eye',
       chapter: 'rendezvous',
       elapsed: '006:36:00',
       text: {
         short:
-          'The crew backs away from the ATDA, then finds their way back to it as if their radar had broken, by sighting the target and checking charts.',
-        more: "At 5 hours 1 minute, Stafford fired the thrusters to move up and away from the ATDA, into an orbit that took the same time to go around Earth as the target's, an equiperiod orbit. In the dark, the crew measured angles to the ATDA with a sextant and checked them against charts worked out before the flight. At about 6 hours 15 minutes, four small firings started them back, and at 6 hours 36 minutes they were beside the ATDA again. The exercise tried out the methods planned for Gemini 10.",
+          'The crew finds their way back to the ATDA as if their radar had broken, by sighting the target and checking charts.',
+        more: 'In the dark, the crew measured angles to the ATDA with a sextant and checked them against charts worked out before the flight. At about 6 hours 15 minutes, four small firings started them back, and at 6 hours 36 minutes they were beside the ATDA again. The exercise tried out the methods planned for Gemini 10.',
       },
       citations: [
-        transcript('05:01:00, pilot', 'MARK. The burn.', 67),
         rendezvousPaper(
           'Page 12 (PDF page 6): "An upward radial velocity change was used to separate the spacecraft from the target vehicle into an equiperiod orbit"; the purpose was "to evaluate the optical rendezvous procedures ... required for the dual rendezvous scheduled for Gemini X"',
         ),
@@ -527,6 +635,36 @@ export const story: Mission = {
       view: 'spacecraft',
     },
     {
+      id: 'parting-for-the-night',
+      title: 'Parting for the night',
+      chapter: 'rendezvous',
+      elapsed: '007:15:00',
+      text: {
+        short:
+          'Stafford fires the thrusters to slow Gemini 9A down a little, and the gap between it and the ATDA starts to grow. After a long day, the crew eats and tries to sleep.',
+        more: "Less than an hour after they came back to the ATDA, the crew got ready to leave again, for the third planned meeting. At 7 hours 15 minutes, Stafford fired the aft thrusters to slow the spacecraft by 1.1 meters per second (3.6 feet per second), which lowered its orbit a little. It had been an exhausting day. Still wanting to snap the alligator's jaws off, the crew talked with the ground about the shroud, then checked the spacecraft, ate, and tried to sleep. Cabin noises and lights made sleeping hard, and they dozed for only about 40 minutes at a time.",
+      },
+      citations: [
+        titans(
+          336,
+          '"Less than an hour after Gemini IX-A returned to its target (6:36 hours elapsed time), the crew got ready to leave again, for the third planned rendezvous. At 7:15 hours, Stafford fired the aft thrusters to decrease the spacecraft speed by 1.1 meters per second and widen the distance between the two satellites."; "It had been an exhausting day. Still wanting to snap the alligator\'s jaws off, they chatted with ground controllers about the shroud. Then they checked spacecraft systems, ate, and tried to sleep. Cabin noises and lights made sleeping difficult, however, and they only dozed for 40 minutes or so at a time"; "That retrograde maneuver ... had lowered the orbit of the spacecraft"',
+        ),
+        chronologyTable(
+          'B',
+          'second Station keeping row, "To begin" 6:36:00 and "Period (hr:min:sec)" 0:39:00 (the end, 7:15:00, is our sum)',
+        ),
+        transcript(
+          '07:14:49, command pilot',
+          'Okay. Separation burn at 7:14:58. Standing by for 3.7-feet-per-second burn.',
+          88,
+        ),
+        transcript('07:15:04, command pilot', 'Mark it.', 88),
+      ],
+      discrepancy:
+        'Just before the firing, the command pilot gave the planned change as 3.7 feet per second (transcript page 88, 07:14:49). We follow On the Shoulders of Titans, 1.1 meters per second.',
+      view: 'spacecraft',
+    },
+    {
       id: 'from-above',
       title: 'Coming down from above',
       chapter: 'rendezvous',
@@ -534,7 +672,7 @@ export const story: Mission = {
       text: {
         short:
           'The next day, Gemini 9A climbs above the ATDA and comes down to meet it, the way an Apollo command module might go down to meet a lunar module.',
-        more: 'Overnight, Gemini 9A flew a little lower than the ATDA, and so a little faster, and pulled ahead: at about 16 hours, Gemini Control reported it was leading by some 80 nautical miles (148 kilometers). After the crew woke, firings starting at 18 hours 23 minutes lifted it into an orbit about 7.5 nautical miles (14 kilometers) above the target. Seen from above, the ATDA was very hard to find against the bright Earth; the crew lost sight of it at sunrise and followed the radar in. "We\'re in position with them," Stafford reported at 21 hours 42 minutes. At 22 hours 59 minutes they left the ATDA for good.',
+        more: 'Overnight, Gemini 9A flew a little lower than the ATDA, and so a little faster, and pulled ahead: at about 16 hours, Gemini Control reported it was leading by some 80 nautical miles (148 kilometers). After the crew woke, firings starting at 18 hours 23 minutes lifted it into an orbit about 7.5 nautical miles (14 kilometers) above the target. Seen from above, the ATDA was very hard to find against the bright Earth; the crew lost sight of it at sunrise and followed the radar in. "We\'re in position with them," Stafford reported at 21 hours 42 minutes.',
       },
       citations: [
         pao(
@@ -563,7 +701,7 @@ export const story: Mission = {
         chronologyTable('B', 'third Station keeping row, "To begin" 21:42:00 and "Period" 1:17:00'),
         chronology(
           'June 3',
-          '"a rendezvous from above, simulating the rendezvous of an Apollo command module with a lunar module in a lower orbit (completed at 21 hours 42 minutes ground elapsed time). Final separation maneuver was performed at 22 hours 59 minutes after liftoff."',
+          '"a rendezvous from above, simulating the rendezvous of an Apollo command module with a lunar module in a lower orbit (completed at 21 hours 42 minutes ground elapsed time)."',
         ),
       ],
       discrepancy:
@@ -571,17 +709,73 @@ export const story: Mission = {
       view: 'spacecraft',
       keyMoment: true,
     },
+    {
+      id: 'leaving-the-atda',
+      title: 'Leaving the ATDA behind',
+      chapter: 'rendezvous',
+      elapsed: '022:59:00',
+      text: {
+        short:
+          'After taking pictures of the stuck shroud from just a few feet away, the crew fires the thrusters and leaves the ATDA behind for good. They are too tired for a spacewalk today.',
+        more: 'Flying beside the ATDA, the crew photographed the shroud, at one point from about 3 feet (about 1 meter) away. "We\'re going to have plenty of documentary evidence of what caused the failure," Stafford said. The ground asked them to save as much fuel as they could. The flight director wanted Cernan to start getting ready for his spacewalk, but Stafford was worried about the fuel that flying beside the target used, and the crew was tired. Capsule communicator Neil Armstrong told Stafford to put off the spacewalk until the third day and to leave the ATDA. At 22 hours 59 minutes Stafford made a small firing of 3 feet per second (about 1 meter per second), and Gemini 9A moved away from the angry alligator for good.',
+      },
+      citations: [
+        transcript(
+          '22:42:51, command pilot',
+          "Roger, Canary. We're about 3 feet away from the Monster taking some pictures. Go ahead.",
+          135,
+        ),
+        transcript(
+          '22:44:43, command pilot',
+          "Canary, this is IX here. We're going to have plenty of documentary evidence of what caused the failure.",
+          135,
+        ),
+        transcript(
+          '22:45:11, capsule communicator',
+          "Gemini IX, we'd like for you to conserve as much fuel as you can from here on out and we'll update you later on the flight time.",
+          136,
+        ),
+        transcript('23:03:31, command pilot', 'Roger. 22:59:00.', 136),
+        transcript(
+          '23:03:56, capsule communicator',
+          'Gemini IX, Houston. Copied the Separation Maneuver at 22:59:00. Is that affirmative?',
+          136,
+        ),
+        transcript(
+          '23:04:24, capsule communicator, and 23:04:31, command pilot',
+          'Understand that was a 3-foot-per-second Retrograde Burn. Is that affirmative?" / "That is affirmative.',
+          137,
+        ),
+        titans(
+          337,
+          '"the Carnarvon, Australia, flight controller told Cernan that Flight Director Charlesworth wanted the crew to start getting ready for EVA. Stafford had begun to worry about the amount of fuel that would be consumed if he continued stationkeeping with the target."; "The crew was also pretty tired. As they approached Houston, Armstrong told Stafford to postpone EVA until the third day and to leave the ATDA. Stafford accelerated the spacecraft by one meter per second and moved away forever from the angry alligator."',
+        ),
+        chronology(
+          'June 3',
+          '"Final separation maneuver was performed at 22 hours 59 minutes after liftoff. EVA was postponed because of crew fatigue"',
+        ),
+        chronologyTable(
+          'B',
+          'third Station keeping row, "To begin" 21:42:00 and "Period (hr:min:sec)" 1:17:00 (the end, 22:59:00, is our sum)',
+        ),
+      ],
+      discrepancy:
+        'On the Shoulders of Titans (page 337) says Stafford "accelerated the spacecraft by one meter per second"; in the transcript the crew confirms a 3-foot-per-second retrograde firing, one against the direction of flight (page 137, 23:04:24 to 23:04:31). The text gives the firing\'s size and not its direction. NSSDCA gives the final departure as 7:38 a.m. EST on June 4 (22:58:27 after liftoff, our arithmetic); we follow the crew\'s report of 22:59:00, which the chronology repeats.',
+      view: 'spacecraft',
+    },
 
     /* --------------------------- The spacewalk ------------------------- */
     {
       id: 'spacewalk',
       title: 'Out the hatch',
       chapter: 'spacewalk',
-      elapsed: '049:22:01',
+      // When Cernan called "Standing in the seat now", so the stop shows him standing in the
+      // hatch; the hatch opening at 49:22:01 is told in the text.
+      elapsed: '049:24:03',
       text: {
         short:
-          'On the third day, Gene Cernan opens his hatch and climbs outside, on a long hose. Moving around turns out to be very hard.',
-        more: 'At 49 hours 22 minutes 1 second Cernan began opening his hatch: "Okay. We\'re opening the hatch now." Less than a minute later he called "Hatches open," and soon he stood up in the open hatch at sunrise: "Boy, is it beautiful out there, Tom!" It was the second American spacewalk and the third by anyone. He was to work his way to the back of the spacecraft and strap on the Astronaut Maneuvering Unit, a rocket backpack. But every move took longer than in training, there were too few handholds, and the umbilical, the 25-foot (7.6-meter) hose that brought him oxygen and radio, kept pushing him around. He called it "the snake."',
+          'On the third day, Gene Cernan opens his hatch and stands up in it, looking out into space as he waits for sunrise.',
+        more: 'At 49 hours 22 minutes 1 second Cernan began opening his hatch: "Okay. We\'re opening the hatch now." Less than a minute later he called "Hatches open," and soon he stood up in the open hatch at sunrise: "Boy, is it beautiful out there, Tom!" It was the second American spacewalk and the third by anyone.',
       },
       citations: [
         transcript('49:22:01, pilot', "Okay. We're opening the hatch now.", 192),
@@ -591,25 +785,67 @@ export const story: Mission = {
           'Hatches open.',
           193,
         ),
+        transcript('49:24:03, pilot', 'Yes. Standing in the seat now.', 194),
+        spacewalkTable('"Crewman standing (hr:min)" 49:24'),
         transcript('49:24:39, pilot', 'Boy, is it beautiful out there, Tom!', 194),
-        transcript('49:42:27, pilot', "Okay. I've got the snake all over me.", 208),
         titans(
           337,
-          '"Near sunrise, Cernan cracked his hatch"; "He was startled to find that everything took longer than he had assumed it would"',
+          '"Near sunrise, Cernan cracked his hatch. It took more effort than he expected, but he soon stood in the opening, looking out at infinity and waiting for the first signs of daylight."',
         ),
-        titans(
-          338,
-          '"even those [handholds] installed on Spacecraft 9 were inadequate"; "He constantly referred to the umbilical as the \'snake.\'"',
-        ),
-        alligator(
-          '"the second American spacewalk in history"; the Astronaut Maneuvering Unit "backpack"; "his 25-foot umbilical that provided primary life support and communications"; "his stiff umbilical caused him to move in unwanted directions"',
-        ),
+        alligator('"the second American spacewalk in history"'),
         nasaMission(
           'Milestones: "Eugene Cernan performs a 2 hour, 7 minute spacewalk (third spacewalk in history)"',
         ),
       ],
       discrepancy:
-        'The chronology\'s June 3 entry gives the hatch opening as 49 hours 23 minutes, and NSSDCA as 10:02 a.m. EST (49:22:27, our arithmetic). We follow the transcript: the pilot says they are opening the hatch at 49:22:01 and calls "Hatches open" less than a minute later.',
+        'The chronology\'s June 3 entry gives the hatch opening as 49 hours 23 minutes, and NSSDCA as 10:02 a.m. EST (49:22:27, our arithmetic). We follow the transcript: the pilot says they are opening the hatch at 49:22:01 and calls "Hatches open" less than a minute later. This moment is placed when Cernan stood up in the hatch, at his call "Standing in the seat now" (49:24:03), which Table D of the chronology\'s Appendix 1 gives as 49:24.',
+      view: 'spacecraft',
+      keyMoment: true,
+    },
+    {
+      id: 'floating-outside',
+      title: 'Floating outside',
+      chapter: 'spacewalk',
+      elapsed: '049:40:06',
+      text: {
+        short:
+          'Cernan leaves the hatch and floats beside the spacecraft on his long hose. Every move is much harder than he expected.',
+        more: 'Stafford held Cernan\'s foot to help him out, until Cernan said, "Okay. Let it go now," 49 hours 40 minutes 6 seconds after liftoff. "It surely wants to float up though," Stafford said, and Cernan soon found it "really hard to get any torquing with one hand." He was to work his way to the back of the spacecraft and strap on the Astronaut Maneuvering Unit, a rocket backpack. But every move took longer than in training, there were too few handholds, and the umbilical, the 25-foot (7.6-meter) hose that brought him oxygen and radio, kept pushing him around. "I\'ve got the snake all over me," he said.',
+      },
+      citations: [
+        transcript(
+          '49:39:56, command pilot',
+          'You want to come back in and let me help you with this?',
+          206,
+        ),
+        transcript('49:39:59, command pilot', 'Give me your foot.', 207),
+        transcript('49:40:06, pilot', 'Okay. Let it go now.', 207),
+        spacewalkTable('"Crewman outside (hr:min)" 49:40'),
+        transcript(
+          '49:40:20, command pilot',
+          'It looks pretty out there, Gene. It surely wants to float up though.',
+          207,
+        ),
+        transcript(
+          '49:40:46, pilot',
+          "Yes. Boy, it's really hard to get any torquing with one hand!",
+          207,
+        ),
+        transcript('49:42:27, pilot', "Okay. I've got the snake all over me.", 208),
+        titans(
+          337,
+          '"Once outside the spacecraft, Cernan did some simple experiments to get the feeling of working in space. He was startled to find that everything took longer than he had assumed it would from his experience in simulations."',
+        ),
+        titans(
+          338,
+          '"Now Cernan found that even those [handholds] installed on Spacecraft 9 were inadequate"; "He constantly referred to the umbilical as the \'snake.\'"',
+        ),
+        alligator(
+          '"Next Cernan would translate to the rear of the Gemini spacecraft and don the AMU backpack"; "his 25-foot umbilical that provided primary life support and communications"; "Once he exited the spacecraft, Cernan had difficulty maintaining his orientation and his stiff umbilical caused him to move in unwanted directions."',
+        ),
+      ],
+      discrepancy:
+        "NSSDCA says Cernan was out of the spacecraft at 10:19 a.m. EST on June 5 (49:39:27 after liftoff, our arithmetic). We follow Table D of the chronology's Appendix 1, 49:40, and the pilot's call at 49:40:06, as the scene does.",
       photo: nasaPhoto(
         'S66-38515',
         1600,
@@ -617,17 +853,16 @@ export const story: Mission = {
         'Gene Cernan in a white spacesuit and helmet floats in black space beside the edge of the spacecraft, light glinting off his visor, his long hose looping through the dark around him.',
       ),
       view: 'spacecraft',
-      keyMoment: true,
     },
     {
-      id: 'back-inside',
-      title: 'Back inside, fogged in',
+      id: 'back-to-the-hatch',
+      title: 'Back to the hatch',
       chapter: 'spacewalk',
-      elapsed: '051:30:23',
+      elapsed: '051:09:03',
       text: {
         short:
-          "Cernan's faceplate fogs over until he can hardly see. The test of a rocket backpack is called off, and he struggles back inside.",
-        more: "Getting the backpack ready took four to five times more work than expected. Cernan's suit could not carry away his heat and moisture, his heart rate went above 180 beats a minute, and his faceplate fogged. At 51 hours 3 minutes Stafford called it off: \"I'm giving a No-GO for AMU. Pilot's fogged up completely.\" Cernan felt his way back to the hatch, and the two men struggled to close it. \"Okay, Houston. We've got the hatch closed,\" Stafford reported at 51 hours 30 minutes 23 seconds, 2 hours 8 minutes after Cernan's call that they were opening it.",
+          "Cernan's faceplate has fogged over until he can hardly see, so the test of the rocket backpack is called off. He feels his way back to the hatch and stands in it to rest.",
+        more: 'Getting the backpack ready took four to five times more work than expected. Cernan\'s suit could not carry away his heat and moisture, his heart rate went above 180 beats a minute, and his faceplate fogged. At 51 hours 3 minutes Stafford called it off: "I\'m giving a No-GO for AMU. Pilot\'s fogged up completely." Houston agreed. "Gene said to pass on that he hated to do it but he doesn\'t have any choice and neither do I," Stafford radioed. Cernan made his way back along the spacecraft, more by feel than by sight, and at 51 hours 9 minutes Stafford reported, "We got Gene back in the hatch. He\'s still completely fogged up." Stafford held on to Cernan\'s legs so he could rest.',
       },
       citations: [
         transcript(
@@ -635,26 +870,62 @@ export const story: Mission = {
           "I'm giving a No-GO for AMU. Pilot's fogged up completely.",
           235,
         ),
-        transcript('51:30:23, command pilot', "Okay, Houston. We've got the hatch closed.", 244),
         transcript(
-          '49:22:01, pilot',
-          "Okay. We're opening the hatch now. (from this call to 51:30:23 is 2 hours 8 minutes 22 seconds: our arithmetic)",
-          192,
+          '51:04:01, capsule communicator',
+          'Roger. Understand. And Houston agrees with the NO-GO.',
+          236,
+        ),
+        transcript(
+          '51:04:44, command pilot',
+          "Roger. Hawaii. Gene said to pass on that he hated to do it but he doesn't have any choice and neither do I.",
+          236,
+        ),
+        transcript(
+          '51:09:03, command pilot',
+          "... Houston. We got Gene back in the hatch. He's still completely fogged up.",
+          237,
         ),
         nmc(
           'gemini',
-          'Mission Profile: donning the AMU took "four to five times more work than anticipated"; "his total time of 2 hours, 8 minutes"',
+          'Mission Profile: donning the AMU took "four to five times more work than anticipated"',
         ),
         chronology(
           'June 3',
           '"The extravehicular life support system apparently became overloaded with moisture when Cernan had to work harder than anticipated"',
         ),
         alligator(
-          '"his heart rate topped 180 beats per minute—and his helmet\'s visor fogged up, virtually blinding him"; "made his way back to the hatch, more by feel than vision"; "his stiff ballooned spacesuit made it difficult for him to close the hatch"',
+          '"His spacesuit\'s air cooling system couldn\'t keep up with his exertions—his heart rate topped 180 beats per minute—and his helmet\'s visor fogged up, virtually blinding him"; "He reconnected to the spacecraft umbilical and made his way back to the hatch, more by feel than vision since his helmet remained fogged over."',
         ),
         titans(
           339,
-          '"Stafford helped Cernan in and, together, they closed the hatch"; "The extravehicular exercise had lasted for 128 minutes instead of the planned 167"',
+          '"Still almost blind, he groped his way out of the adapter and back along the spacecraft to the cockpit. He slid into the hatch and stood there a few moments. Stafford held on to Cernan\'s legs so he could rest."',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'back-inside',
+      title: 'Back inside, fogged in',
+      chapter: 'spacewalk',
+      elapsed: '051:30:23',
+      text: {
+        short: 'Still fogged up, Cernan struggles back inside, and the two men close the hatch.',
+        more: 'Stafford helped Cernan back in, and the two men struggled to close the hatch. "Okay, Houston. We\'ve got the hatch closed," Stafford reported at 51 hours 30 minutes 23 seconds, 2 hours 8 minutes after Cernan\'s call that they were opening it.',
+      },
+      citations: [
+        transcript('51:30:23, command pilot', "Okay, Houston. We've got the hatch closed.", 244),
+        transcript(
+          '49:22:01, pilot',
+          "Okay. We're opening the hatch now. (from this call to 51:30:23 is 2 hours 8 minutes 22 seconds: our arithmetic)",
+          192,
+        ),
+        nmc('gemini', 'Mission Profile: "his total time of 2 hours, 8 minutes"'),
+        alligator(
+          '"Once back inside the spacecraft, his stiff ballooned spacesuit made it difficult for him to close the hatch."',
+        ),
+        titans(
+          339,
+          '"His faceplate again fogged up completely. Stafford helped Cernan in and, together, they closed the hatch"; "The extravehicular exercise had lasted for 128 minutes instead of the planned 167"',
         ),
       ],
       discrepancy:
@@ -665,6 +936,39 @@ export const story: Mission = {
 
     /* ---------------------------- Coming home --------------------------- */
     {
+      id: 'blunt-end-forward',
+      title: 'Turning around for the trip home',
+      chapter: 'home',
+      elapsed: '071:43:37',
+      text: {
+        short:
+          'The crew turns Gemini 9A around to fly blunt end first. That is the way it must face for retrofire, the firing that starts the trip home.',
+        more: 'Working down the checklist before retrofire, Cernan read out the step at 71 hours 43 minutes 37 seconds: "Control Spacecraft to Retro-Attitude; and Retro-Power, ARM." Retro attitude, Gemini Control explained, meant flying blunt end forward, pitched down 20 degrees for the firing. "You\'re in Retro-Attitude," Cernan told Stafford a minute later.',
+      },
+      citations: [
+        transcript(
+          '71:43:37, pilot',
+          'Control Spacecraft to Retro-Attitude; and Retro-Power, ARM.',
+          329,
+        ),
+        transcript(
+          '71:43:47, pilot',
+          "And we've got it all timed and the 256 Check List is complete.",
+          329,
+        ),
+        transcript(
+          '71:44:35, pilot',
+          "You're in Retro-Attitude and next thing you've got to do is go to RATE COMMAND.",
+          330,
+        ),
+        pao(
+          488,
+          'Gemini Control on June 6, Tape 202, page 2: "Tom Stafford, we feel sure, is setting up his retro attitude. This is an attitude which means blunt end forward. He will be pitched down at 20 degrees at retro fire."',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'retrofire',
       title: 'Retrofire',
       chapter: 'home',
@@ -672,8 +976,8 @@ export const story: Mission = {
       utc: '1966-06-06T13:26:17Z',
       text: {
         short:
-          'In darkness over the Pacific Ocean, four small rockets fire to slow Gemini 9A down, and it starts falling toward the Atlantic.',
-        more: 'On the 45th trip around Earth, the equipment section at the back of the spacecraft was cast off, and at 71 hours 46 minutes 44 seconds retrofire began, the engine firing that starts the trip home. "4 good Retros," Cernan reported. Then the section that had held the retrorockets was dropped too. Plunging into the air, the spacecraft was wrapped in a glowing sheath of hot gas that cut off radio contact for a while. "What a fireball!" Cernan said.',
+          'In darkness over the Pacific Ocean, four small rockets fire to slow Gemini 9A down, and it starts falling toward the Atlantic. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it.',
+        more: 'On the 45th trip around Earth, the equipment section at the back of the spacecraft was cast off; "here goes Adapter," Cernan called at 71 hours 45 minutes 48 seconds. At 71 hours 46 minutes 44 seconds retrofire began, the engine firing that starts the trip home. "4 good Retros," Cernan reported. Then the section that had held the retrorockets was dropped too, and at 71 hours 47 minutes 57 seconds he reported, "we got RETRO JETT." Plunging into the air, the spacecraft was wrapped in a glowing sheath of hot gas that cut off radio contact for a while. "What a fireball!" Cernan said.',
       },
       citations: [
         chronologyTable(
@@ -687,21 +991,49 @@ export const story: Mission = {
         transcript(
           '71:45:48, pilot',
           "There's OAMS; there's Electric; and here goes Adapter. Wow! That went all right.",
-          330,
+          331,
         ),
-        transcript('71:46:44, capsule communicator', 'RETROFIRE!', 330),
-        transcript('71:47:09, pilot', '4 good Retros.', 330),
+        transcript('71:46:44, capsule communicator', 'RETROFIRE!', 331),
+        transcript('71:47:09, pilot', '4 good Retros.', 331),
         transcript(
           '71:47:57, pilot',
           'Okay. Retro jettison armed. Retro-Jett was pushed and we got RETRO JETT.',
-          331,
+          332,
         ),
-        transcript('72:12:00, pilot', 'Boy! What a fireball, Whew!', 341),
+        transcript('72:12:00, pilot', 'Boy! What a fireball, Whew!', 342),
         alligator(
           '"In darkness over the Pacific Ocean east of Hawaii, the astronauts fired Gemini IX\'s retrorockets"; "the plasma created formed a sheath around the capsule that temporarily cut off communications with the ground"',
         ),
       ],
       view: 'spacecraft',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'home',
+      elapsed: '072:15:48',
+      text: {
+        short:
+          'High above the Atlantic, a small drogue parachute opens to steady Gemini 9A and slow its fall. Then the big main parachute opens to lower it to the sea.',
+        more: 'The drogue came out 72 hours 15 minutes 48 seconds after liftoff, at 26,000 feet (about 7.9 kilometers). "We\'ve got the drogue out. Coming down," Stafford reported. The main parachute followed at 16,000 feet (about 4.9 kilometers). "There it is. Oh! Beautiful, baby!" Cernan called, and at 72 hours 17 minutes 22 seconds he radioed, "We\'re on the main chute at this time." "Beautiful! What a sight! Wish I had a picture of that," he added.',
+      },
+      citations: [
+        transcript('72:15:48, command pilot', 'Drogue.', 344),
+        transcript('72:15:53, command pilot', "We've got the drogue out. Coming down.", 344),
+        transcript('72:16:34, command pilot', 'At 20,000 feet ... How are we doing?', 344),
+        transcript('72:16:55, pilot', "We don't have a main yet.", 344),
+        transcript('72:17:17, pilot', 'There it is. Oh! Beautiful, baby!', 344),
+        transcript('72:17:22, pilot', "Gemini IX. We're on the main chute at this time.", 345),
+        transcript(
+          '72:17:29, pilot',
+          'Beautiful! What a sight! Wish I had a picture of that.',
+          345,
+        ),
+        alligator(
+          '"A small drogue parachute opened at 26,000 feet to slow and stabilize the spacecraft, followed by the larger main chute at 16,000 feet."',
+        ),
+      ],
+      view: 'earth',
     },
     {
       id: 'splashdown',
@@ -712,10 +1044,9 @@ export const story: Mission = {
       text: {
         short:
           'Gemini 9A splashes down in the Atlantic Ocean, close to the aircraft carrier USS Wasp, which is waiting to pick it up.',
-        more: 'The main parachute was out by 72 hours 17 minutes 22 seconds, and Gemini 9A landed 72 hours 20 minutes 50 seconds after liftoff, at 9:00:23 a.m. Eastern Standard Time on June 6, less than half a mile from its aiming point. Stafford and Cernan stayed inside while the Wasp lifted the spacecraft aboard, 53 minutes after landing. Cernan had lost more than 13 pounds (6 kilograms) during the flight, much of it from the hard work of his spacewalk.',
+        more: 'Gemini 9A landed 72 hours 20 minutes 50 seconds after liftoff, at 9:00:23 a.m. Eastern Standard Time on June 6, less than half a mile from its aiming point. Stafford and Cernan stayed inside while the Wasp lifted the spacecraft aboard, 53 minutes after landing. Cernan had lost more than 13 pounds (6 kilograms) during the flight, much of it from the hard work of his spacewalk.',
       },
       citations: [
-        transcript('72:17:22, pilot', "Gemini IX. We're on the main chute at this time.", 344),
         chronologyTable(
           'A',
           '"G.E.T. to touchdown" row, 72:20:50; "Landing accuracy" row, 0.38; Recovery, Ship "Wasp"',
@@ -736,7 +1067,7 @@ export const story: Mission = {
         ),
       ],
       discrepancy:
-        'The transcript logs the pilot\'s "SPLASHDOWN!" at 72:20:43 (page 347), and NASA\'s photo caption gives a 72-hour 21-minute flight. NASA\'s "Angry Alligator" article says the spacecraft was hoisted aboard 51 minutes after landing. We follow the chronology. How far the spacecraft came down from the carrier is given three ways: within a mile (the chronology\'s June 3 entry), within three miles (the "Angry Alligator" article), and 3.5 miles (NASA\'s caption for photo S66-34115); none says how it was measured, so the text gives no number. The 0.38 nautical mile is a different measure, the distance from the planned landing point (Appendix 1, Table A).',
+        'The transcript logs the pilot\'s "SPLASHDOWN!" at 72:20:43 (page 348), and NASA\'s photo caption gives a 72-hour 21-minute flight. NASA\'s "Angry Alligator" article says the spacecraft was hoisted aboard 51 minutes after landing. We follow the chronology. How far the spacecraft came down from the carrier is given three ways: within a mile (the chronology\'s June 3 entry), within three miles (the "Angry Alligator" article), and 3.5 miles (NASA\'s caption for photo S66-34115); none says how it was measured, so the text gives no number. The 0.38 nautical mile is a different measure, the distance from the planned landing point (Appendix 1, Table A).',
       photo: nasaPhoto(
         's66-34115',
         1280,

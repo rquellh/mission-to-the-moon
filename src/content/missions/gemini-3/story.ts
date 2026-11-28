@@ -26,8 +26,14 @@
  * insertion and retrofire: EST plus five hours, our arithmetic).
  *
  * Unit conversions in the text (kilometers and nautical miles to miles,
- * meters per second to miles per hour) are our arithmetic on the cited
- * values.
+ * feet to kilometers, meters per second to miles per hour) are our
+ * arithmetic on the cited values: 50,000 feet is 15.24 kilometers and
+ * 10,600 feet is 3.23 kilometers (1 foot = 0.3048 m), written "about 15"
+ * and "about 3.2".
+ *
+ * The parachute heights are NASA's article "60 Years Ago: Gemini III"; the
+ * crew's altimeter calls in the transcript are given beside them, and where
+ * one disagrees, the event's `discrepancy` says so.
  *
  * The flight path itself (orbits, retrofire, splashdown point) is described
  * in flight.ts, not here.
@@ -137,6 +143,7 @@ export const story: Mission = {
   name: 'Gemini 3',
   kind: 'flight',
   destination: 'earth-orbit',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -358,6 +365,28 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-falls-away',
+      title: 'First stage falls away',
+      chapter: 'launch',
+      elapsed: '000:02:35',
+      text: {
+        short:
+          "The rocket's first stage shuts down and falls away. Its second stage fires its engine and keeps climbing toward orbit.",
+        more: 'When the first-stage engine cut off, about two and a half minutes after liftoff, the push the crew felt dropped from six times their normal weight to just their normal weight. The second-stage engine lit before the two stages came apart, a way of staging called "fire in the hole," and it bathed the spacecraft in a flash of orange-yellow light. It startled Young for a moment, until he realized it was normal. "Okay, there was staging," Grissom reported, and then, "And, we\'re thrusting." Young, who had never been in space before, was entranced by the view of Earth\'s horizon.',
+      },
+      citations: [
+        transcript(
+          3,
+          '00 02 35, Grissom (C): "Okay, there was staging."; 00 02 37, CC: "Roger. Stage."; 00 02 39, Grissom: "And, we\'re thrusting."',
+        ),
+        titans(
+          233,
+          '"When the first-stage engine cut off two and a half minutes later, acceleration plunged from six gravities to one. The second-stage engine ignited, bathing the spacecraft in a flash of orange-yellow light that disconcerted Young for the moment it took him to realize that this was a normal product of fire-in-the-hole staging—that is, second-stage ignition before, instead of after, separation." and "Young, who had never been in space before, was entranced by his view of Earth\'s horizon"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
       id: 'in-orbit',
       title: 'In orbit',
       chapter: 'launch',
@@ -461,6 +490,31 @@ export const story: Mission = {
 
     /* ---------------------------- Coming home --------------------------- */
     {
+      id: 'blunt-end-forward',
+      title: 'Turning around for the trip home',
+      chapter: 'home',
+      elapsed: '003:57:28',
+      text: {
+        short:
+          'The crew turns Molly Brown around to fly blunt end first. It will stay pointed this way for the last orbit change and for retrofire, the firing that starts the trip home.',
+        more: 'Mission Control at the Cape had recommended flying the last orbit change blunt end forward and staying that way until retrofire, and Grissom agreed. Talking with the ground station at Carnarvon, he reported that the checklist for before retrofire was complete. Carnarvon\'s capsule communicator told the crew that, if they were looking at the ground, the station had "a big fire going" for them. "We are blunt-end-forward. We can\'t see them yet," Grissom answered.',
+      },
+      citations: [
+        transcript(
+          80,
+          '03 49 46, CC: "Molly Brown, CSQ CAP COM. Cape recommends you perform your OAMS retroburn in BEF after alinement, and stay in BEF up to retrofire."; 03 50 02, Grissom (C): "Roger. Agree with that."',
+        ),
+        transcript(
+          82,
+          '03 56 54, Grissom (C): "And the pre-retro checklist is complete, Pete."; 03 57 20, CC: "If you are looking at the ground, Molly Brown, Carnarvon has a big fire going for you down here."; 03 57 28, Grissom: "We are blunt-end-forward. We can\'t see them yet."',
+        ),
+        sixty(
+          '"They oriented Gemini III with its blunt end facing forward and completed a final orbital maneuver to lower the low point of their orbit"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'lower-perigee',
       title: 'Making sure of the way down',
       chapter: 'home',
@@ -510,8 +564,8 @@ export const story: Mission = {
       utc: '1965-03-23T18:57:23Z',
       text: {
         short:
-          'Four small rockets fire one after another to slow Gemini 3 down, and it starts to fall back toward Earth.',
-        more: 'Retrofire, the firing that starts the trip home, came 4 hours 33 minutes 23 seconds after liftoff. Just before it, the crew cast off the back section of the spacecraft, and Grissom said, "you can really feel it kick off." After the four retrorockets had fired, the section that held them was dropped too, uncovering the heat shield. In the fall through the air, a sheath of hot, glowing gas formed around the spacecraft and blocked its radio. Young switched on an experiment that sprayed water into it, and ground stations picked up signals from the spacecraft.',
+          'Four small rockets fire one after another to slow Gemini 3 down, and it starts to fall back toward Earth. The equipment section at the back comes off before the firing, and the section that held the retrorockets comes off after it, uncovering the heat shield.',
+        more: 'Retrofire, the firing that starts the trip home, came 4 hours 33 minutes 23 seconds after liftoff. Just before it, the crew cast off the equipment section at the back of the spacecraft. Grissom reported it at 4 hours 32 minutes 29 seconds and said, "you can really feel it kick off." After the four retrorockets had fired, the section that had held them was dropped too, uncovering the heat shield, and Young reported it gone at 4 hours 34 minutes 15 seconds. In the fall through the air, a sheath of hot, glowing gas formed around the spacecraft and blocked its radio. Young switched on an experiment that sprayed water into it, and ground stations picked up signals from the spacecraft.',
       },
       citations: [
         transcript(
@@ -539,6 +593,33 @@ export const story: Mission = {
       ],
       view: 'spacecraft',
       keyMoment: true,
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'home',
+      elapsed: '004:46:48',
+      text: {
+        short:
+          'Grissom lets out the drogue, a first parachute that steadies Molly Brown and slows its fall. Then the main parachute opens to lower it toward the sea.',
+        more: 'The drogue came out at 50,000 feet (about 15 kilometers). "There goes the drogue," Grissom called, and soon after he said they were "really oscillating," rocking back and forth. Passing 13,000 feet, he reported, "We don\'t have a main yet." The main parachute opened at 10,600 feet (about 3.2 kilometers), and Grissom radioed, "Okay. We have a good stable chute."',
+      },
+      citations: [
+        transcript(
+          100,
+          '04 46 38, Grissom (C): "Reading 60 000."; 04 46 48, Grissom: "There goes the drogue."',
+        ),
+        transcript(
+          101,
+          '04 46 52, Grissom (C): "Okay, we have a drogue."; 04 47 01, Grissom: "Our propellant valves are shut off. We\'ve got a 40K light. Really oscillating."; 04 48 12, Grissom: "We don\'t have a main yet. Passing through 13 000."; 04 48 47, Grissom: "Okay. We have a good stable chute. Going to landing attitude."',
+        ),
+        sixty(
+          '"At 50,000 feet, Grissom deployed the drogue parachute to stabilize and slow the spacecraft, followed by the main parachute at 10,600 feet."',
+        ),
+      ],
+      discrepancy:
+        'Ten seconds before the drogue came out, Grissom read his altimeter as "60 000" (transcript page 100, 04 46 38). NASA\'s article "60 Years Ago: Gemini III" says the drogue came out at 50,000 feet, which we follow, as the scene does.',
+      view: 'earth',
     },
     {
       id: 'splashdown',

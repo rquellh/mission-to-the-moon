@@ -26,12 +26,28 @@
  * at 04 14 22 11, which is 110:22:11. The update is not applied here.
  *
  * Unit conversions in the text (nautical miles to miles and kilometers,
- * kilometers to miles, feet per second to miles and kilometers per hour,
- * feet to meters) are our arithmetic on the cited values.
+ * kilometers to miles, miles to kilometers, feet per second to miles and
+ * kilometers per hour, miles per hour to kilometers per hour, feet to
+ * meters) are our arithmetic on the cited values.
  *
  * Durations of a minute or more are written in the text as minutes and
  * seconds, with the source's full precision kept: the 393.16 seconds in the
- * source is "6 minutes 33.16 seconds" here. That is our arithmetic too.
+ * source is "6 minutes 33.16 seconds" here. That is our arithmetic too. So
+ * are the spans between two cited times: "half a minute" from the first
+ * stage's separation (000:02:42.9) to the aft interstage's (000:03:12.9);
+ * "about 54 minutes" from the lunar liftoff (185:21:37) to terminal phase
+ * initiation (186:15:58); 3 hours 41 minutes 16 seconds from docking in lunar orbit (187:37:15) to
+ * the ascent stage's jettison (191:18:31), and 5 minutes from then to
+ * America's separation firing (191:23:31); "about four minutes" from the
+ * last film cassette (255:36) to the hatch closing (255:40); 14 minutes 49
+ * seconds from letting go of the service module (301:23:49) to entry
+ * (301:38:38); and 51 seconds from the drogue parachutes (301:46:22) to the
+ * main parachutes (301:47:13).
+ *
+ * The last film cassette of Evans's spacewalk and the hatch closing after
+ * it are timed only to the minute in Apollo by the Numbers (255:36 and
+ * 255:40), so the "Evans climbs back in" event's seconds are 00 and its
+ * text says "about".
  *
  * The flight path itself (orbits, burns, landing and splashdown points) is
  * described in flight.ts, not here.
@@ -178,6 +194,7 @@ export const story: Mission = {
   name: 'Apollo 17',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -377,7 +394,7 @@ export const story: Mission = {
       text: {
         short:
           'Just after midnight, a Saturn V rocket lifts Apollo 17 off the launch pad in Florida, lighting up the night sky. It is the first Apollo launch in the dark.',
-        more: 'Liftoff from Launch Complex 39, Pad A, came at 12:33 a.m. Eastern Standard Time on December 7, 1972, 2 hours 40 minutes late. Thirty seconds before the planned launch, the countdown stopped automatically: 2 minutes 47 seconds before launch, the sequencer running it had failed to send the command to pressurize the oxygen tank in the rocket\'s third stage. It was the only Apollo launch delay caused by a hardware failure. Once in orbit, Cernan radioed, "that was quite a booster ride!"',
+        more: "Liftoff from Launch Complex 39, Pad A, came at 12:33 a.m. Eastern Standard Time on December 7, 1972, 2 hours 40 minutes late. Thirty seconds before the planned launch, the countdown stopped automatically: 2 minutes 47 seconds before launch, the sequencer running it had failed to send the command to pressurize the oxygen tank in the rocket's third stage. It was the only Apollo launch delay caused by a hardware failure.",
       },
       citations: [
         timeline('Liftoff (umbilical disconnected).'),
@@ -387,9 +404,7 @@ export const story: Mission = {
           'Section 1.0, "Summary" (printed page 1-1, PDF page 13): "the only launch delay in the Apollo program that was caused by hardware failure"',
         ),
         nmc('csm', 'Mission Profile: "the first nighttime launch of an Apollo"'),
-        nightSky(
-          'Paragraphs on the countdown hold and the ascent: the sequencer failure and Cernan\'s call "that was quite a booster ride!"',
-        ),
+        nightSky('Paragraph on the countdown hold: the sequencer failure'),
       ],
       photo: nasaPhoto(
         'S72-55482',
@@ -399,6 +414,58 @@ export const story: Mission = {
       ),
       view: 'earth',
       keyMoment: true,
+    },
+    {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:42.9',
+      utc: '1972-12-07T05:35:42Z',
+      text: {
+        short:
+          "The rocket's giant first stage shuts down and falls away. The second stage lights its engines and keeps Apollo 17 climbing.",
+        more: 'The first stage, called the S-IC, shut down its engines about 2 minutes 41 seconds after liftoff, about 40 miles (64 kilometers) up, and separated a moment later. Moments after that, the second stage, the S-II, lit its engines. Half a minute after separating, the second stage dropped its aft interstage. The launch escape tower was cast off too, but its exact time was not recorded.',
+      },
+      citations: [
+        timeline('S-IC outboard engine cutoff. Maximum total inertial acceleration (3.87 g).'),
+        timeline('S-IC/S-II separation command.'),
+        timeline('S-II ignition.'),
+        timeline('S-II aft interstage jettisoned.'),
+        timeline('Launch escape tower jettisoned (planned time, actual time not recorded).'),
+        summary('Ascent Phase'),
+        nightSky(
+          'Paragraph on the ascent: "After burning for 2 minutes and 41 seconds and lifting the rocket to an altitude of 40 miles, the S-IC first stage engines shut off and the stage jettisoned. The S-II second stage ignited"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:11:52.65',
+      utc: '1972-12-07T05:44:52Z',
+      text: {
+        short:
+          'The second stage drops away, and the third stage pushes Apollo 17 into orbit around Earth. The crew checks the spacecraft before heading for the Moon.',
+        more: 'The second stage shut down and was cast off about 9 minutes 20 seconds after launch, and the third stage, the S-IVB, took over. It shut down about 11 minutes 43 seconds after launch, and Apollo 17 was in orbit ten seconds later, in a nearly round orbit about 104 miles (167 kilometers) up. Cernan radioed, "that was quite a booster ride!" For the next three hours, the crew and Mission Control checked that everything aboard was working before the burn for the Moon.',
+      },
+      citations: [
+        timeline('S-II outboard engine cutoff.'),
+        timeline('S-II/S-IVB separation command. S-II maximum Earth-fixed velocity.'),
+        timeline('S-IVB 1st burn cutoff and maximum total inertial acceleration (0.67 g).'),
+        timeline('Earth orbit insertion.'),
+        summary(
+          'Ascent Phase: insertion at 000:11:52.65, "S-IVB cutoff plus 10 seconds", into an orbit of "90.3 by 90.0 n mi"',
+        ),
+        eventsTable('Earth orbit insertion'),
+        nightSky(
+          'Paragraph on the ascent: the S-II "jettisoned" at 9 minutes 20 seconds, the "circular 104-mile-high parking orbit", Cernan\'s call "… that was quite a booster ride!", and the three hours of checks with Mission Control',
+        ),
+      ],
+      discrepancy:
+        "The Mission Report (section 1.0, printed page 1-1, PDF page 13) gives a parking orbit of 92.5 by 91.2 miles. The text follows Apollo by the Numbers' 90.3 by 90.0 nautical miles (about 104 miles, or 167 kilometers, our conversion), which NASA's article \"Apollo 17 Lights Up the Night Sky\" also gives as 104 miles. The Mission Report's sequence of events (Table 3-I) gives insertion at 00:11:53, Apollo by the Numbers' 000:11:52.65 rounded.",
+      view: 'earth',
     },
     {
       id: 'translunar-injection',
@@ -434,25 +501,52 @@ export const story: Mission = {
       text: {
         short:
           "America separates from the rocket, turns around, and docks with the lunar module Challenger, which rode inside the rocket's top stage.",
-        more: 'Evans separated America from the S-IVB stage 3 hours 42 minutes 29 seconds after launch, turned it around, and docked with Challenger 14 minutes 16 seconds later. A warning showed that the docking latches had not all closed, so the crew opened the tunnel between the two spacecraft and found three that had not locked. They set them by hand, and at about 4 hours 45 minutes the docked spacecraft pulled free of the stage. The empty stage was then steered to crash into the Moon, and all four seismometers left by earlier Apollo crews felt it hit.',
+        more: 'Evans separated America from the S-IVB stage 3 hours 42 minutes 29 seconds after launch, turned it around, and docked with Challenger 14 minutes 16 seconds later. A warning showed that the docking latches had not all closed, so the crew opened the tunnel between the two spacecraft and found three that had not locked. They set them by hand.',
       },
       citations: [
         eventsTable('S-IVB/command and service module separation'),
         eventsTable('Translunar docking'),
-        eventsTable('Spacecraft ejection'),
         nmc('csm', 'Mission Profile: "CSM-LM docking took place at 09:29:45 UT"'),
-        summary(
-          'Translunar Phase: the latch problem, and the S-IVB\'s impact, which "was recorded by all four instruments" (the Apollo 12, 14, 15, and 16 seismometers)',
-        ),
-        report(
-          'Section 1.0, "Summary" (printed page 1-1, PDF page 13): the S-IVB\'s impact "was recorded by the Apollo 12, 14, 15, and 16 passive seismometers"',
-        ),
+        summary('Translunar Phase: the latch problem'),
         nightSky(
           'Paragraph on transposition and docking: Evans flew the docking, and three latches had not activated',
         ),
       ],
       discrepancy:
         'Apollo by the Numbers (Apollo 17 Timeline, rows "CSM separated from S-IVB." and "CSM docked with LM/S-IVB.") gives the separation at 003:42:27.6 and the docking at 003:57:10.7. We follow the Mission Report\'s sequence of events (Table 3-I), 003:42:29 and 003:56:45.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Challenger free',
+      chapter: 'outbound',
+      elapsed: '004:45:00',
+      utc: '1972-12-07T10:18:00Z',
+      text: {
+        short:
+          'With Challenger docked to its nose, America pulls it free of the rocket stage. Now the two spacecraft fly on together.',
+        more: 'The docked spacecraft were released from the S-IVB 4 hours 45 minutes after launch, already 15,000 miles (24,000 kilometers) from Earth. As the crew watched, the empty stage turned to fire its engine and set off on a course to crash into the Moon three days later. All four seismometers left by the Apollo 12, 14, 15, and 16 crews recorded the impact.',
+      },
+      citations: [
+        eventsTable('Spacecraft ejection'),
+        timeline('CSM/LM ejected from S-IVB.'),
+        nmc(
+          'csm',
+          'Mission Profile: "The S-IVB was released at 10:18 UT into a lunar impact trajectory"',
+        ),
+        summary(
+          'Translunar Phase: the docked spacecraft "were ejected from the S-IVB", and the S-IVB\'s impact, which "was recorded by all four instruments" (the Apollo 12, 14, 15, and 16 seismometers)',
+        ),
+        timeline('S-IVB impact on lunar surface.'),
+        report(
+          'Section 1.0, "Summary" (printed page 1-1, PDF page 13): the S-IVB\'s impact "was recorded by the Apollo 12, 14, 15, and 16 passive seismometers"',
+        ),
+        nightSky(
+          'Paragraph on transposition and docking: they separated the LM from the S-IVB with "a distance of 15,000 miles from the Earth" already reached, and "As the astronauts watched", the S-IVB fired its engine "to send it on a course to crash on the Moon in three days"',
+        ),
+      ],
+      discrepancy:
+        'Apollo by the Numbers (Apollo 17 Timeline, row "CSM/LM ejected from S-IVB.") gives 004:45:02.3 (10:18:02 GMT). We follow the Mission Report\'s sequence of events (Table 3-I), 04:45:00, as the vehicle file does.',
       view: 'spacecraft',
     },
     {
@@ -530,17 +624,70 @@ export const story: Mission = {
       text: {
         short:
           'Cernan and Schmitt, now inside Challenger, undock from America on the far side of the Moon. Ron Evans stays in America, circling the Moon.',
-        more: "The two spacecraft had spent 17 hours in the low orbit together. After they separated, Evans fired America's engine to move into a higher, nearly round orbit of about 81 by 62 miles (130 by 100 kilometers) for his science work, and Challenger's thrusters lowered its own orbit's low point to about 7 miles (11.5 kilometers).",
+        more: 'The two spacecraft had spent 17 hours in the low orbit together.',
       },
       citations: [
         timeline('CSM/LM separation maneuver initiated (RCS).'),
         eventsTable('Lunar module undocking and separation'),
-        timeline('CSM orbit circularization ignition (SPS).'),
-        timeline('2 nd descent orbit insertion ignition (LM RCS).'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         lands('Paragraph on landing day: the undocking "on the Moon\'s farside"'),
       ],
       view: 'spacecraft',
+    },
+    {
+      id: 'circularization',
+      title: 'Going separate ways',
+      chapter: 'lunar-orbit',
+      elapsed: '109:17:28.92',
+      utc: '1972-12-11T18:50:28Z',
+      text: {
+        short:
+          "Evans fires America's engine to move into a higher, rounder orbit for his science work. Challenger stays low, and its thrusters soon lower it further for the landing.",
+        more: "For an hour and a half after undocking, the two crews looked each other's spacecraft over and found everything working. Then, 109 hours 17 minutes after launch, Evans fired America's main engine for 3.80 seconds to move into a nearly round orbit of about 81 by 62 miles (130 by 100 kilometers). About 5 minutes later, Challenger's thrusters fired for 21.5 seconds and lowered its own orbit's low point to about 7 miles (11.5 kilometers).",
+      },
+      citations: [
+        timeline('CSM orbit circularization ignition (SPS).'),
+        timeline('CSM orbit circularization cutoff.'),
+        timeline('2 nd descent orbit insertion ignition (LM RCS).'),
+        timeline('2 nd descent orbit insertion cutoff.'),
+        eventsTable('Circularization maneuver'),
+        summary(
+          'Lunar Orbit/Lunar Surface Phase: "a 3.80-second maneuver at 109:17:28.92 circularized the CSM orbit to 70 by 54 n mi", and the second LM descent orbit insertion, "performed for 21.5 seconds at 109:22:42, lowered the orbit to 59.6 by 6.2 n mi"',
+        ),
+        lands(
+          'Paragraph on landing day: "For the next hour and a half, the crews visually inspected each other\'s spacecraft and found everything in working order. Evans fired the SPS engine for 3.8 seconds to circularize his spacecraft\'s orbit at 69 miles, better suited for his science observations."',
+        ),
+        report(
+          'Section 10.6.3, "Lunar Module Activation Checkout" (printed page 10-9, PDF page 155): "Following separation, the lunar module crew visually tracked the command and service module"; the second descent orbit insertion "was performed easily with the minus X lunar module reaction control system thrusters"',
+        ),
+      ],
+      discrepancy:
+        'NASA\'s article "Apollo 17 Lands at Taurus-Littrow" says America\'s orbit was circularized "at 69 miles", and that Challenger\'s 21.5-second firing was made with its descent stage engine. We follow Apollo by the Numbers\' 70 by 54 nautical miles, and its Timeline ("LM RCS") and the Mission Report (section 10.6.3), which say the firing was made with Challenger\'s thrusters.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'powered-descent',
+      title: 'Powered descent begins',
+      chapter: 'lunar-orbit',
+      elapsed: '110:09:53',
+      utc: '1972-12-11T19:42:53Z',
+      text: {
+        short:
+          "Challenger fires its descent engine to begin the final, 12-minute drop to the Moon's surface.",
+        more: 'The descent engine fired 110 hours 9 minutes 53 seconds after launch, 8.7 nautical miles (about 10 miles, or 16 kilometers) above the Moon, and Challenger touched down 12 minutes 4 seconds later. For the first 26 seconds the engine ran at 10 percent of its full thrust, then throttled up to full power. At first Challenger flew with its engine and landing legs pointed along its path, so Cernan and Schmitt rode on their backs.',
+      },
+      citations: [
+        timeline('LM powered descent engine ignition (DPS).'),
+        eventsTable('Powered descent initiation'),
+        eventsTable('Lunar landing'),
+        summary(
+          'Lunar Orbit/Lunar Surface Phase: "The 725-second powered descent maneuver was initiated from this orbit at 110:09:53 at an altitude of 8.7 n mi"',
+        ),
+        lands(
+          'Paragraph on landing day: the powered descent, "For the first 26 seconds of the burn, the DPS engine fired at 10% of its rated thrust level, then throttled up to full power", with the engine and landing legs "in the direction of flight, with the astronauts flying on their backs"',
+        ),
+      ],
+      view: 'moon',
     },
 
     /* ---------------------------- On the Moon --------------------------- */
@@ -553,11 +700,10 @@ export const story: Mission = {
       text: {
         short:
           'Cernan flies Challenger down into a valley between tall mountains and lands smoothly. "Okay, Houston. The Challenger has landed!"',
-        more: 'Powered descent began 110 hours 9 minutes 53 seconds after launch, and Challenger touched down 12 minutes 4 seconds later, at 110 hours 21 minutes 57 seconds. As the lunar module tipped upright, Cernan spotted a crater just beyond the landing spot: "And there it is, Houston. There\'s Camelot! Wow! Right on target." Challenger came down within 656 feet (200 meters) of the planned point with 1 minute 57 seconds of engine firing time left, the most of any Apollo landing. Taurus-Littrow was chosen because it was certain to have rocks from the old highlands, promised good coverage for the cameras in orbit, and made better use of the rover.',
+        more: 'Challenger touched down 110 hours 21 minutes 57 seconds after launch. As the lunar module tipped upright, Cernan spotted a crater just beyond the landing spot: "And there it is, Houston. There\'s Camelot! Wow! Right on target." Challenger came down within 656 feet (200 meters) of the planned point with 1 minute 57 seconds of engine firing time left, the most of any Apollo landing. Taurus-Littrow was chosen because it was certain to have rocks from the old highlands, promised good coverage for the cameras in orbit, and made better use of the rover.',
       },
       citations: [
         eventsTable('Lunar landing'),
-        timeline('LM powered descent engine ignition (DPS).'),
         summary('Background'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         table(
@@ -756,6 +902,37 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'terminal-phase-initiation',
+      title: 'Closing in on America',
+      chapter: 'reunion',
+      elapsed: '186:15:58',
+      utc: '1972-12-14T23:48:58Z',
+      text: {
+        short:
+          'Challenger fires its engine for a few seconds. The push puts it on a path that climbs up to meet America.',
+        more: "This firing, called terminal phase initiation, came 186 hours 15 minutes 58 seconds after launch, about 54 minutes after liftoff from the Moon. It lasted 3.2 seconds and changed the ascent stage's orbit to about 74 by 56 miles (120 by 90 kilometers). Before it, Cernan and Schmitt had seen sunlit America about 110 nautical miles (204 kilometers) away, lost it in the dark, and found its flashing light again, faint, at 30 to 40 nautical miles. Challenger's radar kept its lock on America through the firing, and small course corrections followed on the way up.",
+      },
+      citations: [
+        timeline('Terminal phase initiation ignition (LM APS).'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('LM lunar liftoff ignition (LM APS).'),
+        timeline('LM midcourse corrections.'),
+        eventsTable('Terminal phase initiation'),
+        summary(
+          'Lunar Orbit/Lunar Surface Phase: "the 3.2-second terminal phase initiation at 186:15:58 brought the ascent stage to an orbit of 64.7 by 48.5 n mi"',
+        ),
+        report(
+          'Section 10.10.2, "Rendezvous" (printed pages 10-39 and 10-40, PDF pages 185 and 186): "The sunlit command module was visible from the lunar module at approximately 110 miles. After entering darkness, the command module was lost and was not seen again until the flashing light became faintly visible at a distance of 30 to 40 miles"; "Radar lock with the command and service module was maintained throughout the terminal phase initiation maneuver"; and the first and second midcourse corrections after it',
+        ),
+        report(
+          'Section 2.0, "Introduction" (printed page 2-1, PDF page 17): "Mileage is given in nautical miles"',
+        ),
+      ],
+      discrepancy:
+        'The Mission Report\'s section 8.7, "Ascent Propulsion System" (printed page 8-2, PDF page 126), gives the firing time as "approximately 2.7 seconds" and says no data were received during it. We follow Apollo by the Numbers\' 3.2 seconds.',
+      view: 'spacecraft',
+    },
+    {
       id: 'docking',
       title: 'Back together',
       chapter: 'reunion',
@@ -764,12 +941,10 @@ export const story: Mission = {
       text: {
         short:
           'Challenger catches up with America, and Evans docks the two spacecraft 2 hours 15 minutes 38 seconds after liftoff from the Moon. The crew is together again.',
-        more: "The two spacecraft had been apart for 79 hours 49 minutes 19 seconds. Cernan and Schmitt moved the samples and equipment into America, and 3 hours 41 minutes 16 seconds after docking Challenger's ascent stage was let go. It was then steered to crash into the Moon, and the seismometers left by Apollo 12, 14, 15, and 16 recorded the impact.",
+        more: 'The two spacecraft had been apart for 79 hours 49 minutes 19 seconds. Cernan and Schmitt moved the samples and equipment into America.',
       },
       citations: [
         timeline('CSM/LM docked.'),
-        timeline('LM ascent stage jettisoned.'),
-        timeline('LM ascent stage impact on lunar surface.'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         headsHome('Paragraph on the rendezvous and docking: "Evans completed the docking"'),
       ],
@@ -779,6 +954,34 @@ export const story: Mission = {
         1600,
         "Challenger's ascent stage, an angular craft covered in silver and gold panels with a round dish antenna, floats against black space on its way to meet America.",
       ),
+      view: 'spacecraft',
+    },
+    {
+      id: 'ascent-stage-jettison',
+      title: 'Letting Challenger go',
+      chapter: 'reunion',
+      elapsed: '191:18:31',
+      utc: '1972-12-15T04:51:31Z',
+      text: {
+        short:
+          "With the crew and Moon samples safely in America, the astronauts let go of Challenger's top half. Controllers on Earth then steer it down to crash into the Moon.",
+        more: "The crew closed the hatches between the two spacecraft for the last time, and Challenger's ascent stage was cast off 191 hours 18 minutes 31 seconds after launch, 3 hours 41 minutes 16 seconds after docking. A 12-second firing 5 minutes later moved America away from it. Mission Control then fired the ascent stage's thrusters to send it down onto South Massif, where it hit at 193 hours 17 minutes, and the seismometers left by Apollo 12, 14, 15, and 16 recorded the impact.",
+      },
+      citations: [
+        timeline('LM ascent stage jettisoned.'),
+        eventsTable('Lunar module jettison'),
+        timeline('Separation maneuver initiated.'),
+        timeline('Separation maneuver cutoff.'),
+        timeline('LM ascent stage impact on lunar surface.'),
+        summary(
+          'Lunar Orbit/Lunar Surface Phase: "the ascent stage was jettisoned at 191:18:31"; "A 12-second maneuver was made at 191:23:31 to separate the CSM from the ascent stage"; "The impact was recorded by the Apollo 12, 14, 15, and 16 seismic stations"',
+        ),
+        headsHome(
+          'Paragraph on the rendezvous and docking: "they closed the spacecraft hatches for the final time and jettisoned Challenger", and Mission Control "fired its thrusters to send it on a trajectory to crash onto South Massif"',
+        ),
+      ],
+      discrepancy:
+        'NASA\'s article "Apollo 17 Heads Home to Earth" says the jettison came four hours after docking, and that seismometers left by earlier Apollo missions "and at the Apollo 17 site" recorded the impact. The text follows the times in Apollo by the Numbers\' Timeline, and its list of the seismic stations that recorded it.',
       view: 'spacecraft',
     },
 
@@ -827,6 +1030,52 @@ export const story: Mission = {
         "The Mission Report's summary (section 1.0, printed page 1-3, PDF page 15) and NASA's history article give 1 hour 6 minutes, and NSSDCA's Master Catalog 67 minutes. Apollo by the Numbers gives 1 hour 5 minutes 44 seconds, which matches the start and end times in the Mission Report's Table 3-I; we follow it.",
       view: 'spacecraft',
     },
+    {
+      id: 'spacewalk-ends',
+      title: 'Evans climbs back in',
+      chapter: 'return',
+      elapsed: '255:40:00',
+      utc: '1972-12-17T21:13:00Z',
+      text: {
+        short:
+          'With all three film cassettes passed inside, Evans climbs back into America and closes the hatch.',
+        more: 'Evans brought in the last of the three cassettes, from the mapping camera, about 255 hours 36 minutes after launch, and the hatch was closed about four minutes later. Once the cabin had been filled with air again, all three astronauts took off their spacesuits.',
+      },
+      citations: [
+        timeline('Mapping camera film cassette retrieved.'),
+        timeline('CM hatch closed.'),
+        headsHome(
+          'Paragraph on Evans\' spacewalk: he retrieved the Lunar Sounder cassette first and then "the Panoramic Camera and the Mapping Camera cassettes"; "Evans then climbed back into America and closed the hatch"; "After repressurizing the cabin, all three astronauts removed their spacesuits"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'return',
+      elapsed: '301:23:49',
+      utc: '1972-12-19T18:56:49Z',
+      text: {
+        short:
+          'Shortly before reaching Earth, the crew lets go of the service module. Only the cone-shaped command module will come home.',
+        more: 'The service module carried the main engine and most of the supplies, including oxygen, water, and fuel. It was cast off 301 hours 23 minutes 49 seconds after launch, 2,200 miles (3,540 kilometers) above Earth and 14 minutes 49 seconds before entry, and the crew turned America so that its heat shield faced the direction of flight.',
+      },
+      citations: [
+        timeline('CM/SM separation.'),
+        eventsTable('Command module/service module separation'),
+        eventsTable('Entry interface (400 000 feet)'),
+        summary('Recovery: "The service module was jettisoned at 301:23:49"'),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems: the Service Module "carried most of the consumables (oxygen, water, helium, fuel cells, and fuel) and the main propulsion system"; "The CM was a conical pressure vessel"',
+        ),
+        splashdown(
+          'Paragraph on entry: the crew "separated from the Service Module at an altitude of 2,200 miles" and "oriented America so its heat shield faced in the direction of flight"',
+        ),
+      ],
+      view: 'spacecraft',
+    },
 
     /* ----------------------------- Splashdown ---------------------------- */
     {
@@ -837,11 +1086,10 @@ export const story: Mission = {
       utc: '1972-12-19T19:11:38Z',
       text: {
         short:
-          "Only the cone-shaped command module is left. It reaches the top of Earth's atmosphere moving at about 24,600 miles per hour (39,600 kilometers per hour).",
-        more: 'The crew cast off the service module at 301 hours 23 minutes 49 seconds, 14 minutes 49 seconds before entry. Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up. Glowing hot gas around the capsule cut off radio contact for 3 minutes 20 seconds.',
+          "America reaches the top of Earth's atmosphere moving at about 24,600 miles per hour (39,600 kilometers per hour).",
+        more: 'Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up. Glowing hot gas around the capsule cut off radio contact for 3 minutes 20 seconds.',
       },
       citations: [
-        eventsTable('Command module/service module separation'),
         eventsTable('Entry interface (400 000 feet)'),
         eventsTable('Begin blackout'),
         eventsTable('End blackout'),
@@ -853,6 +1101,35 @@ export const story: Mission = {
       ],
       discrepancy:
         "NASA's history article \"Apollo 17 Splash Down Ends the Beginning of Lunar Exploration\" says the blackout lasted about three and a half minutes. The Mission Report's sequence of events (Table 3-I) gives 301:38:55 to 301:42:15, 3 minutes 20 seconds, which we follow. The peak force on the crew is left out: Apollo by the Numbers' Entry table gives 6.49 g, but says some of its Apollo 17 entry data are preflight predictions, and the Mission Report does not give it.",
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'splashdown',
+      elapsed: '301:46:22',
+      utc: '1972-12-19T19:19:22Z',
+      text: {
+        short:
+          'Two small drogue parachutes open as America falls toward the Pacific Ocean. Less than a minute later, three big main parachutes open.',
+        more: 'At 23,000 feet, America threw off the cover on its top, and the two drogue parachutes opened 301 hours 46 minutes after launch, slowing it to about 170 miles per hour (274 kilometers per hour). The three main parachutes, 83 feet (25.4 meters) across, opened 51 seconds later at 10,000 feet and slowed it to about 22 miles per hour (35 kilometers per hour). The recovery ship, USS Ticonderoga, already had America on radar.',
+      },
+      citations: [
+        timeline('Forward heat shield jettisoned.'),
+        timeline('Drogue parachute deployed'),
+        timeline('Main parachute deployed.'),
+        eventsTable('Drogue deployment'),
+        eventsTable('Main parachute deployment'),
+        timeline('Radar contact with CM established by recovery ship.'),
+        summary('Recovery: the recovery ship "U.S.S. Ticonderoga"'),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems, Command Module: the forward compartment held "the three 25.4 m diameter main parachutes, two 5 m drogue parachutes"',
+        ),
+        splashdown(
+          'Paragraph on entry: America "jettisoned its forward heat shield, also known as the apex cover, at 23,000 feet to enable the two drogue parachutes to deploy to help stabilize and slow the spacecraft to 170 miles per hour (mph). At 10,000 feet, the three 83-foot-wide main parachutes deployed, slowing the spacecraft\'s descent to 22 mph."',
+        ),
+      ],
       view: 'earth',
     },
     {

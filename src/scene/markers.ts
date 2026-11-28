@@ -95,6 +95,8 @@ export interface MarkerSet {
   setOpacity(opacity: number): void;
   /** Fade the markers of one group (a ship's, see MarkerPoint.group). */
   setGroupOpacity(group: number, opacity: number): void;
+  /** Move one marker, by its index in the points given, to a new place at each scale (one on a leg turned near the Moon, see path-legs.ts). */
+  setPlace(index: number, readable: ArrayLike<number>, real: ArrayLike<number>): void;
   setPixelRatio(ratio: number): void;
   dispose(): void;
 }
@@ -177,6 +179,15 @@ export function createMarkers(points: readonly MarkerPoint[], site: boolean): Ma
     },
     setGroupOpacity(group, opacity) {
       if (group >= 0 && group < MAX_GROUPS) uniforms.uGroupOpacity.value[group] = opacity;
+    },
+    setPlace(index, place, real) {
+      if (index < 0 || index >= points.length) return;
+      const readableAttribute = geometry.getAttribute('position') as Float32BufferAttribute;
+      const trueAttribute = geometry.getAttribute('truePosition') as Float32BufferAttribute;
+      readableAttribute.setXYZ(index, place[0] ?? 0, place[1] ?? 0, place[2] ?? 0);
+      trueAttribute.setXYZ(index, real[0] ?? 0, real[1] ?? 0, real[2] ?? 0);
+      readableAttribute.needsUpdate = true;
+      trueAttribute.needsUpdate = true;
     },
     setPixelRatio(ratio) {
       uniforms.uPixelRatio.value = ratio;

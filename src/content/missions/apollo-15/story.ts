@@ -14,11 +14,32 @@
  *
  * Unit conversions in the text (nautical miles to miles and kilometers,
  * kilometers to miles, feet per second to miles and kilometers per hour,
- * feet to meters) are our arithmetic on the cited values.
+ * feet to meters, meters to feet) are our arithmetic on the cited values.
  *
  * Durations of a minute or more are written in the text as minutes and
  * seconds, with the source's full precision kept: the 398.36 seconds in the
- * source is "6 minutes 38.36 seconds" here. That is our arithmetic too.
+ * source is "6 minutes 38.36 seconds" here, the 739.2-second powered
+ * descent "12 minutes 19.2 seconds", and the S-IVB's 80.2-second evasive
+ * maneuver "1 minute 20.2 seconds". That is our arithmetic too. So are
+ * four spans between cited times: "about 22 minutes" from the ejection from
+ * the S-IVB (004:18:01.2) to the S-IVB's evasive maneuver (004:40:01.8),
+ * "about 52 minutes" from liftoff from the Moon (171:37:23.2) to terminal
+ * phase initiation (172:29:40.0), "about an hour and a half" from Falcon's
+ * jettison (179:30:01.4) to its deorbit firing (181:04:19.8), and "48
+ * seconds" from the drogue parachutes (295:06:46) to the main parachutes
+ * (295:07:34).
+ *
+ * The Timeline gives Worden's return through the hatch, "Transearth EVA -
+ * Ingress and hatch closed.", only to the minute (242:33); the event is at
+ * 242:33:00, as in vehicle.ts.
+ *
+ * Who did what, and the crew's words, at the first stage's separation,
+ * reaching Earth orbit, pulling Falcon free, the rendezvous, letting Falcon
+ * go, the end of the spacewalk, letting go of the service module, and the
+ * parachutes come from the Apollo 15 Flight Journal, which quotes NASA's
+ * air-to-ground and onboard transcripts and the crew's 1971 technical
+ * debriefing. Its times are ground elapsed time; where one differs from
+ * Apollo by the Numbers, the `discrepancy` field says so.
  *
  * The flight path itself (orbits, burns, landing and splashdown points) is
  * described in flight.ts, not here.
@@ -32,6 +53,7 @@ import type { Citation, Mission, Photo } from '../../types.ts';
 const ABTN = 'https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/';
 const ABTN_SUMMARY = `${ABTN}Apollo_15a_Summary.htm`;
 const ABTN_TIMELINE = `${ABTN}Apollo_15i_Timeline.htm`;
+const ABTN_ASCENT = `${ABTN}Apollo_15d_Ascent_Phase.htm`;
 const ABTN_CREW = `${ABTN}Apollo_18-03_Crew_Information_-_Lunar_Landings.htm`;
 const ABTN_CALL_SIGNS = `${ABTN}Apollo_18-17_Call_Signs.htm`;
 const ABTN_LM_LANDING = `${ABTN}Apollo_18-27_LM_Lunar_Landing.htm`;
@@ -116,6 +138,17 @@ const homeFromTheMoon = (place: string): Citation => ({
   locator: place,
 });
 
+const AFJ = 'https://apollojournals.org/afj/ap15fj/';
+
+/** A chapter of the Apollo 15 Flight Journal, by its title and page; its times are ground elapsed time. */
+function journal(chapter: string, page: string, place: string): Citation {
+  return {
+    source: 'apollo-15-flight-journal',
+    locator: `"${chapter}": ${place}`,
+    url: `${AFJ}${page}`,
+  };
+}
+
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-15/. */
 function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
   return {
@@ -140,6 +173,7 @@ export const story: Mission = {
   name: 'Apollo 15',
   kind: 'flight',
   destination: 'moon',
+  tour: 'every-event',
 
   summary: {
     text: {
@@ -355,6 +389,63 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'first-stage-separation',
+      title: 'First stage separates',
+      chapter: 'launch',
+      elapsed: '000:02:41.2',
+      utc: '1971-07-26T13:36:41Z',
+      text: {
+        short:
+          "The rocket's giant first stage shuts down and falls away. The second stage lights its five engines and keeps Apollo 15 climbing.",
+        more: 'The first stage, called the S-IC, shut down its engines about 2 minutes 40 seconds after launch and separated a moment later, about 44 miles (70 kilometers) up. Scott later said it was "really just a big bang," and he saw the fireball from the staging out of his window. The second stage, the S-II, ignited at 2 minutes 43 seconds. Thirty seconds after the separation it dropped the ring, called the interstage, that had sat between it and the first stage, and then the launch escape tower was jettisoned.',
+      },
+      citations: [
+        timeline('S-IC outboard engine cutoff. Maximum total inertial acceleration (3.97 g).'),
+        timeline('S-IC/S-II separation command.'),
+        timeline('S-II ignition.'),
+        timeline('S-II aft interstage jettisoned.'),
+        timeline('Launch escape tower jettisoned.'),
+        summary('Ascent Phase'),
+        {
+          source: 'apollo-by-the-numbers',
+          locator:
+            'Apollo 15 Ascent Phase table, "S-IC/S-II separation*" row: Altitude 37.830 n mi',
+          url: ABTN_ASCENT,
+        },
+        journal(
+          'Launch and Reaching Earth Orbit',
+          '01launch_to_earth_orbit.html',
+          'Scott in the 1971 technical debriefing, after 000:02:58: "It was really just a big bang. We saw the fireball come up to the BPC [Boost Protective Cover]; I saw it in my left side window"; the commentary on the S-II\'s "five J-2 uprated engines", and on the interstage, "a 4.9-metre tall ring matching the 10-metre diameter of the S-IC and S-II that it sits between", "jettisoned at 000:03:11.2, thirty seconds after staging"',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'earth-orbit-insertion',
+      title: 'In orbit around Earth',
+      chapter: 'launch',
+      elapsed: '000:11:44.67',
+      utc: '1971-07-26T13:45:44Z',
+      text: {
+        short:
+          'The second stage drops away, and the third stage pushes Apollo 15 into orbit around Earth. The crew checks the spacecraft before heading for the Moon.',
+        more: 'The second stage shut down 9 minutes 9 seconds after launch and separated a second later, and the third stage, the S-IVB, took over. It shut down at 11 minutes 34.67 seconds, and Apollo 15 was in Earth orbit ten seconds later, 91.5 by 89.6 nautical miles up (about 105 by 103 miles, or 169 by 166 kilometers). "That was a very smooth ride all the way," Scott told Mission Control.',
+      },
+      citations: [
+        timeline('S-II outboard engine cutoff.'),
+        timeline('S-II/S-IVB separation command.'),
+        timeline('Earth orbit insertion. S-IVB 1st burn maximum Earth-fixed velocity.'),
+        summary('Ascent Phase'),
+        summary('Translunar Phase'),
+        journal(
+          'Launch and Reaching Earth Orbit',
+          '01launch_to_earth_orbit.html',
+          '000:12:55 Scott, "Okay, Gordo; good job. That was a very smooth ride all the way."',
+        ),
+      ],
+      view: 'earth',
+    },
+    {
       id: 'translunar-injection',
       title: 'Burn toward the Moon',
       chapter: 'launch',
@@ -384,19 +475,41 @@ export const story: Mission = {
       text: {
         short:
           "Endeavour separates from the rocket, turns around, and docks with the lunar module Falcon, which rode inside the rocket's top stage.",
-        more: 'The command and service module Endeavour separated from the S-IVB stage 3 hours 22 minutes after launch, turned around, and docked with Falcon 11 minutes later, while a color television camera on board covered the docking. The docked spacecraft pulled free of the stage at 4 hours 18 minutes. The empty stage was then steered to crash into the Moon, and on July 29 the seismometers left by Apollo 12 and Apollo 14 felt it hit.',
+        more: 'The command and service module Endeavour separated from the S-IVB stage 3 hours 22 minutes after launch, turned around, and docked with Falcon 11 minutes later, while a color television camera on board covered the docking.',
       },
       citations: [
         timeline('CSM separated from S-IVB.'),
         timeline('CSM docked with LM/S-IVB.'),
+        summary('Translunar Phase'),
+      ],
+      discrepancy: `${NMC_DIFFERS} command and service module (1971-063A) gives the separation from the S-IVB as 16:56:24 UT. Apollo by the Numbers gives 003:22:27.2, 16:56:27 GMT, which we follow; the Mission Report's Table 3-I agrees with it.`,
+      view: 'spacecraft',
+    },
+    {
+      id: 'lm-extraction',
+      title: 'Pulling Falcon free',
+      chapter: 'outbound',
+      elapsed: '004:18:01.2',
+      utc: '1971-07-26T17:52:01Z',
+      text: {
+        short:
+          'With Falcon docked to its nose, Endeavour pulls away from the rocket stage. Now the two spacecraft fly on together.',
+        more: '"Okay, Houston. We got a good sep," Scott reported as the docked spacecraft were released from the S-IVB, 4 hours 18 minutes after launch and two minutes later than planned. He later called it "a pretty good thump." About 22 minutes later, the S-IVB fired its small auxiliary engines for 1 minute 20.2 seconds to move away. The empty stage was then steered to crash into the Moon, and on July 29 the seismometers left by Apollo 12 and Apollo 14 felt it hit.',
+      },
+      citations: [
         timeline('CSM/LM ejected from S-IVB.'),
+        timeline('S-IVB APS evasive maneuver ignition.'),
         timeline('S-IVB impact on lunar surface.'),
         summary('Translunar Phase'),
         report(
           'Section 1.0, "Mission Summary" (printed page 1-1, PDF page 10): "the impact of the S-IVB stage was sensed by the Apollo 12 and 14 seismometers"',
         ),
+        journal(
+          'Transposition, Docking and Extraction',
+          '03tde.html',
+          '004:18:12 Scott, "Okay, Houston. We got a good sep."; the commentary, "The combined spacecraft separates from the launch vehicle at the given time, 4 hours, 18 minutes; two minutes later than planned"; and Scott in the 1971 technical debriefing, "That\'s a pretty good thump when it goes off - those springs pushing out"',
+        ),
       ],
-      discrepancy: `${NMC_DIFFERS} command and service module (1971-063A) gives the separation from the S-IVB as 16:56:24 UT. Apollo by the Numbers gives 003:22:27.2, 16:56:27 GMT, which we follow; the Mission Report's Table 3-I agrees with it.`,
       view: 'spacecraft',
     },
     {
@@ -492,6 +605,28 @@ export const story: Mission = {
 
     /* ---------------------------- On the Moon --------------------------- */
     {
+      id: 'powered-descent',
+      title: 'Powered descent begins',
+      chapter: 'surface',
+      elapsed: '104:30:09.4',
+      utc: '1971-07-30T22:04:09Z',
+      text: {
+        short:
+          "Falcon fires its descent engine to begin the final, 12-minute drop to the Moon's surface.",
+        more: "The descent engine fired 104 hours 30 minutes after launch, with Falcon 5.8 nautical miles (about 6.7 miles, or 10.7 kilometers) above the Moon, and burned for 12 minutes 19.2 seconds, until 0.7 seconds before touchdown. About 2 minutes in, the landing point in Falcon's computer was moved 2,800 feet (853 meters) farther ahead, to correct an error in Falcon's position along its path.",
+      },
+      citations: [
+        timeline('LM powered descent engine ignition.'),
+        timeline('LM manual target (landing site) update.'),
+        timeline('LM powered descent engine cutoff.'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        report(
+          'Section 3.2.2, "Descent" (printed page 3-7, PDF page 22): "A landing site update of 853 meters (2800 feet) downrange was incorporated at about 2 minutes into the powered descent to correct for downrange error"',
+        ),
+      ],
+      view: 'moon',
+    },
+    {
       id: 'landing',
       title: 'Landing at Hadley',
       chapter: 'surface',
@@ -500,10 +635,9 @@ export const story: Mission = {
       text: {
         short:
           'Scott flies Falcon steeply down past tall mountains and lands on a plain beside a winding canyon called Hadley Rille.',
-        more: 'Powered descent began at 104 hours 30 minutes. To clear the Apennine Mountains, Falcon came down at an angle of 26 degrees, the steepest approach yet. It touched down at 6:16 p.m. EDT on July 30, 1971, about 1,800 feet (550 meters) northwest of the planned spot, with 1 minute 43 seconds of engine firing time to spare. Scott reported, "Okay, Houston. The Falcon is on the Plain at Hadley." Endeavour\'s mapping camera took this picture of the area shortly after the landing.',
+        more: 'To clear the Apennine Mountains, Falcon came down at an angle of 26 degrees, the steepest approach yet. It touched down at 6:16 p.m. EDT on July 30, 1971, about 1,800 feet (550 meters) northwest of the planned spot, with 1 minute 43 seconds of engine firing time to spare. Scott reported, "Okay, Houston. The Falcon is on the Plain at Hadley." Endeavour\'s mapping camera took this picture of the area shortly after the landing.',
       },
       citations: [
-        timeline('LM powered descent engine ignition.'),
         timeline('LM lunar landing (right side and forward footpad contact).'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         table(
@@ -710,6 +844,30 @@ export const story: Mission = {
       keyMoment: true,
     },
     {
+      id: 'terminal-phase',
+      title: 'Closing in on Endeavour',
+      chapter: 'reunion',
+      elapsed: '172:29:40.0',
+      utc: '1971-08-02T18:03:40Z',
+      text: {
+        short:
+          'Behind the Moon, Falcon fires its engine for a few seconds. The push puts it on a path that climbs up to meet Endeavour.',
+        more: "This firing, called terminal phase initiation, came 172 hours 29 minutes after launch, about 52 minutes after liftoff from the Moon. It lasted 2.6 seconds and changed the ascent stage's orbit to about 74 by 45 miles (119 by 72 kilometers). Worden tracked Falcon from Endeavour as it climbed, and Falcon made two small corrections on the way.",
+      },
+      citations: [
+        timeline('Terminal phase initiation ignition.'),
+        timeline('Terminal phase initiation cutoff.'),
+        timeline('LM lunar liftoff ignition (LM APS).'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        journal(
+          'Day 8, part 2: Rendezvous and Docking',
+          '17rndz_dock.html',
+          'Apollo Control at 172:17, "Terminal Phase Initiation [TPI] for the rendezvous will be performed behind the Moon"; and the Mission Report, quoted after it: after the firing Endeavour "was maneuvered automatically to the tracking attitude", and marks were taken "prior to the first midcourse correction" and "prior to the second midcourse correction"; and 173:02:33 Scott, "Falcon had a good TPI. It burned a small midcourse 1, and a small midcourse 2."',
+        ),
+      ],
+      view: 'spacecraft',
+    },
+    {
       id: 'docking',
       title: 'Back together',
       chapter: 'reunion',
@@ -718,12 +876,10 @@ export const story: Mission = {
       text: {
         short:
           'Falcon catches up with Endeavour, and the two spacecraft dock. Scott radios, "The Falcon is back on its roost and going to sleep."',
-        more: "Falcon used the direct rendezvous method, first tried on Apollo 14, and docked about 2 hours after liftoff. The two spacecraft had been apart for 72 hours 57 minutes 9.3 seconds. Scott and Irwin moved the rock samples into Endeavour. Falcon's ascent stage was let go at 179 hours 30 minutes, a revolution later than planned, and then steered to crash into the Moon, where the seismometers left by Apollo 12, 14, and 15 felt it hit.",
+        more: 'Falcon used the direct rendezvous method, first tried on Apollo 14, and docked about 2 hours after liftoff. The two spacecraft had been apart for 72 hours 57 minutes 9.3 seconds. Scott and Irwin moved the rock samples into Endeavour.',
       },
       citations: [
         timeline('CSM/LM docked.'),
-        timeline('LM ascent stage jettisoned.'),
-        timeline('LM ascent stage impact on lunar surface.'),
         summary('Lunar Orbit/Lunar Surface Phase'),
         report(
           'Section 3.2.3, "Ascent and Rendezvous" (printed page 3-7, PDF page 22): "The direct rendezvous technique, first used on Apollo 14"',
@@ -737,6 +893,36 @@ export const story: Mission = {
         1600,
         "Endeavour, a cone-shaped command module on a silver cylindrical service module with a dish antenna, flies above the gray, cratered Moon, seen past the dark edge of Falcon's window.",
       ),
+      view: 'spacecraft',
+    },
+    {
+      id: 'ascent-stage-jettison',
+      title: 'Letting Falcon go',
+      chapter: 'reunion',
+      elapsed: '179:30:01.4',
+      utc: '1971-08-03T01:04:01Z',
+      text: {
+        short:
+          'With the crew and Moon samples safely in Endeavour, the astronauts let go of Falcon\'s top half. "It\'s away clean, Houston," Scott reports.',
+        more: 'Checking that the tunnel between the two spacecraft and the crew\'s spacesuits were sealed took longer than planned, so the ascent stage was cast off one revolution late, 179 hours 30 minutes after launch. "Hope you let her go gently. She was a nice one," Mission Control answered. About an hour and a half later, a last firing that ran until its fuel was used up sent Falcon down to crash into the Moon, 50 nautical miles (93 kilometers) west of the landing site. The seismometers left by Apollo 12, 14, and 15 felt it hit.',
+      },
+      citations: [
+        timeline('LM ascent stage jettisoned.'),
+        timeline('LM ascent stage deorbit ignition.'),
+        timeline('LM ascent stage fuel depletion.'),
+        timeline('LM ascent stage impact on lunar surface.'),
+        summary('Lunar Orbit/Lunar Surface Phase'),
+        journal(
+          'Day 8, part 3: Leaking Tunnel and Jettison of the LM',
+          '18tunnel_leak_lm_jett.html',
+          '179:30:17 Scott, "And, it\'s away clean, Houston."; 179:30:19 Parker, "Roger, copy. Hope you let her go gently. She was a nice one."',
+        ),
+        nmc(
+          'csm',
+          'Mission Profile: "The LM was jettisoned ... after a one orbit delay to ensure LM and CSM hatches were completely sealed"',
+        ),
+      ],
+      discrepancy: `${NMC_DIFFERS} command and service module gives the jettison as 01:04:14 UT on August 3. Apollo by the Numbers gives 179:30:01.4, 01:04:01 GMT, which we follow; the Mission Report's Table 3-I agrees with it. Apollo by the Numbers' mission summary says the ascent stage reached the Moon "by firing the engine to depletion"; the Mission Report's maneuver summary (Table 3-V, printed page 3-6, PDF page 21) lists the lunar module deorbit under the lunar module's reaction control system, and its section 7.7.3 (printed page 7-14, PDF page 95) counts only the lunar ascent and terminal phase initiation as ascent engine firings. The text does not say which was used.`,
       view: 'spacecraft',
     },
     {
@@ -817,6 +1003,64 @@ export const story: Mission = {
       view: 'spacecraft',
       keyMoment: true,
     },
+    {
+      id: 'back-inside',
+      title: 'Back inside',
+      chapter: 'return',
+      elapsed: '242:33:00',
+      utc: '1971-08-05T16:07:00Z',
+      text: {
+        short:
+          'With the film from both cameras safely aboard, Worden climbs back into the command module and the hatch is closed. Then the cabin is filled with air again.',
+        more: 'After a last trip along the service module to look over the instruments, Worden came back to the hatch, passed in the pole that held the TV camera, backed in, and pulled the hatch closed. "It took hardly any force at all," he said afterward. The spacewalk was counted as over when air was let back into the cabin, 242 hours 36 minutes after launch. It brought the total time of all of Apollo 15\'s spacewalks and moonwalks to 19 hours 46 minutes 59 seconds.',
+      },
+      citations: [
+        timeline('Transearth EVA - Ingress and hatch closed.'),
+        timeline('Transearth EVA ended.'),
+        summary('Transearth Phase'),
+        report(
+          'Table 3-II, "Definition of Event Times" (printed page 3-3, PDF page 18): the end of extravehicular activity is "The time cabin pressure reaches 3 psia during repressurization"',
+        ),
+        journal(
+          "Day 11, part 2: Worden's EVA",
+          '23b-day11_worden_eva.html',
+          'Worden in the 1971 technical debriefing, after 242:25:15: "I went back in the hatch, pulled the quick release on the TV camera bracket ... I sent the pole in the hatch, backed into the hatch myself, and pulled the hatch closed. I thought that went very easy. It took hardly any force at all to close the hatch."',
+        ),
+      ],
+      discrepancy:
+        'Apollo by the Numbers\' Timeline gives 242:33, to the minute, for "Transearth EVA - Ingress and hatch closed.", which we follow, as the flight data does. In the air-to-ground transcript quoted by the Apollo 15 Flight Journal, Worden says "Okay. Hatch is locked." at 242:25:15.',
+      view: 'spacecraft',
+    },
+    {
+      id: 'cm-sm-separation',
+      title: 'Letting go of the service module',
+      chapter: 'return',
+      elapsed: '294:43:55.2',
+      utc: '1971-08-07T20:17:55Z',
+      text: {
+        short:
+          'Shortly before reaching Earth, the crew lets go of the service module. Only the cone-shaped command module will come home.',
+        more: 'The service module carried the main engine and most of the supplies, including oxygen, water, and fuel. It was cast off 294 hours 43 minutes after launch, 15 minutes before entry. "We got a good sep," Worden reported, and Scott later called it "another big bang." Then the command module was turned to the attitude for entry.',
+      },
+      citations: [
+        timeline('CM/SM separation.'),
+        summary('Recovery'),
+        report(
+          'Section 3.3, "Transearth and Entry Trajectory" (printed page 3-9, PDF page 24): "The service module was separated from the command module 15 minutes prior to entry"',
+        ),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems: the Service Module "carried most of the consumables (oxygen, water, helium, fuel cells, and fuel) and the main propulsion system"; Command Module: "The CM was a conical pressure vessel"',
+        ),
+        journal(
+          'Day 13, part 2: Entry & Splashdown',
+          '25b-day13_entry-splashdown.html',
+          '294:45:06 Worden, "And, Houston; 15. We got a good sep[aration]."; and Scott in the 1971 technical debriefing, "We got the separation and that went very cleanly, another big bang. ... You maneuvered around to the entry attitude."',
+        ),
+      ],
+      discrepancy: `${NMC_DIFFERS} command and service module gives the separation as 20:18:00 UT. Apollo by the Numbers gives 294:43:55.2, 20:17:55 GMT, which we follow; the Mission Report's Table 3-I gives 294:43:56.`,
+      view: 'spacecraft',
+    },
 
     /* ----------------------------- Splashdown ---------------------------- */
     {
@@ -827,11 +1071,10 @@ export const story: Mission = {
       utc: '1971-08-07T20:32:54Z',
       text: {
         short:
-          "Only the cone-shaped command module is left. It reaches the top of Earth's atmosphere moving at about 24,600 miles per hour (39,600 kilometers per hour).",
-        more: 'The crew cast off the service module 15 minutes before entry, at 294 hours 43 minutes. Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up. As the air slowed the command module, the crew felt a peak of 6.23 g, about six times their normal weight.',
+          "Endeavour reaches the top of Earth's atmosphere moving at about 24,600 miles per hour (39,600 kilometers per hour).",
+        more: 'Entry is counted from 400,000 feet, about 76 miles (122 kilometers) up. As the air slowed the command module, the crew felt a peak of 6.23 g, about six times their normal weight.',
       },
       citations: [
-        timeline('CM/SM separation.'),
         timeline('Entry.'),
         summary('Recovery'),
         table(
@@ -839,8 +1082,40 @@ export const story: Mission = {
           'Earth Entry, GET, Velocity (ft/sec), and Maximum g rows',
           ABTN_ENTRY,
         ),
+      ],
+      view: 'earth',
+    },
+    {
+      id: 'parachutes',
+      title: 'Parachutes open',
+      chapter: 'splashdown',
+      elapsed: '295:06:46',
+      utc: '1971-08-07T20:40:46Z',
+      text: {
+        short:
+          'Two small drogue parachutes open as Endeavour falls toward the Pacific Ocean. Less than a minute later, three big main parachutes open.',
+        more: 'At about 24,000 feet (7,300 meters), the cover over the top of the command module came off, and the two drogue parachutes opened 295 hours 6 minutes after launch. "There goes the apex. There are the drogues," Irwin called. The three main parachutes, 83 feet (25.4 meters) across, opened 48 seconds later, at about 10,500 feet (3,200 meters). The recovery ship, USS Okinawa, already had the spacecraft on radar, and helicopters soon had it in sight.',
+      },
+      citations: [
+        timeline('Forward heat shield jettisoned.'),
+        timeline('Drogue parachute deployed.'),
+        timeline('Main parachute deployed.'),
+        timeline('Radar contact with CM established by recovery ship.'),
+        timeline(
+          'VHF recovery beacon contact with CM by recovery ship. Visual contact by recovery helicopters.',
+        ),
+        table('Entry, Splashdown and Recovery', 'Recovery Ship row', ABTN_ENTRY),
+        nmc(
+          'csm',
+          'Spacecraft and Subsystems, Command Module: the forward compartment held "the three 25.4 m diameter main parachutes, two 5 m drogue parachutes"',
+        ),
         report(
-          'Section 3.3, "Transearth and Entry Trajectory" (printed page 3-9, PDF page 24): "The service module was separated from the command module 15 minutes prior to entry"',
+          'Section 6.1 (printed page 6-1, PDF page 61): "Main parachute deployment for earth landing, beginning at approximately 10 500 feet, was normal"',
+        ),
+        journal(
+          'Day 13, part 2: Entry & Splashdown',
+          '25b-day13_entry-splashdown.html',
+          'the commentary before 295:06:39, "At 7,300 metres (24,000 feet) the RCS is disabled and the forward heatshield jettisoned"; and 295:06:39 Irwin (onboard), "Standing by for drogues at 24. There go the - there goes the apex. There are the drogues."',
         ),
       ],
       view: 'earth',
