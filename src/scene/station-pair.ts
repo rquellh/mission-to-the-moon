@@ -144,6 +144,42 @@ export function arrivalStep(arranged: number): ArrivalStep {
 }
 
 /**
+ * The share of the pair's forming over which an appearing craft that can
+ * be seen at its own place as the forming begins fades out there, before
+ * it fades in beside the followed craft (see clearingStep).
+ */
+export const ARRIVAL_CLEAR_SHARE = 0.25;
+
+/** How visible an appearing craft must be at its own place as its pair begins to form to fade out there first (see clearingStep). */
+export const ARRIVAL_SEEN_LEVEL = 0.02;
+
+/** How an appearing craft is drawn as its pair forms (see clearingStep). */
+export interface ClearingStep extends ArrivalStep {
+  /** How much of what showed at its own place still shows there, 1 to 0; while above 0 it is drawn there, not beside. */
+  readonly left: number;
+}
+
+/**
+ * How an appearing craft is drawn as its pair forms (`arranged`, 0 to 1),
+ * given whether it `clears` its own place first: whether it could be seen
+ * there as the forming began. A craft one model can show in only one place,
+ * so one seen at its own place fades out there over ARRIVAL_CLEAR_SHARE of
+ * the forming (`left` 1 to 0), and only then appears beside the followed
+ * craft (see arrivalStep, over the rest of the forming). Leaving Gemini 11's
+ * stop 18 the Agena, a speck below the capsule, was cut off as the second
+ * rendezvous's pair began to form and faded in beside it: two appearances,
+ * the first cut. One unseen at its own place (inside the followed craft's
+ * outline: Gemini 6A, 7, 9A) appears beside it from the start, as before.
+ */
+export function clearingStep(arranged: number, clears: boolean): ClearingStep {
+  const a = Math.min(1, Math.max(0, arranged));
+  if (!clears) return { left: 0, ...arrivalStep(a) };
+  const out = Math.min(1, a / ARRIVAL_CLEAR_SHARE);
+  const left = 1 - out * out * (3 - 2 * out);
+  return { left, ...arrivalStep((a - ARRIVAL_CLEAR_SHARE) / (1 - ARRIVAL_CLEAR_SHARE)) };
+}
+
+/**
  * Whether one of a pair is drawn from its partner's place (see
  * Stage.pairPose): only while the two are drawn together at all (`arranged`
  * above 0, which includes the moments around a docking or an undocking), and

@@ -16,9 +16,11 @@ import { elapsedToSeconds } from '../content/types.ts';
 import type { VehicleChange } from '../content/vehicle-types.ts';
 import {
   appearsBeside,
+  ARRIVAL_CLEAR_SHARE,
   ARRIVAL_EASE_SHARE,
   ARRIVAL_SEEN_SHARE,
   arrivalStep,
+  clearingStep,
   dipsWithPartner,
   hiddenByOutline,
   OUTLINE_CLEAR_PX,
@@ -249,5 +251,39 @@ describe('pairedRoundMoment', () => {
 
   it('draws a target let go after its last moment from its own place (Gemini 11 letting the Agena go ahead)', () => {
     expect(pairedRoundMoment(true, 0)).toBe(false);
+  });
+});
+
+describe('clearingStep', () => {
+  it('appears beside from the start, as before, when nothing showed at its own place', () => {
+    for (const a of [0, 0.1, 0.3, 0.5, 1]) {
+      expect(clearingStep(a, false)).toEqual({ left: 0, ...arrivalStep(a) });
+    }
+  });
+
+  it('fades out at its own place first, unseen beside it meanwhile (Gemini 11, leaving stop 18)', () => {
+    expect(clearingStep(0, true).left).toBe(1);
+    const steps = Array.from({ length: 11 }, (_, i) =>
+      clearingStep((i / 10) * ARRIVAL_CLEAR_SHARE, true),
+    );
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]!.left).toBeLessThan(steps[i - 1]!.left);
+      expect(steps[i - 1]!.left - steps[i]!.left).toBeLessThan(0.2);
+      expect(steps[i]!.opacity).toBe(0);
+    }
+    expect(clearingStep(ARRIVAL_CLEAR_SHARE, true).left).toBe(0);
+  });
+
+  it('then fades in beside it, never seen in both places, and rests as the pair keeps it', () => {
+    for (let i = 0; i <= 100; i += 1) {
+      const step = clearingStep(i / 100, true);
+      expect(step.left === 0 || step.opacity === 0).toBe(true);
+    }
+    const steps = Array.from({ length: 21 }, (_, i) => clearingStep(i / 20, true));
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]!.opacity).toBeGreaterThanOrEqual(steps[i - 1]!.opacity);
+      expect(steps[i]!.opacity - steps[i - 1]!.opacity).toBeLessThan(0.3);
+    }
+    expect(clearingStep(1, true)).toEqual({ left: 0, reach: 1, opacity: 1 });
   });
 });

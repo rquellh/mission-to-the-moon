@@ -128,7 +128,8 @@ import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } fro
 import { createStarfield, type Starfield } from './stars';
 import {
   appearsBeside,
-  arrivalStep,
+  ARRIVAL_SEEN_LEVEL,
+  clearingStep,
   dipsWithPartner,
   hiddenByOutline,
   outlineMeters,
@@ -974,6 +975,8 @@ export class Stage implements Director {
    * other is the one followed (see hiddenByOutline).
    */
   private readonly arrivalPairs = new Set<string>();
+  /** For each pair forming now about a mover appearing beside the other, whether it fades out at its own place first (see clearingStep). */
+  private readonly arrivalClears = new Map<string, boolean>();
   /**
    * The ship view's steady view while the followed craft is in fast forward
    * (see FAST_FORWARD_ON): `on` while the camera rests there or is on its way
@@ -5524,9 +5527,21 @@ export class Stage implements Director {
       const dot = companion(ship);
       return 1 - dot - (own - dot) * hidden(ship);
     };
+    // At its own place as if in no pair, how far each ship is a dot rather than a model.
+    const dotAlone = (ship: ShipState): number => {
+      const meters = this.metersApart(ship, this.followed, t);
+      return Number.isFinite(meters)
+        ? smoothstepBetween(COMPANION_MODEL_M, COMPANION_MARKER_M, meters)
+        : 0;
+    };
     // A mover appearing at its place beside the followed craft as their pair forms (see
     // appearsBeside): how visible it is there, or -1 when none is. Its dot stays at its own place.
     let appearing = -1;
+    // Such a mover still fading out at its own place first (see clearingStep): how much of what
+    // showed there still shows, or -1. And whether it cleared its own place before appearing.
+    let clearing = -1;
+    let appearingCleared = false;
+    if (snap || !pair?.arriving) this.arrivalClears.clear();
     // Where each model is drawn this frame (its stand-in's place, or beside its partner), for its dot.
     this.ships.forEach((ship, i) => this.modelPlaces[i]?.copy(this.drawnOf(ship).position));
     // The ship that stays put (the main ship, or one of a pair) first, so the one drawn beside it can share its scale.
@@ -5668,13 +5683,30 @@ export class Stage implements Director {
             )
           ) {
             // Arriving from nearer than its place beside the anchor: it fades in there, easing a
-            // short way in, already turned and sized as it will rest (see arrivalStep).
-            const step = arrivalStep(w);
-            this.sitePosition
-              .copy(anchor.position)
-              .addScaledVector(this.dockDirection, minPixels * step.reach * anchorUnits);
-            this.facingPose(anchor, itself, this.dockDirection, moverFace, 1, drawn);
-            appearing = step.opacity;
+            // short way in, already turned and sized as it will rest (see arrivalStep). Seen at
+            // its own place as the pair began to form, it fades out there first (see clearingStep).
+            const key = pairKey(pair.anchor, pair.mover);
+            let clears = this.arrivalClears.get(key);
+            if (clears === undefined) {
+              // Seen there: in the clear area, clear of the followed craft's outline, in sight.
+              const seen = this.inClearArea(this.drawnOf(ship).position, 0)
+                ? (1 - this.outlineHides(ship, tanHalf)) *
+                  this.opacityOf(ship) *
+                  this.dissolveLevel()
+                : 0;
+              clears = seen > ARRIVAL_SEEN_LEVEL;
+              this.arrivalClears.set(key, clears);
+            }
+            const step = clearingStep(w, clears);
+            if (step.left > 0) clearing = step.left;
+            else {
+              this.sitePosition
+                .copy(anchor.position)
+                .addScaledVector(this.dockDirection, minPixels * step.reach * anchorUnits);
+              this.facingPose(anchor, itself, this.dockDirection, moverFace, 1, drawn);
+              appearing = step.opacity;
+              appearingCleared = clears;
+            }
           } else {
             this.besideAnchor(
               anchor,
@@ -5688,22 +5720,33 @@ export class Stage implements Director {
             this.facingPose(anchor, itself, this.dockDirection, moverFace, w, drawn);
           }
         }
-        drawn.exists = true;
-        drawn.position.copy(this.sitePosition);
-        pose = drawn;
-        // Appearing, it is drawn at the pair's size and scale from the start.
-        const k = appearing >= 0 ? 1 : w;
-        const units = this.shipUnitsPerPixel(ship, drawn.position, tanHalf, dt, snap);
-        context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, k) : 0;
-        context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, k);
-        const own = model.metersPerPixelOf(model.shapeAt(t), context);
-        if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, k);
+        if (clearing >= 0) {
+          // Fading out at its own place, as it was drawn before the pair began to form.
+          pose = this.drawnOf(ship);
+          context.unitsPerPixel = this.shipUnitsPerPixel(ship, pose.position, tanHalf, dt, snap);
+        } else {
+          drawn.exists = true;
+          drawn.position.copy(this.sitePosition);
+          pose = drawn;
+          // Appearing, it is drawn at the pair's size and scale from the start.
+          const k = appearing >= 0 ? 1 : w;
+          const units = this.shipUnitsPerPixel(ship, drawn.position, tanHalf, dt, snap);
+          context.unitsPerPixel = units > 0 ? MathUtils.lerp(units, anchorUnits, k) : 0;
+          context.sizeScale = MathUtils.lerp(context.sizeScale, anchorSizeScale, k);
+          const own = model.metersPerPixelOf(model.shapeAt(t), context);
+          if (own > 0) context.metersPerPixel = MathUtils.lerp(own, anchorScale, k);
+        }
       } else {
         context.unitsPerPixel = this.shipUnitsPerPixel(ship, itself.position, tanHalf, dt, snap);
       }
+      const clearingHere = i === moverIndex && clearing >= 0;
       context.opacity =
         this.opacityOf(ship, partnerOf(ship)) *
-        (i === moverIndex && appearing >= 0 ? appearing : modelShare(ship));
+        (clearingHere
+          ? (1 - dotAlone(ship)) * (1 - hidden(ship)) * clearing
+          : i === moverIndex && appearing >= 0
+            ? appearing
+            : modelShare(ship));
       if (context.metersPerPixel <= 0) context.metersPerPixel = this.liftoffScale(ship, model, t);
       if (onPad(ship)) this.drawOnPad(ship, model, tanHalf);
       else model.update(closeUp(ship, model, pose), context);
@@ -5720,11 +5763,17 @@ export class Stage implements Director {
       const at = arriving ? this.drawnOf(ship).position : this.modelPlaces[i];
       if (!marker || !at) return;
       // Fading behind a body and dipping as it hands back with its partner (see opacityOf), and
-      // not within the followed craft's outline. Appearing, what is left at its own place is a dot.
-      const level =
-        (arriving ? ownShare(ship) : companion(ship)) *
-        (1 - hidden(ship)) *
-        this.opacityOf(ship, partnerOf(ship));
+      // not within the followed craft's outline. Appearing, what is left at its own place is a dot,
+      // unless it faded out there first; fading out there, its dot fades with its model.
+      const clearingHere = i === moverIndex && clearing >= 0;
+      const share = clearingHere
+        ? dotAlone(ship) * clearing
+        : arriving
+          ? appearingCleared
+            ? 0
+            : ownShare(ship)
+          : companion(ship);
+      const level = share * (1 - hidden(ship)) * this.opacityOf(ship, partnerOf(ship));
       const units = level > 0.01 ? this.depthUnitsPerPixel(at, tanHalf) : 0;
       marker.visible = units > 0;
       if (!marker.visible) return;
