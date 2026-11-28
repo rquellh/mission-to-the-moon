@@ -435,8 +435,6 @@ export interface PathLine {
    * orders each part by the part's: set it with setRenderOrder.
    */
   readonly mesh: Object3D;
-  /** Mission time at each sample. */
-  readonly times: Float64Array;
   /**
    * Where the line comes in the drawing order (see Object3D.renderOrder):
    * every part takes it. Parts that tie are drawn in the order they were
@@ -480,29 +478,25 @@ export interface PathLine {
   dispose(): void;
 }
 
-/**
- * Build the line for one ship. `hidden` lists stretches of mission time
- * [start, end] the line leaves out, because the ship rides with another one
- * then and that ship's line shows the way (a stretch running to the end of
- * the path just stops the line early). `stencilRef` must differ between
- * lines.
- */
-export function createPathLine(
-  polyline: Polyline,
-  color: number,
-  stencilRef: number,
-  hidden: readonly (readonly [number, number])[] = [],
-  fade: PathFade | null = null,
-  returns: PathReturns | null = null,
-  turns: PathLegs | null = null,
-): PathLine {
-  // Each instance is one segment; its start and end read consecutive samples
-  // straight from the model's arrays.
-  const readable = new InstancedInterleavedBuffer(polyline.readablePositions, 3, 1);
-  const real = new InstancedInterleavedBuffer(polyline.truePositions, 3, 1);
+/** The faded stretches of a path (see PathFade), as a line's buffers and uniforms hold them. */
+interface RunBuffers {
+  /** Revolutions flown at each sample, from the path's start. */
+  revolutions: Float64Array;
+  /** The same as the shader reads them, in 32-bit numbers. */
+  revolutionsDrawn: Float32Array;
+  /** For each segment: the revolutions at its ends, and the faded stretch its first sample is in (-1 for none). */
+  revs: InstancedInterleavedBuffer;
+  runsOf: InstancedInterleavedBuffer;
+  /** Each stretch's ends in revolutions, and whether it holds its first and last laps whole (1 or 0), to MAX_RUNS. */
+  bounds: Vector2[];
+  holds: Vector2[];
+  /** The stays, for which one the craft is in; of each, the samples faded lap by lap. */
+  runs: (readonly [number, number])[];
+  laps: (readonly [number, number])[];
+}
 
-  const times = polyline.times;
-  const n = times.length;
+/** The faded stretches of a path of `n` samples, as the line's buffers and uniforms hold them. */
+function runBuffers(fade: PathFade | null, n: number): RunBuffers {
   // Revolutions flown at each sample, and the faded stretch each sample is in (-1 for none).
   const revolutions = fade?.revolutions ?? new Float64Array(n);
   const runOf = new Float32Array(n).fill(-1);
@@ -519,9 +513,34 @@ export function createPathLine(
   });
   while (bounds.length < MAX_RUNS) bounds.push(new Vector2(0, 0));
   while (holds.length < MAX_RUNS) holds.push(new Vector2(0, 0));
+  // As the shader reads them, in 32-bit numbers.
+  const revolutionsDrawn = Float32Array.from(revolutions);
+  return {
+    revolutions,
+    revolutionsDrawn,
+    revs: new InstancedInterleavedBuffer(revolutionsDrawn, 1, 1),
+    runsOf: new InstancedInterleavedBuffer(runOf, 1, 1),
+    bounds,
+    holds,
+    runs,
+    laps,
+  };
+}
+
+/** The legs of a path drawn turned (see PathLegs), as a line's buffers hold them. */
+interface LegBuffers {
+  /** The legs turned, at most MAX_LEGS. */
+  legs: PathLeg[];
+  /** The leg each sample is on (-1 for none). */
+  legsOf: InstancedInterleavedBuffer;
+  /** How much of its leg's turn each sample takes, and how much of the leg shows where it merges. */
+  legShares: InstancedInterleavedBuffer;
+}
+
+/** The legs of a path of `n` samples drawn turned, as the line's buffers hold them. */
+function legBuffers(turns: PathLegs | null, n: number): LegBuffers {
   // The legs turned, and how much of its leg's turn each sample takes.
   const legs = (turns?.legs ?? []).slice(0, MAX_LEGS);
-  const axis = [0, 1, 0];
   const legOf = turns?.legOf ?? new Float32Array(n).fill(-1);
   const legsOf = new InstancedInterleavedBuffer(
     legOf.map((leg) => (leg < legs.length ? leg : -1)),
@@ -533,20 +552,27 @@ export function createPathLine(
     shares[2 * i] = turns?.weights[i] ?? 0;
     shares[2 * i + 1] = turns?.merges[i] ?? 1;
   }
-  const legShares = new InstancedInterleavedBuffer(shares, 2, 1);
-  // As the shader reads them, in 32-bit numbers.
-  const revolutionsDrawn = Float32Array.from(revolutions);
-  const revs = new InstancedInterleavedBuffer(revolutionsDrawn, 1, 1);
-  const runsOf = new InstancedInterleavedBuffer(runOf, 1, 1);
-  // Each sample's index along the path, for the segment it starts.
-  const sampleIndices = new InstancedInterleavedBuffer(
-    Float32Array.from({ length: n }, (_, i) => i),
-    1,
-    1,
-  );
+  return { legs, legsOf, legShares: new InstancedInterleavedBuffer(shares, 2, 1) };
+}
 
-  let samples = n;
-  const lastTime = times[n - 1] ?? 0;
+/** How many samples of a path a line draws, and the stretches it leaves out on the way (see hiddenGaps). */
+interface HiddenGaps {
+  samples: number;
+  /** Each stretch left out, as fractional sample indices [from, to], to MAX_HIDDEN ([-2, -2] for none). */
+  gaps: Vector2[];
+}
+
+/**
+ * Of a path sampled at `times`, how many samples the line draws (a stretch
+ * left out that runs to the end of the path stops the line early) and the
+ * stretches it leaves out on the way (see createPathLine's `hidden`).
+ */
+function hiddenGaps(
+  times: Float64Array,
+  hidden: readonly (readonly [number, number])[],
+): HiddenGaps {
+  let samples = times.length;
+  const lastTime = times[times.length - 1] ?? 0;
   const gaps: Vector2[] = [];
   for (const [from, to] of hidden) {
     if (to >= lastTime) {
@@ -557,56 +583,81 @@ export function createPathLine(
     }
   }
   while (gaps.length < MAX_HIDDEN) gaps.push(new Vector2(-2, -2));
-  const segments = Math.max(0, samples - 1);
+  return { samples, gaps };
+}
 
-  const material = new ShaderMaterial({
-    uniforms: {
-      diffuse: { value: new Color(color) },
-      linewidth: { value: PATH_WIDTH_PX },
-      resolution: { value: new Vector2(1, 1) },
-      uMix: { value: 0 },
-      uNow: { value: -1 },
-      uFutureOpacity: { value: PATH_FUTURE_OPACITY },
-      uOpacity: { value: 1 },
-      uHidden: { value: gaps },
-      uRevNow: { value: 0 },
-      uRunBounds: { value: bounds },
-      uRunHold: { value: holds },
-      uFutureFade: { value: new Vector2(fade?.future[0] ?? 0, fade?.future[1] ?? 1) },
-      uPastFade: { value: new Vector3(fade?.past[0] ?? 0, fade?.past[1] ?? 1, fade?.past[2] ?? 1) },
-      uGoneFade: { value: new Vector2(fade?.gone[0] ?? 1e6, fade?.gone[1] ?? 2e6) },
-      uWholeFutureFade: {
-        value: new Vector2(fade?.whole.future[0] ?? 0, fade?.whole.future[1] ?? 1),
-      },
-      uWholeLaps: { value: fade?.whole.laps ?? 1e6 },
-      uWhole: { value: 0 },
-      uRunNow: { value: -1 },
-      uLapShown: { value: 1 },
-      uLapAhead: { value: 0 },
-      uLapAheadOpacity: { value: PATH_LAP_AHEAD_OPACITY },
-      uWay: { value: new Vector2(0, 0) },
-      uWayOpacity: { value: PATH_WAY_OPACITY },
-      uReturn: { value: new Vector2(-1, 0) },
-      uReturnReadable: { value: new Vector3() },
-      uReturnTrue: { value: new Vector3() },
-      uReturnRadius: { value: 1 },
-      uReturnFade: { value: new Vector2(returns?.fade[0] ?? 0, returns?.fade[1] ?? 1) },
-      uLegTurn: { value: new Array<number>(MAX_LEGS).fill(0) },
-      uLegAxis: { value: Array.from({ length: MAX_LEGS }, () => new Vector3(0, 1, 0)) },
-      uLegReadable: {
-        value: Array.from(
-          { length: MAX_LEGS },
-          (_, k) => legs[k]?.center.readable.clone() ?? new Vector3(),
-        ),
-      },
-      uLegTrue: {
-        value: Array.from(
-          { length: MAX_LEGS },
-          (_, k) => legs[k]?.center.true.clone() ?? new Vector3(),
-        ),
-      },
-      uLegMerge: { value: new Array<number>(MAX_LEGS).fill(0) },
+/** How the line fades where it goes around and around, up close and in the journey view (see PathFade): its uniforms. */
+function fadeUniforms(fade: PathFade | null) {
+  return {
+    uFutureFade: { value: new Vector2(fade?.future[0] ?? 0, fade?.future[1] ?? 1) },
+    uPastFade: { value: new Vector3(fade?.past[0] ?? 0, fade?.past[1] ?? 1, fade?.past[2] ?? 1) },
+    uGoneFade: { value: new Vector2(fade?.gone[0] ?? 1e6, fade?.gone[1] ?? 2e6) },
+    uWholeFutureFade: {
+      value: new Vector2(fade?.whole.future[0] ?? 0, fade?.whole.future[1] ?? 1),
     },
+    uWholeLaps: { value: fade?.whole.laps ?? 1e6 },
+  };
+}
+
+/** The uniforms of a ship's line as it starts, before it is lit up to any time. */
+function lineUniforms(
+  color: number,
+  fade: PathFade | null,
+  returns: PathReturns | null,
+  legs: readonly PathLeg[],
+  gaps: Vector2[],
+  run: RunBuffers,
+) {
+  return {
+    diffuse: { value: new Color(color) },
+    linewidth: { value: PATH_WIDTH_PX },
+    resolution: { value: new Vector2(1, 1) },
+    uMix: { value: 0 },
+    uNow: { value: -1 },
+    uFutureOpacity: { value: PATH_FUTURE_OPACITY },
+    uOpacity: { value: 1 },
+    uHidden: { value: gaps },
+    uRevNow: { value: 0 },
+    uRunBounds: { value: run.bounds },
+    uRunHold: { value: run.holds },
+    ...fadeUniforms(fade),
+    uWhole: { value: 0 },
+    uRunNow: { value: -1 },
+    uLapShown: { value: 1 },
+    uLapAhead: { value: 0 },
+    uLapAheadOpacity: { value: PATH_LAP_AHEAD_OPACITY },
+    uWay: { value: new Vector2(0, 0) },
+    uWayOpacity: { value: PATH_WAY_OPACITY },
+    uReturn: { value: new Vector2(-1, 0) },
+    uReturnReadable: { value: new Vector3() },
+    uReturnTrue: { value: new Vector3() },
+    uReturnRadius: { value: 1 },
+    uReturnFade: { value: new Vector2(returns?.fade[0] ?? 0, returns?.fade[1] ?? 1) },
+    uLegTurn: { value: new Array<number>(MAX_LEGS).fill(0) },
+    uLegAxis: { value: Array.from({ length: MAX_LEGS }, () => new Vector3(0, 1, 0)) },
+    uLegReadable: {
+      value: Array.from(
+        { length: MAX_LEGS },
+        (_, k) => legs[k]?.center.readable.clone() ?? new Vector3(),
+      ),
+    },
+    uLegTrue: {
+      value: Array.from(
+        { length: MAX_LEGS },
+        (_, k) => legs[k]?.center.true.clone() ?? new Vector3(),
+      ),
+    },
+    uLegMerge: { value: new Array<number>(MAX_LEGS).fill(0) },
+  };
+}
+
+/** The uniforms of a ship's line, as its shaders read them (see lineUniforms). */
+type LineUniforms = ReturnType<typeof lineUniforms>;
+
+/** The material of a ship's line: its shaders, with a stencil test that draws each pixel of the line once. */
+function lineMaterial(uniforms: LineUniforms, stencilRef: number): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms,
     defines: {
       MAX_HIDDEN,
       MAX_RUNS,
@@ -624,10 +675,33 @@ export function createPathLine(
     stencilFunc: NotEqualStencilFunc,
     stencilZPass: ReplaceStencilOp,
   });
+}
 
-  // The parts, in order along the path: each reads its own segments of the
-  // shared arrays (its attributes start at its first segment) and shares the
-  // corners of a segment and the material.
+/**
+ * The parts of a ship's line, in order along the path, `segments` segments
+ * in all: each reads its own segments of the shared arrays (its attributes
+ * start at its first segment) and shares the corners of a segment and the
+ * material.
+ */
+function lineParts(
+  polyline: Polyline,
+  run: RunBuffers,
+  leg: LegBuffers,
+  material: ShaderMaterial,
+  segments: number,
+): Mesh[] {
+  // Each instance is one segment; its start and end read consecutive samples
+  // straight from the model's arrays.
+  const readable = new InstancedInterleavedBuffer(polyline.readablePositions, 3, 1);
+  const real = new InstancedInterleavedBuffer(polyline.truePositions, 3, 1);
+  // Each sample's index along the path, for the segment it starts.
+  const sampleIndices = new InstancedInterleavedBuffer(
+    Float32Array.from({ length: polyline.times.length }, (_, i) => i),
+    1,
+    1,
+  );
+  const { revs, runsOf } = run;
+  const { legsOf, legShares } = leg;
   const quadIndex = new Uint16BufferAttribute(QUAD_INDEX, 1);
   const quadPositions = new Float32BufferAttribute(QUAD_POSITIONS, 3);
   const quadUvs = new Float32BufferAttribute(QUAD_UVS, 2);
@@ -657,38 +731,41 @@ export function createPathLine(
     part.name = 'Path part';
     parts.push(part);
   }
+  return parts;
+}
 
+/**
+ * Build the line for one ship. `hidden` lists stretches of mission time
+ * [start, end] the line leaves out, because the ship rides with another one
+ * then and that ship's line shows the way (a stretch running to the end of
+ * the path just stops the line early). `stencilRef` must differ between
+ * lines.
+ */
+export function createPathLine(
+  polyline: Polyline,
+  color: number,
+  stencilRef: number,
+  hidden: readonly (readonly [number, number])[] = [],
+  fade: PathFade | null = null,
+  returns: PathReturns | null = null,
+  turns: PathLegs | null = null,
+): PathLine {
+  const times = polyline.times;
+  const n = times.length;
+  const run = runBuffers(fade, n);
+  const { revolutions, bounds, runs, laps } = run;
+  const leg = legBuffers(turns, n);
+  const { legs } = leg;
+  const axis = [0, 1, 0];
+  const { samples, gaps } = hiddenGaps(times, hidden);
+  const segments = Math.max(0, samples - 1);
+
+  const uniforms = lineUniforms(color, fade, returns, legs, gaps, run);
+  const material = lineMaterial(uniforms, stencilRef);
+  const parts = lineParts(polyline, run, leg, material, segments);
   const mesh = new Object3D();
   mesh.name = 'Path';
   if (parts.length > 0) mesh.add(...parts);
-
-  const uniforms = material.uniforms as {
-    uMix: { value: number };
-    uNow: { value: number };
-    uRevNow: { value: number };
-    uOpacity: { value: number };
-    uHidden: { value: Vector2[] };
-    uRunBounds: { value: Vector2[] };
-    uRunHold: { value: Vector2[] };
-    uLegTurn: { value: number[] };
-    uLegAxis: { value: Vector3[] };
-    uLegMerge: { value: number[] };
-    uFutureFade: { value: Vector2 };
-    uPastFade: { value: Vector3 };
-    uGoneFade: { value: Vector2 };
-    uRunNow: { value: number };
-    uLapShown: { value: number };
-    uLapAhead: { value: number };
-    uWhole: { value: number };
-    uWholeFutureFade: { value: Vector2 };
-    uWholeLaps: { value: number };
-    uWay: { value: Vector2 };
-    uReturn: { value: Vector2 };
-    uReturnReadable: { value: Vector3 };
-    uReturnTrue: { value: Vector3 };
-    uReturnRadius: { value: number };
-    resolution: { value: Vector2 };
-  };
 
   let returnShown = 1;
   let lastIndex = -1;
@@ -714,7 +791,7 @@ export function createPathLine(
   const showParts = (): void => {
     const drawn = segmentsDrawn({
       segments,
-      revolutions: revolutionsDrawn,
+      revolutions: run.revolutionsDrawn,
       stays: laps,
       bounds: uniforms.uRunBounds.value,
       holds: uniforms.uRunHold.value,
@@ -757,7 +834,6 @@ export function createPathLine(
 
   return {
     mesh,
-    times,
     setRenderOrder(order) {
       for (const part of parts) part.renderOrder = order;
     },
@@ -809,9 +885,7 @@ export interface OrbitRing {
   /** Draw it through these points (scene units, x, y, z each; at most `capacity` points) as a closed loop. */
   setPoints(points: Float32Array, count: number): void;
   setOpacity(opacity: number): void;
-  setColor(color: Color): void;
   setResolution(width: number, height: number): void;
-  readonly capacity: number;
   dispose(): void;
 }
 
@@ -867,12 +941,10 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
   const uniforms = material.uniforms as {
     uOpacity: { value: number };
     resolution: { value: Vector2 };
-    diffuse: { value: Color };
   };
 
   return {
     mesh,
-    capacity,
     setPoints(points, count) {
       const used = Math.min(count, capacity);
       positions.set(points.subarray(0, used * 3));
@@ -886,9 +958,6 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
     setOpacity(opacity) {
       uniforms.uOpacity.value = opacity;
       mesh.visible = opacity > 0.01;
-    },
-    setColor(value) {
-      uniforms.diffuse.value.copy(value);
     },
     setResolution(width, height) {
       uniforms.resolution.value.set(width, height);

@@ -200,7 +200,12 @@ function showKit(): void {
 /* Models side by side.                                                */
 /* ------------------------------------------------------------------ */
 
-function showModels(): void {
+/**
+ * The models the address asks for (`m=`, one change each) and the parts left
+ * behind at one site (`left=`), with the page titled by them: a line for
+ * each, or the presets when it asks for none.
+ */
+function modelsAsked() {
   const AT = invented<ElapsedTime>('000:00:00');
   const specs = params.getAll('m');
   const changes: VehicleChange[] = specs.map((spec, i) => {
@@ -236,6 +241,11 @@ function showModels(): void {
     .filter(Boolean)
     .join('\n');
   label.textContent = [label.dataset['title'], ...notes].join('\n');
+  return { changes, leftBehind };
+}
+
+function showModels(): void {
+  const { changes, leftBehind } = modelsAsked();
 
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -295,21 +305,23 @@ function showModels(): void {
   const siteUp = new Vector3(0, 1, 0).applyQuaternion(turn);
   const siteFront = new Vector3(1, 0, 0).applyQuaternion(turn);
 
-  /** Pose everything with world units in meters; returns the visible box of each model. */
-  const pose = (unitsPerPixel: number): Box3[] => {
+  /**
+   * Pose everything with world units in meters, the parts left behind at
+   * `sitePlace`; returns the visible box of each model.
+   */
+  const pose = (unitsPerPixel: number, sitePlace: Vector3): Box3[] => {
     context.unitsPerPixel = unitsPerPixel;
     context.metersPerPixel = unitsPerPixel;
     const boxes = fleet.ships.map((model, i) => {
       model.update(poses[i]!, context);
       return visibleBox(model.root);
     });
-    for (const part of fleet.leftBehind)
-      part.update(true, new Vector3(), siteUp, siteFront, context);
+    for (const part of fleet.leftBehind) part.update(true, sitePlace, siteUp, siteFront, context);
     return boxes;
   };
 
   // Lay the models out in a row, left to right, with the site (if any) first.
-  const boxes = pose(1);
+  const boxes = pose(1, new Vector3());
   let x = 0;
   const gap = 3;
   if (fleet.leftBehind.length > 0) {
@@ -332,14 +344,7 @@ function showModels(): void {
     x += box.max.x - box.min.x + gap;
   });
   const sitePosition = new Vector3(fleet.leftBehind[0]?.root.position.x ?? 0, 0, 0);
-  const finalPose = (unitsPerPixel: number): void => {
-    context.unitsPerPixel = unitsPerPixel;
-    context.metersPerPixel = unitsPerPixel;
-    fleet.ships.forEach((model, i) => model.update(poses[i]!, context));
-    for (const part of fleet.leftBehind)
-      part.update(true, sitePosition, siteUp, siteFront, context);
-  };
-  finalPose(1);
+  pose(1, sitePosition);
   const all = new Box3();
   for (const model of fleet.ships) all.union(visibleBox(model.root));
   for (const part of fleet.leftBehind) all.union(visibleBox(part.root));
@@ -375,7 +380,7 @@ function showModels(): void {
     camera.top = center.y + h * 0.56;
     camera.bottom = center.y - h * 0.44;
     camera.updateProjectionMatrix();
-    finalPose(h / height);
+    pose(h / height, sitePosition);
     renderer.render(scene, camera);
   };
   new ResizeObserver(resize).observe(canvas);

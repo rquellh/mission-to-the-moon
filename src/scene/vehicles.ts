@@ -35,8 +35,10 @@ import {
   type LeftBehind,
   type VehicleChange,
   type VehicleLayout,
+  type VehicleMotion,
   type VehiclePart,
 } from '../content/vehicle-types';
+import { smoothstep } from '../sim/vec.ts';
 import {
   buildWalker,
   GAS_GUN,
@@ -49,6 +51,7 @@ import {
   type WalkerPose,
 } from './astronaut';
 import { SHIP_SIZE_PX } from './config';
+import { drawGlowTexture } from './glow-texture.ts';
 
 /**
  * Simplified spacecraft models built from plain shapes, and how they are
@@ -225,6 +228,16 @@ function kitMaterials(kit: Kit): Array<MeshStandardMaterial | LineBasicMaterial>
   return out;
 }
 
+/** The kit's shape under `key`, made by `build` the first time it is asked for and shared after. */
+function shared(kit: Kit, key: string, build: () => BufferGeometry): BufferGeometry {
+  let geometry = kit.geometries.get(key);
+  if (!geometry) {
+    geometry = build();
+    kit.geometries.set(key, geometry);
+  }
+  return geometry;
+}
+
 /** A cylinder or cone frustum along Y from y0 to y1 (without end caps when `open`), shared by key. */
 function cylinder(
   kit: Kit,
@@ -235,14 +248,11 @@ function cylinder(
   segments = 28,
   open = false,
 ): BufferGeometry {
-  const key = `cyl:${rBottom}:${rTop}:${y0}:${y1}:${segments}:${open}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
-    geometry = new CylinderGeometry(rTop, rBottom, y1 - y0, segments, 1, open);
+  return shared(kit, `cyl:${rBottom}:${rTop}:${y0}:${y1}:${segments}:${open}`, () => {
+    const geometry = new CylinderGeometry(rTop, rBottom, y1 - y0, segments, 1, open);
     geometry.translate(0, (y0 + y1) / 2, 0);
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+    return geometry;
+  });
 }
 
 /**
@@ -260,54 +270,38 @@ function conePatch(
   span: number,
   segments = 12,
 ): BufferGeometry {
-  const key = `patch:${rBottom}:${rTop}:${y0}:${y1}:${from}:${span}:${segments}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
-    geometry = new CylinderGeometry(rTop, rBottom, y1 - y0, segments, 1, true, from, span);
+  return shared(kit, `patch:${rBottom}:${rTop}:${y0}:${y1}:${from}:${span}:${segments}`, () => {
+    const geometry = new CylinderGeometry(rTop, rBottom, y1 - y0, segments, 1, true, from, span);
     geometry.translate(0, (y0 + y1) / 2, 0);
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+    return geometry;
+  });
 }
 
 /** A flat disk facing +Y at height y, shared by key. */
 function disk(kit: Kit, radius: number, y: number, segments = 28): BufferGeometry {
-  const key = `disk:${radius}:${y}:${segments}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
-    geometry = new CircleGeometry(radius, segments);
+  return shared(kit, `disk:${radius}:${y}:${segments}`, () => {
+    const geometry = new CircleGeometry(radius, segments);
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, y, 0);
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+    return geometry;
+  });
 }
 
 function box(kit: Kit, w: number, h: number, d: number): BufferGeometry {
-  const key = `box:${w}:${h}:${d}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
-    geometry = new BoxGeometry(w, h, d);
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+  return shared(kit, `box:${w}:${h}:${d}`, () => new BoxGeometry(w, h, d));
 }
 
 function sphere(kit: Kit, radius: number, segments = 16): BufferGeometry {
-  const key = `sphere:${radius}:${segments}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
-    geometry = new SphereGeometry(radius, segments, Math.max(6, segments / 2));
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+  return shared(
+    kit,
+    `sphere:${radius}:${segments}`,
+    () => new SphereGeometry(radius, segments, Math.max(6, segments / 2)),
+  );
 }
 
 /** A parachute canopy: a dome with alternating orange and white gores, open side down (-Y). */
 function canopyGeometry(kit: Kit, radius: number): BufferGeometry {
-  const key = `canopy:${radius}`;
-  let geometry = kit.geometries.get(key);
-  if (!geometry) {
+  return shared(kit, `canopy:${radius}`, () => {
     const dome = new SphereGeometry(
       radius,
       24,
@@ -331,10 +325,8 @@ function canopyGeometry(kit: Kit, radius: number): BufferGeometry {
     }
     dome.setAttribute('color', new Float32BufferAttribute(colors, 3));
     dome.computeVertexNormals();
-    geometry = dome;
-    kit.geometries.set(key, geometry);
-  }
-  return geometry;
+    return dome;
+  });
 }
 
 function mesh(geometry: BufferGeometry, material: Material, x = 0, y = 0, z = 0): Mesh {
@@ -387,10 +379,7 @@ function part(
   name: VehiclePart | 'csm' | 'lm' | 'gemini-spacecraft',
   ...children: Object3D[]
 ): Group {
-  const group = new Group();
-  group.name = name;
-  if (children.length > 0) group.add(...children);
-  return group;
+  return special(name, ...children);
 }
 
 /** A group in a vehicle's tree, typed as one (`instanceof Group` alone leaves its type parameter `any`). */
@@ -671,20 +660,26 @@ const CSM = {
   center: 2.6,
 };
 
-function serviceModule(kit: Kit): Group {
-  const children: Object3D[] = [
-    mesh(cylinder(kit, 1.95, 1.95, 0, CSM.smTop), kit.serviceModule),
-    mesh(cylinder(kit, 1.97, 1.97, 3.6, 4.1), kit.dark),
-    mesh(cylinder(kit, 1.25, 0.45, CSM.bellExit, 0, 20), kit.dark),
-  ];
-  // Four thruster quads near the front.
+/** The service module's four thruster quads near its front. */
+function thrusterQuads(kit: Kit): Mesh[] {
+  const quads: Mesh[] = [];
   for (let k = 0; k < 4; k += 1) {
     const a = (k * Math.PI) / 2;
-    children.push(
+    quads.push(
       mesh(box(kit, 0.45, 0.7, 0.45), kit.ring, Math.cos(a) * 2.05, 3.3, Math.sin(a) * 2.05),
     );
   }
-  return part('service-module', ...children);
+  return quads;
+}
+
+function serviceModule(kit: Kit): Group {
+  return part(
+    'service-module',
+    mesh(cylinder(kit, 1.95, 1.95, 0, CSM.smTop), kit.serviceModule),
+    mesh(cylinder(kit, 1.97, 1.97, 3.6, 4.1), kit.dark),
+    mesh(cylinder(kit, 1.25, 0.45, CSM.bellExit, 0, 20), kit.dark),
+    ...thrusterQuads(kit),
+  );
 }
 
 /**
@@ -723,12 +718,7 @@ function serviceModuleDamaged(kit: Kit): Group {
     strip.rotation.set(0, angle, lean);
     children.push(strip);
   }
-  for (let k = 0; k < 4; k += 1) {
-    const a = (k * Math.PI) / 2;
-    children.push(
-      mesh(box(kit, 0.45, 0.7, 0.45), kit.ring, Math.cos(a) * 2.05, 3.3, Math.sin(a) * 2.05),
-    );
-  }
+  children.push(...thrusterQuads(kit));
   return part('service-module-damaged', ...children);
 }
 
@@ -764,19 +754,14 @@ function lmDescentStage(kit: Kit): Group {
     mesh(cylinder(kit, 2.1, 2.1, LM.descentBottom, LM.descentTop, 8), kit.gold),
     mesh(cylinder(kit, 0.85, 0.4, 0.9, LM.descentBottom, 12), kit.dark),
   ];
-  const up = new Vector3(0, 1, 0);
   for (let k = 0; k < 4; k += 1) {
     const a = (k * Math.PI) / 2;
     const cx = Math.sin(a);
     const cz = Math.cos(a);
     const from = new Vector3(cx * 2.0, 2.9, cz * 2.0);
     const to = new Vector3(cx * 3.7, 0.25, cz * 3.7);
-    const length = from.distanceTo(to);
-    const strut = mesh(cylinder(kit, 0.1, 0.1, -length / 2, length / 2, 6), kit.ring);
-    strut.position.copy(from).add(to).multiplyScalar(0.5);
-    strut.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
     children.push(
-      strut,
+      rod(kit, from, to, 0.1, kit.ring),
       mesh(cylinder(kit, 0.5, 0.5, 0, 0.14, 12), kit.ring, cx * 3.7, 0, cz * 3.7),
     );
   }
@@ -1750,18 +1735,14 @@ function geminiAloneAssembly(kit: Kit, backward: boolean): Group {
 
 /** The reentry module by itself, heat shield first (+Y), its heat shield at the origin, parachutes trailing; hatches on top (+Z), as in endFor. */
 function geminiReentryAssembly(kit: Kit): Group {
-  const group = new Group();
-  const turned = new Group();
-  turned.rotation.z = Math.PI;
   const module = geminiReentryModule(kit);
   module.position.y = -GEMINI.retroTop;
-  turned.add(
+  return endFor(
+    true,
     module,
     geminiParachute(kit, 'gemini-drogue-parachute'),
     geminiParachute(kit, 'gemini-main-parachute'),
   );
-  group.add(turned);
-  return group;
 }
 
 /**
@@ -2001,9 +1982,9 @@ function kindOf(layout: VehicleLayout, parts: readonly VehiclePart[]): Kind {
   return 'none';
 }
 
-/** True when a change lists any part of the lunar module. */
-function hasLunarModule(change: VehicleChange): boolean {
-  return change.parts.some((name) => LUNAR_MODULE_PARTS.has(name));
+/** True when a part list has any part of the lunar module. */
+function hasLunarModule(parts: readonly VehiclePart[]): boolean {
+  return parts.some((name) => LUNAR_MODULE_PARTS.has(name));
 }
 
 /** Report a vehicle file problem once, while developing (it does not stop the scene). */
@@ -2014,30 +1995,43 @@ function warnOnce(message: string): void {
   console.warn(`[vehicles] ${message}`);
 }
 
-/** The extent along Y of the given parts of a group, at rest. */
-function extentOf(group: Group, names: readonly string[]): [number, number] {
-  let min = Infinity;
-  let max = -Infinity;
+/**
+ * Visit every vertex of the given parts of a group, at rest, in the group's
+ * coordinates: of their meshes, and of their line segments too when
+ * `includeLines`. `visit` is handed one point, reused from vertex to vertex.
+ */
+function forEachVertex(
+  group: Group,
+  names: readonly string[],
+  includeLines: boolean,
+  visit: (point: Vector3) => void,
+): void {
   const point = new Vector3();
   group.updateMatrixWorld(true);
   const inverse = new Matrix4().copy(group.matrixWorld).invert();
   for (const name of names) {
-    const node = group.getObjectByName(name);
-    if (!node) continue;
-    node.traverse((child) => {
-      if (!(child instanceof Mesh)) return;
-      const geometry = child.geometry as BufferGeometry;
-      const position = geometry.getAttribute('position');
+    group.getObjectByName(name)?.traverse((child) => {
+      if (!(child instanceof Mesh) && !(includeLines && child instanceof LineSegments)) return;
+      const position = (child.geometry as BufferGeometry).getAttribute('position');
       for (let i = 0; i < position.count; i += 1) {
         point
           .fromBufferAttribute(position, i)
           .applyMatrix4(child.matrixWorld)
           .applyMatrix4(inverse);
-        min = Math.min(min, point.y);
-        max = Math.max(max, point.y);
+        visit(point);
       }
     });
   }
+}
+
+/** The extent along Y of the given parts of a group, at rest. */
+function extentOf(group: Group, names: readonly string[]): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  forEachVertex(group, names, false, (point) => {
+    min = Math.min(min, point.y);
+    max = Math.max(max, point.y);
+  });
   return Number.isFinite(min) ? [min, max] : [0, 1];
 }
 
@@ -2076,28 +2070,13 @@ function sizeOf(
 ): PartsSize {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
-  const point = new Vector3();
-  group.updateMatrixWorld(true);
-  const inverse = new Matrix4().copy(group.matrixWorld).invert();
   let reach = 0;
-  for (const name of names) {
-    const node = group.getObjectByName(name);
-    if (!node) continue;
-    node.traverse((child) => {
-      if (!(child instanceof Mesh) && !(child instanceof LineSegments)) return;
-      const position = (child.geometry as BufferGeometry).getAttribute('position');
-      for (let i = 0; i < position.count; i += 1) {
-        point
-          .fromBufferAttribute(position, i)
-          .applyMatrix4(child.matrixWorld)
-          .applyMatrix4(inverse);
-        if (offset) point.add(offset);
-        min.min(point);
-        max.max(point);
-        reach = Math.max(reach, Math.hypot(point.x, point.y - pivot, point.z));
-      }
-    });
-  }
+  forEachVertex(group, names, true, (point) => {
+    if (offset) point.add(offset);
+    min.min(point);
+    max.max(point);
+    reach = Math.max(reach, Math.hypot(point.x, point.y - pivot, point.z));
+  });
   if (!Number.isFinite(min.x)) return { largest: 1, reach: 1 };
   const size = max.sub(min);
   return { largest: Math.max(size.x, size.y, size.z, 1), reach: Math.max(reach, 1) };
@@ -2232,21 +2211,25 @@ const REDUCED_MOTION_TURN_DEG = 8;
 const IDLE_SPEED_UP_SECONDS = 1;
 /** How quickly a turn made while stopped fades out once the craft stops turning, in real seconds. */
 const IDLE_SETTLE_SECONDS = 0.4;
+/** The motions of a change that lists none, shared so a frame makes no new list for it. */
+const NO_MOTIONS: readonly VehicleMotion[] = Object.freeze([]);
+
+/** A cited turn rate in radians per story second, capped under reduced motion (see REDUCED_MOTION_TURN_DEG). */
+function turnRate(degrees: number, reducedMotion: boolean): number {
+  const rate = MathUtils.degToRad(degrees);
+  return reducedMotion
+    ? Math.sign(rate) * Math.min(Math.abs(rate), MathUtils.degToRad(REDUCED_MOTION_TURN_DEG))
+    : rate;
+}
 
 /** Wrap an angle to [-pi, pi]. */
 function wrapAngle(angle: number): number {
   return angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 }
 
-/** Smooth start and stop over [0, 1]. */
-function ease(t: number): number {
-  const u = Math.min(1, Math.max(0, t));
-  return u * u * (3 - 2 * u);
-}
-
 /** A dropped part shrinks away over the last quarter of its drop (`done`, 0 to 1), rather than vanishing at the end. */
 function dropShrink(done: number): number {
-  return 1 - ease((done - 0.75) / 0.25);
+  return 1 - smoothstep((done - 0.75) / 0.25);
 }
 
 /**
@@ -2287,7 +2270,7 @@ export interface ChuteLook {
  * nothing rises or shrinks (see CHUTE_LET_GO_SECONDS).
  */
 export function chuteLook(level: number, way: ChuteWay): ChuteLook {
-  const e = ease(level);
+  const e = smoothstep(level);
   if (way === 'opening') return { size: 0.15 + 0.85 * e, rise: 0, opacity: 1 };
   if (way === 'replaced')
     return { size: 0.4 + 0.6 * e, rise: (1 - e) * CHUTE_RELEASE_DRIFT, opacity: 1 };
@@ -2328,6 +2311,128 @@ class Fader {
 interface TranspositionPose {
   center: number;
   angle: number;
+}
+
+/**
+ * The command and service module's middle (stack coordinates) and pitch
+ * during transposition, for progress p: it backs off, turns around, and
+ * closes in to dock with the lunar module. With nothing to dock to
+ * (`docks` false: Apollo 8, which carried no lunar module), it stays
+ * backed off, turned to face the stage.
+ */
+function transposition(p: number, docks = true): TranspositionPose {
+  const start = STACK.csmBase + CSM.center;
+  const apart = start + TRANSPOSITION_APART;
+  const docked = STACK.lmBase + LM.tunnelTop + (CSM.tunnelTop - CSM.center);
+  let center: number;
+  if (p < 0.3) center = start + (apart - start) * smoothstep(p / 0.3);
+  else if (p < 0.7 || !docks) center = apart;
+  else center = apart + (docked - apart) * smoothstep((p - 0.7) / 0.3);
+  return { center, angle: Math.PI * smoothstep((p - 0.3) / 0.4) };
+}
+
+/** Whether a part is hidden in a shape although listed (the lunar module rides inside the adapter at launch). */
+function hiddenInside(kind: Kind, layout: VehicleLayout, name: string): boolean {
+  return kind === 'stack' && layout === 'launch' && LUNAR_MODULE_PARTS.has(name as VehiclePart);
+}
+
+/**
+ * Put every named node of a model back at rest, all but the SPECIALS (which
+ * follow their own rules): the wrappers shown, and each other node shown
+ * when `shows` says so.
+ */
+function putAtRest(nodes: readonly Group[], shows: (name: string) => boolean): void {
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i] as Group;
+    const name = node.name;
+    if (SPECIALS.has(name)) continue;
+    node.position.y = node.userData['restY'] as number;
+    node.position.x = 0;
+    node.scale.setScalar(node.userData['restScale'] as number);
+    node.rotation.x = node.userData['restRotation'] as number;
+    node.visible = WRAPPERS.has(name) || shows(name);
+  }
+}
+
+/** Where a shape sits on its path and which way it faces at its start and end (see Shape). */
+interface Placement {
+  pivot: number;
+  pivotFrom: number | undefined;
+  facingStart: 1 | -1;
+  facingEnd: 1 | -1;
+}
+
+/**
+ * A shape's placement, from its kind and change, its group, the extent of
+ * its visible body along Y (`min`, `max`), whether it flies blunt end first
+ * (`backward`), the parts kept elsewhere at its change, and the shape
+ * before it.
+ */
+function placementOf(shape: {
+  kind: Kind;
+  change: VehicleChange;
+  group: Group;
+  min: number;
+  max: number;
+  backward: boolean;
+  keptElsewhere: ReadonlySet<VehiclePart>;
+  previous: Shape | undefined;
+}): Placement {
+  const { kind, change, min, max } = shape;
+  let pivot: number;
+  let pivotFrom: number | undefined;
+  let facingStart: 1 | -1 = 1;
+  let facingEnd: 1 | -1 = 1;
+  if (STACK_KINDS.has(kind) && change.layout === 'launch') {
+    // On its launch vehicle: the bottom of the stack sits on the path (on the pad at liftoff).
+    pivot = min;
+  } else if (kind === 'stack') {
+    // The middle of the lunar module and the turned-around command and service module, once docked.
+    pivot = (STACK.lmBase + STACK.lmBase + LM.tunnelTop + CSM.tunnelTop - CSM.bellExit) / 2;
+    facingStart = change.layout === 'transposition' ? 1 : -1;
+    facingEnd = -1;
+  } else if (kind === 'lm') {
+    pivot = change.parts.includes('lm-descent-stage') ? 0 : LM.descentTop;
+    // An ascent stage that lifts off from a descent stage left on the surface starts where it sat, on top of it.
+    if (
+      !change.parts.includes('lm-descent-stage') &&
+      shape.keptElsewhere.has('lm-descent-stage') &&
+      shape.previous?.kind === 'lm'
+    )
+      pivotFrom = 0;
+  } else if (kind === 'cm' || kind === 'gemini-reentry') {
+    // Heat shield first, its base on the path (on the water at splashdown).
+    pivot = 0;
+    facingStart = -1;
+    facingEnd = -1;
+  } else if (kind === 'gemini-docked') {
+    // The Gemini's own middle, so it does not jump as it docks or undocks.
+    const [gMin, gMax] = extentOf(shape.group, GEMINI_PARTS);
+    pivot = (gMin + gMax) / 2;
+  } else if (kind === 'none') {
+    pivot = 0;
+  } else {
+    pivot = (min + max) / 2;
+  }
+  if (shape.backward) {
+    facingStart = -1;
+    facingEnd = -1;
+  }
+  return { pivot, pivotFrom, facingStart, facingEnd };
+}
+
+/** The Agena's boom antenna and the Atlas's two adapter tops, shown or hidden by the listed parts (`parts`). */
+function showBoomAndAdapters(
+  nodes: ReadonlyMap<string, Group>,
+  parts: readonly VehiclePart[],
+): void {
+  const boom = nodes.get(AGENA_BOOM);
+  // Out only once the nose shroud is off.
+  if (boom) boom.visible = !parts.includes('agena-shroud');
+  const agenaAdapter = nodes.get(ATLAS_AGENA_ADAPTER);
+  if (agenaAdapter) agenaAdapter.visible = !parts.includes('atda');
+  const atdaAdapter = nodes.get(ATLAS_ATDA_ADAPTER);
+  if (atdaAdapter) atdaAdapter.visible = parts.includes('atda');
 }
 
 export class ShipModel {
@@ -2446,7 +2551,11 @@ export class ShipModel {
           child.userData['restScale'] = child.scale.x;
         }
       });
-      if (kind === 'stack' && change.layout === 'docked-on-stage' && !hasLunarModule(change)) {
+      if (
+        kind === 'stack' &&
+        change.layout === 'docked-on-stage' &&
+        !hasLunarModule(change.parts)
+      ) {
         warnOnce(
           `${shipId} at "${change.label}": "docked-on-stage" needs the lunar module's parts; for a flight without one, use "transposition".`,
         );
@@ -2464,10 +2573,6 @@ export class ShipModel {
       // Size the model by its body, not its parachutes or a spacewalker.
       const shown = bodyParts(this.visibleParts(kind, change));
       const [min, max] = extentOf(group, shown);
-      let pivot: number;
-      let pivotFrom: number | undefined;
-      let facingStart: 1 | -1 = 1;
-      let facingEnd: 1 | -1 = 1;
       const time = elapsed(change);
       const previous = this.shapes[this.shapes.length - 1];
       const keptElsewhere = this.keptElsewhere(
@@ -2479,41 +2584,18 @@ export class ShipModel {
         leftBehind,
         leftBehindTime,
       );
-      if (STACK_KINDS.has(kind) && change.layout === 'launch') {
-        // On its launch vehicle: the bottom of the stack sits on the path (on the pad at liftoff).
-        pivot = min;
-      } else if (kind === 'stack') {
-        // The middle of the lunar module and the turned-around command and service module, once docked.
-        pivot = (STACK.lmBase + STACK.lmBase + LM.tunnelTop + CSM.tunnelTop - CSM.bellExit) / 2;
-        facingStart = change.layout === 'transposition' ? 1 : -1;
-        facingEnd = -1;
-      } else if (kind === 'lm') {
-        pivot = change.parts.includes('lm-descent-stage') ? 0 : LM.descentTop;
-        // An ascent stage that lifts off from a descent stage left on the surface starts where it sat, on top of it.
-        if (
-          !change.parts.includes('lm-descent-stage') &&
-          keptElsewhere.has('lm-descent-stage') &&
-          previous?.kind === 'lm'
-        )
-          pivotFrom = 0;
-      } else if (kind === 'cm' || kind === 'gemini-reentry') {
-        // Heat shield first, its base on the path (on the water at splashdown).
-        pivot = 0;
-        facingStart = -1;
-        facingEnd = -1;
-      } else if (kind === 'gemini-docked') {
-        // The Gemini's own middle, so it does not jump as it docks or undocks.
-        const [gMin, gMax] = extentOf(group, GEMINI_PARTS);
-        pivot = (gMin + gMax) / 2;
-      } else if (kind === 'none') {
-        pivot = 0;
-      } else {
-        pivot = (min + max) / 2;
-      }
-      if (backward) {
-        facingStart = -1;
-        facingEnd = -1;
-      }
+      const placement = placementOf({
+        kind,
+        change,
+        group,
+        min,
+        max,
+        backward,
+        keptElsewhere,
+        previous,
+      });
+      const { pivot, facingStart, facingEnd } = placement;
+      let { pivotFrom } = placement;
 
       const anchor = this.anchorOf(kind, change, group, pivot);
       // Off its launch vehicle: start where the spacecraft was on top of it, then settle.
@@ -2595,21 +2677,10 @@ export class ShipModel {
     const center = at.clone().multiplyScalar(0.5);
     const names = [...this.visibleParts(kind, change), walker?.name ?? 'spacewalker'];
     let reach = 0;
-    const point = new Vector3();
-    for (const name of names) {
-      group.getObjectByName(name)?.traverse((child) => {
-        if (!(child instanceof Mesh)) return;
-        const position = (child.geometry as BufferGeometry).getAttribute('position');
-        for (let i = 0; i < position.count; i += 1) {
-          point
-            .fromBufferAttribute(position, i)
-            .applyMatrix4(child.matrixWorld)
-            .applyMatrix4(inverse);
-          point.y -= pivot;
-          reach = Math.max(reach, point.distanceTo(center));
-        }
-      });
-    }
+    forEachVertex(group, names, false, (point) => {
+      point.y -= pivot;
+      reach = Math.max(reach, point.distanceTo(center));
+    });
     // The side to turn toward the camera: the figure's own, or WALKER_VIEW_LIFT on from it (see there).
     const lift = (walker?.userData['viewLift'] as number | undefined) ?? 0;
     const side =
@@ -2719,7 +2790,7 @@ export class ShipModel {
     const has = (name: VehiclePart): boolean => change.parts.includes(name);
     if (has('command-module')) {
       if (kind === 'stack')
-        return this.stackCmBase(change.layout, 1, hasLunarModule(change)) - pivot;
+        return this.stackCmBase(change.layout, 1, hasLunarModule(change.parts)) - pivot;
       if (kind === 'cm') return 0;
       return (axisPoint(group, 'command-module', CSM.smTop) ?? CSM.smTop) - pivot;
     }
@@ -2766,38 +2837,13 @@ export class ShipModel {
   /** Where the command module's base is in stack coordinates, for a layout at transposition progress p. */
   private stackCmBase(layout: VehicleLayout, p: number, docks = true): number {
     if (layout === 'launch') return STACK.csmBase + CSM.smTop;
-    const { center, angle } = this.transposition(layout === 'transposition' ? p : 1, docks);
+    const { center, angle } = transposition(layout === 'transposition' ? p : 1, docks);
     return center + Math.cos(angle) * (CSM.smTop - CSM.center);
-  }
-
-  /**
-   * The command and service module's middle (stack coordinates) and pitch
-   * during transposition, for progress p: it backs off, turns around, and
-   * closes in to dock with the lunar module. With nothing to dock to
-   * (`docks` false: Apollo 8, which carried no lunar module), it stays
-   * backed off, turned to face the stage.
-   */
-  private transposition(p: number, docks = true): TranspositionPose {
-    const start = STACK.csmBase + CSM.center;
-    const apart = start + TRANSPOSITION_APART;
-    const docked = STACK.lmBase + LM.tunnelTop + (CSM.tunnelTop - CSM.center);
-    let center: number;
-    if (p < 0.3) center = start + (apart - start) * ease(p / 0.3);
-    else if (p < 0.7 || !docks) center = apart;
-    else center = apart + (docked - apart) * ease((p - 0.7) / 0.3);
-    return { center, angle: Math.PI * ease((p - 0.3) / 0.4) };
-  }
-
-  /** Whether a part is hidden in this shape although listed (the lunar module rides inside the adapter at launch). */
-  private hiddenInside(kind: Kind, change: VehicleChange, name: string): boolean {
-    return (
-      kind === 'stack' && change.layout === 'launch' && LUNAR_MODULE_PARTS.has(name as VehiclePart)
-    );
   }
 
   /** The named parts to show for a change. */
   private visibleParts(kind: Kind, change: VehicleChange): string[] {
-    return change.parts.filter((name) => !this.hiddenInside(kind, change, name));
+    return change.parts.filter((name) => !hiddenInside(kind, change.layout, name));
   }
 
   /** Index of the shape in force at mission time t, or -1 before the first. */
@@ -2913,12 +2959,7 @@ export class ShipModel {
   ): void {
     let roll = 0;
     let tumble = 0;
-    const limit = (degrees: number): number => {
-      const rate = MathUtils.degToRad(degrees);
-      return context.reducedMotion
-        ? Math.sign(rate) * Math.min(Math.abs(rate), MathUtils.degToRad(REDUCED_MOTION_TURN_DEG))
-        : rate;
-    };
+    const reduced = context.reducedMotion;
     for (let j = 0; j <= index; j += 1) {
       const shape = this.shapes[j] as Shape;
       const from = context.toStory(shape.time);
@@ -2931,9 +2972,9 @@ export class ShipModel {
       let tumbled = 0;
       let rolling = false;
       let tumbling = false;
-      for (const motion of shape.change.motion ?? []) {
-        const start = limit(motion.rate.value);
-        const finish = motion.rateTo ? limit(motion.rateTo.value) : start;
+      for (const motion of shape.change.motion ?? NO_MOTIONS) {
+        const start = turnRate(motion.rate.value, reduced);
+        const finish = motion.rateTo ? turnRate(motion.rateTo.value, reduced) : start;
         // The angle turned: the rate changes evenly from start to finish over the whole stretch.
         const angle =
           start * span +
@@ -2958,7 +2999,7 @@ export class ShipModel {
   /** A turn left over when a motion stops, easing back to square over DROP_STORY_SECONDS. */
   private settleTurn(angle: number, span: number): number {
     if (angle === 0 || span >= DROP_STORY_SECONDS) return 0;
-    return wrapAngle(angle) * (1 - ease(span / DROP_STORY_SECONDS));
+    return wrapAngle(angle) * (1 - smoothstep(span / DROP_STORY_SECONDS));
   }
 
   private readonly turn = { roll: 0, tumble: 0 };
@@ -2990,12 +3031,7 @@ export class ShipModel {
     out.tumble[0] = out.tumble[1] = Number.NaN;
     const shape = this.shapes[index];
     if (!shape) return;
-    const limit = (degrees: number): number => {
-      const rate = MathUtils.degToRad(degrees);
-      return context.reducedMotion
-        ? Math.sign(rate) * Math.min(Math.abs(rate), MathUtils.degToRad(REDUCED_MOTION_TURN_DEG))
-        : rate;
-    };
+    const reduced = context.reducedMotion;
     const from = context.toStory(shape.time);
     const next = this.shapes[index + 1];
     const length = next ? context.toStory(next.time) - from : Infinity;
@@ -3003,9 +3039,9 @@ export class ShipModel {
       Number.isFinite(length) && length > 0
         ? MathUtils.clamp((context.storyTime - from) / length, 0, 1)
         : 0;
-    for (const motion of shape.change.motion ?? []) {
-      const start = limit(motion.rate.value);
-      const finish = motion.rateTo ? limit(motion.rateTo.value) : start;
+    for (const motion of shape.change.motion ?? NO_MOTIONS) {
+      const start = turnRate(motion.rate.value, reduced);
+      const finish = motion.rateTo ? turnRate(motion.rateTo.value, reduced) : start;
       const now = start + (finish - start) * progress;
       const heading = Math.abs(finish) > Math.abs(now) ? finish : now;
       const slot = motion.kind === 'roll' ? out.roll : out.tumble;
@@ -3100,7 +3136,7 @@ export class ShipModel {
     const previous = index > 0 ? this.shapes[index - 1] : undefined;
     const sinceStory = context.storyTime - context.toStory(shape.time);
     const since = sinceStory / DROP_STORY_SECONDS;
-    const u = ease(since);
+    const u = smoothstep(since);
     const turnedFor = sinceStory / TURN_AROUND_STORY_SECONDS;
 
     // Show only the active group (and the previous one while its parts fall away).
@@ -3124,7 +3160,7 @@ export class ShipModel {
       previous.facingEnd !== shape.facingStart;
     // Shapes built turned about Z (see endFor) turn around that way; the rest about X.
     if (turning) {
-      const turned = Math.PI * (1 - ease(turnedFor));
+      const turned = Math.PI * (1 - smoothstep(turnedFor));
       if (TURN_ABOUT_Z.has(shape.kind)) this.body.rotation.z = turned;
       else this.body.rotation.x = turned;
     }
@@ -3148,7 +3184,7 @@ export class ShipModel {
       const progress = this.dropAt(later, context, fresh);
       if (progress.done < 0 || progress.done >= 1) break;
       if (earlier.group === shape.group && later.group === shape.group) {
-        pivot -= (later.pivot - earlier.pivot) * (1 - ease(progress.done));
+        pivot -= (later.pivot - earlier.pivot) * (1 - smoothstep(progress.done));
         this.dropWithinStack(earlier, later, shape, progress);
       } else {
         if (k === index) {
@@ -3307,21 +3343,11 @@ export class ShipModel {
   /** Put every named node of a shape back at rest, showing the listed parts. */
   private showParts(shape: Shape, context: PoseContext): void {
     const shown = shape.change.parts;
-    for (let i = 0; i < shape.partList.length; i += 1) {
-      const node = shape.partList[i] as Group;
-      const name = node.name;
-      if (SPECIALS.has(name)) continue;
-      node.position.y = node.userData['restY'] as number;
-      node.position.x = 0;
-      node.scale.setScalar(node.userData['restScale'] as number);
-      node.rotation.x = node.userData['restRotation'] as number;
-      if (WRAPPERS.has(name)) {
-        node.visible = true;
-        continue;
-      }
-      node.visible =
-        shown.includes(name as VehiclePart) && !this.hiddenInside(shape.kind, shape.change, name);
-    }
+    putAtRest(
+      shape.partList,
+      (name) =>
+        shown.includes(name as VehiclePart) && !hiddenInside(shape.kind, shape.change.layout, name),
+    );
     if (shape.kind === 'stack' && shape.change.layout !== 'launch') {
       // Transposition: the command and service module backs off, turns around, and docks.
       const csm = shape.parts.get('csm');
@@ -3333,9 +3359,9 @@ export class ShipModel {
           const b = context.toStory(next.time);
           p = b > a ? (context.storyTime - a) / (b - a) : 1;
         }
-        const { center, angle } = this.transposition(
+        const { center, angle } = transposition(
           Math.min(1, Math.max(0, p)),
-          hasLunarModule(shape.change),
+          hasLunarModule(shape.change.parts),
         );
         csm.position.y = center;
         csm.rotation.x = angle;
@@ -3368,14 +3394,8 @@ export class ShipModel {
 
   /** Nodes that follow the listed parts in their own ways (`parts`: the parts of the shape they belong to). */
   private showSpecials(shape: Shape, parts: readonly VehiclePart[]): void {
-    const boom = shape.parts.get(AGENA_BOOM);
-    // Out only once the nose shroud is off.
-    if (boom) boom.visible = !parts.includes('agena-shroud');
-    const agenaAdapter = shape.parts.get(ATLAS_AGENA_ADAPTER);
-    if (agenaAdapter) agenaAdapter.visible = !parts.includes('atda');
-    const atdaAdapter = shape.parts.get(ATLAS_ATDA_ADAPTER);
-    if (atdaAdapter) atdaAdapter.visible = parts.includes('atda');
-    const level = ease(this.walkerLevel) * this.fade;
+    showBoomAndAdapters(shape.parts, parts);
+    const level = smoothstep(this.walkerLevel) * this.fade;
     const fadeFigure = (name: string, shown: number): void => {
       const node = shape.parts.get(name);
       if (!node) return;
@@ -3389,10 +3409,10 @@ export class ShipModel {
       }
     };
     fadeFigure('spacewalker', level);
-    fadeFigure('standup-spacewalker', ease(this.standLevel) * this.fade);
+    fadeFigure('standup-spacewalker', smoothstep(this.standLevel) * this.fade);
     const gun = shape.parts.get(GAS_GUN);
     if (gun) holdGasGun(gun, this.walkerGun);
-    const open = ease(this.hatchLevel);
+    const open = smoothstep(this.hatchLevel);
     const hatch = shape.parts.get(GEMINI_RIGHT_HATCH);
     const axis = hatch?.userData['axis'] as Vector3 | undefined;
     if (hatch && axis) hatch.quaternion.setFromAxisAngle(axis, HATCH_OPEN_RAD * open);
@@ -3438,11 +3458,6 @@ export class ShipModel {
     return out;
   }
 
-  /** The parts of `previous` that fall away at the change to `next` (see partsDropped). */
-  private droppedAt(previous: Shape, next: Shape, out: VehiclePart[]): VehiclePart[] {
-    return partsDropped(previous.change.parts, next.change.parts, next.keptElsewhere, out);
-  }
-
   /** Within the launch stack: parts that came off drift away (stages back, the tower forward). */
   private dropWithinStack(
     previous: Shape,
@@ -3451,12 +3466,17 @@ export class ShipModel {
     progress: { done: number; drift: number },
   ): void {
     const since = progress.done;
-    const dropped = this.droppedAt(previous, next, this.dropped);
+    const dropped = partsDropped(
+      previous.change.parts,
+      next.change.parts,
+      next.keptElsewhere,
+      this.dropped,
+    );
     for (let i = 0; i < dropped.length; i += 1) {
       const name = dropped[i] as VehiclePart;
       const node = shape.parts.get(name);
       if (!node) continue;
-      node.visible = !this.hiddenInside(shape.kind, previous.change, name);
+      node.visible = !hiddenInside(shape.kind, previous.change.layout, name);
       const rest = node.userData['restY'] as number;
       const distance = 3 + 40 * progress.drift;
       const forward = DROPS_FORWARD.has(name);
@@ -3475,27 +3495,19 @@ export class ShipModel {
     pivotNow: number,
   ): void {
     const since = progress.done;
-    const dropped = this.droppedAt(previous, shape, this.dropped);
+    const dropped = partsDropped(
+      previous.change.parts,
+      shape.change.parts,
+      shape.keptElsewhere,
+      this.dropped,
+    );
     if (dropped.length === 0 || previous.anchor === undefined || shape.anchor === undefined) return;
 
     const group = previous.group;
     if (group.parent !== this.trail) this.trail.add(group);
     group.visible = true;
     this.trail.visible = true;
-    for (let i = 0; i < previous.partList.length; i += 1) {
-      const node = previous.partList[i] as Group;
-      const name = node.name;
-      if (SPECIALS.has(name)) continue;
-      node.position.y = node.userData['restY'] as number;
-      node.position.x = 0;
-      node.scale.setScalar(node.userData['restScale'] as number);
-      node.rotation.x = node.userData['restRotation'] as number;
-      if (WRAPPERS.has(name)) {
-        node.visible = true;
-        continue;
-      }
-      node.visible = dropped.includes(name as VehiclePart);
-    }
+    putAtRest(previous.partList, (name) => dropped.includes(name as VehiclePart));
     this.showSpecials(previous, previous.change.parts);
     for (const name of ['spacewalker', 'standup-spacewalker']) {
       const figure = previous.parts.get(name);
@@ -3675,31 +3687,6 @@ export interface Fleet {
   dispose(): void;
 }
 
-/** A soft round glow, drawn once on a small canvas. */
-function haloTexture(): CanvasTexture {
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (context) {
-    const gradient = context.createRadialGradient(
-      size / 2,
-      size / 2,
-      0,
-      size / 2,
-      size / 2,
-      size / 2,
-    );
-    gradient.addColorStop(0, 'rgba(255,255,255,0.55)');
-    gradient.addColorStop(0.45, 'rgba(255,255,255,0.22)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, size, size);
-  }
-  return new CanvasTexture(canvas);
-}
-
 /** A ship of the flight path, as the fleet needs it. */
 export interface FleetShip {
   readonly id: string;
@@ -3721,7 +3708,7 @@ export function buildFleet(
     kits.push(kit);
     return kit;
   };
-  const texture = haloTexture();
+  const texture = drawGlowTexture();
   for (const change of changes) {
     if (!ships.some((ship) => ship.id === change.ship))
       warnOnce(`A vehicle change names a ship the flight plan does not have: "${change.ship}".`);
@@ -3807,24 +3794,14 @@ export function buildStandaloneVehicle(
       warnOnce(`createVehicle: the ${kind} shape (layout "${layout}") cannot show "${name}".`);
     return ok;
   });
-  const hidden = (name: string): boolean =>
-    kind === 'stack' && layout === 'launch' && LUNAR_MODULE_PARTS.has(name as VehiclePart);
   // Show the listed parts, and the nodes that go with them.
   for (const [name, node] of nodes) {
     if (WRAPPERS.has(name)) node.visible = true;
     else if (!SPECIALS.has(name))
-      node.visible = known.includes(name as VehiclePart) && !hidden(name);
+      node.visible = known.includes(name as VehiclePart) && !hiddenInside(kind, layout, name);
   }
-  const boom = nodes.get(AGENA_BOOM);
-  if (boom) boom.visible = !known.includes('agena-shroud');
-  const agenaAdapter = nodes.get(ATLAS_AGENA_ADAPTER);
-  if (agenaAdapter) agenaAdapter.visible = !known.includes('atda');
-  const atdaAdapter = nodes.get(ATLAS_ATDA_ADAPTER);
-  if (atdaAdapter) atdaAdapter.visible = known.includes('atda');
-  const open =
-    known.includes('spacewalker') ||
-    known.includes('standup-spacewalker') ||
-    known.includes('open-hatch');
+  showBoomAndAdapters(nodes, known);
+  const open = hatchOpenIn(known);
   for (const name of ['spacewalker', 'standup-spacewalker'] as const) {
     const figure = nodes.get(name);
     if (!figure) continue;
@@ -3846,14 +3823,11 @@ export function buildStandaloneVehicle(
   // A stack mid-transposition is drawn turned around, at its end.
   const csm = nodes.get('csm');
   if (csm && kind === 'stack' && layout !== 'launch') {
-    const start = STACK.csmBase + CSM.center;
-    const docks = parts.some((name) => LUNAR_MODULE_PARTS.has(name));
-    csm.position.y = docks
-      ? STACK.lmBase + LM.tunnelTop + (CSM.tunnelTop - CSM.center)
-      : start + TRANSPOSITION_APART;
-    csm.rotation.x = Math.PI;
+    const { center, angle } = transposition(1, hasLunarModule(parts));
+    csm.position.y = center;
+    csm.rotation.x = angle;
   }
-  const visible = bodyParts(known.filter((name) => !hidden(name)));
+  const visible = bodyParts(known.filter((name) => !hiddenInside(kind, layout, name)));
   const [min, max] = extentOf(group, visible);
   const holder = new Group();
   holder.name = `Vehicle: ${parts.join(' + ')}`;

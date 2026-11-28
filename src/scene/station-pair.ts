@@ -30,6 +30,7 @@
  * in from farther out than where it will rest keeps its way in (see
  * appearsBeside).
  */
+import { smoothstep } from '../sim/vec.ts';
 import type { ShipFace } from './vehicles';
 
 /** What pairFace and outlineMeters read of a craft's shapes (ShipModel has them all). */
@@ -97,7 +98,7 @@ export const OUTLINE_CLEAR_PX = 18;
  */
 export function hiddenByOutline(apartPixels: number, outlinePixels: number): number {
   const s = Math.min(1, Math.max(0, (apartPixels - outlinePixels) / OUTLINE_CLEAR_PX));
-  return 1 - s * s * (3 - 2 * s);
+  return 1 - smoothstep(s);
 }
 
 /**
@@ -140,7 +141,7 @@ export interface ArrivalStep {
 export function arrivalStep(arranged: number): ArrivalStep {
   const a = Math.min(1, Math.max(0, arranged));
   const seen = Math.min(1, a / ARRIVAL_SEEN_SHARE);
-  return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: seen * seen * (3 - 2 * seen) };
+  return { reach: 1 + ARRIVAL_EASE_SHARE * (1 - a), opacity: smoothstep(seen) };
 }
 
 /**
@@ -175,7 +176,7 @@ export function clearingStep(arranged: number, clears: boolean): ClearingStep {
   const a = Math.min(1, Math.max(0, arranged));
   if (!clears) return { left: 0, ...arrivalStep(a) };
   const out = Math.min(1, a / ARRIVAL_CLEAR_SHARE);
-  const left = 1 - out * out * (3 - 2 * out);
+  const left = 1 - smoothstep(out);
   return { left, ...arrivalStep((a - ARRIVAL_CLEAR_SHARE) / (1 - ARRIVAL_CLEAR_SHARE)) };
 }
 
@@ -244,5 +245,5 @@ export const RELEASE_STORY_SECONDS = 0.75;
  */
 export function releaseAfter(story: number): number {
   const s = Math.min(1, Math.max(0, story / RELEASE_STORY_SECONDS));
-  return s * s * (3 - 2 * s);
+  return smoothstep(s);
 }

@@ -43,6 +43,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EARTH_RADIUS, MOON_RADIUS } from '../content/physical-constants';
 import type { VehicleLayout, VehiclePart } from '../content/vehicle-types';
 import type { GroundPoint } from '../sim/frames';
+import { smoothstep } from '../sim/vec.ts';
 import {
   AMBIENT_INTENSITY,
   CAMERA_FOV,
@@ -55,6 +56,7 @@ import {
 } from './config';
 import { createEarth as createEarthGlobe } from './earth';
 import { fitDistance } from './framing';
+import { drawGlowTexture } from './glow-texture.ts';
 import { createMarkers, type MarkerSet } from './markers';
 import { createMoon as createMoonGlobe } from './moon';
 import { createStarfield, type Starfield } from './stars';
@@ -82,27 +84,7 @@ export const MAX_PIXEL_RATIO = 2;
 let glowTexture: CanvasTexture | null = null;
 function glowMap(): CanvasTexture {
   if (glowTexture) return glowTexture;
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext('2d');
-  if (context) {
-    const gradient = context.createRadialGradient(
-      size / 2,
-      size / 2,
-      0,
-      size / 2,
-      size / 2,
-      size / 2,
-    );
-    gradient.addColorStop(0, 'rgba(255,255,255,0.55)');
-    gradient.addColorStop(0.45, 'rgba(255,255,255,0.22)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, size, size);
-  }
-  glowTexture = new CanvasTexture(canvas);
+  glowTexture = drawGlowTexture();
   return glowTexture;
 }
 
@@ -322,7 +304,6 @@ export function createMiniView(canvas: HTMLCanvasElement, options: MiniViewOptio
     const vertical = MathUtils.radToDeg(2 * Math.atan(Math.tan(minHorizontal / 2) / camera.aspect));
     camera.fov = MathUtils.clamp(vertical, baseFov, Math.max(baseFov, PORTRAIT_MAX_FOV));
     camera.updateProjectionMatrix();
-    markerSets.forEach((set) => set.setPixelRatio(renderer.getPixelRatio()));
     if (!lost) draw();
   };
   const observer = new ResizeObserver(resize);
@@ -412,20 +393,8 @@ export function createMiniView(canvas: HTMLCanvasElement, options: MiniViewOptio
       renderer.forceContextLoss();
     },
   };
-  const markerSets = viewMarkers(view);
   resize();
   return view;
-}
-
-/** Marker sets drawn in each view, so their point size follows the pixel ratio. */
-const markersByView = new WeakMap<MiniView, Set<MarkerSet>>();
-function viewMarkers(view: MiniView): Set<MarkerSet> {
-  let sets = markersByView.get(view);
-  if (!sets) {
-    sets = new Set();
-    markersByView.set(view, sets);
-  }
-  return sets;
 }
 
 /* ------------------------------------------------------------------ */
@@ -576,7 +545,6 @@ function kitGlobe(
   dispose: () => void,
 ): Globe {
   const markers = new Set<MarkerSet>();
-  const sets = viewMarkers(view);
   const turnTo = (
     latitude: number,
     longitude: number,
@@ -614,7 +582,7 @@ function kitGlobe(
       const stop = view.addFrameCallback((dt) => {
         time += dt;
         const u = MathUtils.clamp(time / seconds, 0, 1);
-        surface.quaternion.slerpQuaternions(from, goal, u * u * (3 - 2 * u));
+        surface.quaternion.slerpQuaternions(from, goal, smoothstep(u));
         if (u >= 1) {
           stop();
           resolve();
@@ -656,13 +624,11 @@ function kitGlobe(
       set.setPixelRatio(view.renderer.getPixelRatio());
       surface.add(set.points);
       markers.add(set);
-      sets.add(set);
       view.requestRender();
       return () => {
         surface.remove(set.points);
         set.dispose();
         markers.delete(set);
-        sets.delete(set);
         view.requestRender();
       };
     },
@@ -683,7 +649,6 @@ function kitGlobe(
       for (const set of markers) {
         surface.remove(set.points);
         set.dispose();
-        sets.delete(set);
       }
       markers.clear();
       dispose();
