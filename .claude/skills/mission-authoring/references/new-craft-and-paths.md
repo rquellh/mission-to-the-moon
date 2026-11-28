@@ -65,7 +65,7 @@ All models are plain shapes in code, in `src/scene/vehicles.ts` (about 3,700 lin
 5. Add the kind to the sets that apply: `TURN_ABOUT_Z`, `TURNABLE` (nose can turn), `STACK_KINDS` (stages fall from one group).
 6. Fix the places that switch on `Kind` or on a part id by string. They were found on 2026-11-27 by searching `src/scene/vehicles.ts` for each `Kind` name and each part id, and every file under `src/` and `gallery.html` for `VehiclePart`, `FALLING_PARTS` and part-id strings. Inside `vehicles.ts`: the pose and pivot code in `ShipModel` (`kind === 'stack'`, `'lm'`, `'cm'`, `'gemini-reentry'`, `'gemini-docked'` branches; pivot choice using `axisPoint` for 'command-module', 'agena', 'atda'), the adapter visibility on 'atda' vs 'agena', the lunar-module launch special case (`LUNAR_MODULE_PARTS`), `buildStandaloneVehicle`, and `launchStackHeights`. Check each against the new craft.
 7. `src/scene/kit.ts` hands the same models to the extras through `buildStandaloneVehicle` and `launchStackHeights`; add the new stack to `StackHeights` if "Three rockets" (`src/extras/rockets/rockets.ts`, `liftoffParts`) should show it.
-8. `src/extras/stages/climb.ts`: `PART_NAMES` gives the plain name of each part in "Drop the stages"; add the new ones, or the part is not named there.
+8. `src/extras/orbit/climb.ts`: `PART_NAMES` gives the plain name of each part a rocket drops, which Fly to orbit's end screen uses ("The real first stage dropped away at ..."); add the new ones, or the part is named by its id in words.
 9. `src/scene/dev/gallery.ts`: add a preset to `PRESETS` and look at the model at `gallery.html?preset=<name>` (dev server) before wiring it into a flight.
 10. Use the part ids in the flight's `vehicle.ts`, with cited times.
 

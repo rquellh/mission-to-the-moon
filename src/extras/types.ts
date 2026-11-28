@@ -36,7 +36,7 @@ import type { MissionBundle } from '../content/missions/bundle.ts';
  *   (the flight waits at its end, not at a moment), so start on that
  *   flight's page when you have one.
  * - The address `?extra=<id>` opens it directly. Every other value in the
- *   address reaches `mount` as `params`, so `?extra=stages&mission=apollo-11&event=liftoff`
+ *   address reaches `mount` as `params`, so `?extra=orbit&mission=apollo-11&event=liftoff`
  *   opens it over Apollo 11, at liftoff, with those two values in `params`.
  *
  * DRAFTS
@@ -161,9 +161,9 @@ import type { MissionBundle } from '../content/missions/bundle.ts';
 import type { EventView, MissionSummary } from '../content/types.ts';
 
 export interface ExtraMeta {
-  /** The folder name, for example "stages". */
+  /** The folder name, for example "docking". */
   id: string;
-  /** Short and plain, for example "Drop the stages". */
+  /** Short and plain, for example "Dock two spacecraft". */
   title: string;
   /** One plain sentence for the list. */
   blurb: string;

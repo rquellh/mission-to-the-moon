@@ -125,7 +125,7 @@ const loadTinyGameEnds = (id: string): Promise<Extra> => {
 const tryItOnTheLanding = (mission: Mission): Mission => ({
   ...mission,
   events: mission.events.map((event) =>
-    event.id === 'landing' ? { ...event, handsOn: 'stages' } : event,
+    event.id === 'landing' ? { ...event, handsOn: 'docking' } : event,
   ),
 });
 
@@ -195,7 +195,7 @@ describe('the extras sheet', () => {
       );
       sound.starts();
 
-      await user.click(within(card).getByRole('button', { name: 'Play: Drop the stages' }));
+      await user.click(within(card).getByRole('button', { name: 'Play: Dock two spacecraft' }));
 
       expect(within(card).getByRole('status')).toHaveTextContent('Recording paused.');
     });
@@ -289,14 +289,16 @@ describe('the extras sheet', () => {
         'button--primary',
       );
       const toTry = within(next).getByRole('group', { name: 'Play a game' });
-      expect(within(toTry).getByRole('heading', { level: 4 })).toHaveTextContent('Drop the stages');
+      expect(within(toTry).getByRole('heading', { level: 4 })).toHaveTextContent(
+        'Dock two spacecraft',
+      );
       const toExplore = within(next).getByRole('group', { name: 'More to explore' });
       expect(within(toExplore).getByRole('heading', { level: 4 })).toHaveTextContent(
         'Six landings on the Moon',
       );
       expect(within(next).getAllByRole('button')).toEqual([
         within(next).getByRole('button', { name: 'Back to Apollo 11' }),
-        within(toTry).getByRole('button', { name: 'Play Drop the stages' }),
+        within(toTry).getByRole('button', { name: 'Play Dock two spacecraft' }),
         within(toExplore).getByRole('button', { name: 'Open Six landings on the Moon' }),
         within(next).getByRole('button', { name: 'Play again' }),
         within(next).getByRole('button', { name: 'Pick another' }),
@@ -351,18 +353,18 @@ describe('the extras sheet', () => {
       const tryIt = screen.getByRole('button', { name: 'Play: Fly to orbit' });
       const next = await endFromLiftoff(user);
 
-      await user.click(within(next).getByRole('button', { name: 'Play Drop the stages' }));
+      await user.click(within(next).getByRole('button', { name: 'Play Dock two spacecraft' }));
 
-      const stages = screen.getByRole('dialog', { name: 'Drop the stages' });
+      const docking = screen.getByRole('dialog', { name: 'Dock two spacecraft' });
       expect(
-        await within(stages).findByText('Drop the stages for apollo-11, opened from a flight'),
+        await within(docking).findByText('Dock two spacecraft for apollo-11, opened from a flight'),
       ).toBeInTheDocument();
       expect(
-        within(stages).queryByText('Fly to orbit for apollo-11, opened from a flight'),
+        within(docking).queryByText('Fly to orbit for apollo-11, opened from a flight'),
       ).not.toBeInTheDocument();
-      expect(document.title).toBe('Drop the stages · Mission to the Moon');
+      expect(document.title).toBe('Dock two spacecraft · Mission to the Moon');
 
-      await user.click(within(stages).getByRole('button', { name: 'Close' }));
+      await user.click(within(docking).getByRole('button', { name: 'Close' }));
 
       expect(tryIt).toHaveFocus();
       expect(document.title).toBe('Apollo 11 · Mission to the Moon');

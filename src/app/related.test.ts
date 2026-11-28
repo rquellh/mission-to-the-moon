@@ -28,7 +28,6 @@ import { meta as landing } from '../extras/landing/meta.ts';
 import { meta as orbit } from '../extras/orbit/meta.ts';
 import { meta as patches } from '../extras/patches/meta.ts';
 import { meta as rockets } from '../extras/rockets/meta.ts';
-import { meta as stages } from '../extras/stages/meta.ts';
 import { explorePick, flightsCollected, handsOnPick, nextFlight, otherHandsOn } from './related.ts';
 
 /** Part of the real mission list, in its date order, with the memorial among the flights. */
@@ -45,7 +44,7 @@ const LIST: readonly MissionSummary[] = [
 ];
 
 /** The real extras list, in its order: hands-on first. */
-const EXTRAS = [orbit, stages, docking, landing, patches, landingSites, rockets];
+const EXTRAS = [orbit, docking, landing, patches, landingSites, rockets];
 
 describe('nextFlight', () => {
   it.each([
@@ -114,12 +113,12 @@ describe('handsOnPick', () => {
 
 describe('otherHandsOn', () => {
   it.each([
-    ['Fly to orbit after the stages', 'stages', EXTRAS, 'orbit'],
-    ['the stages after Fly to orbit', 'orbit', EXTRAS, 'stages'],
+    ['Fly to orbit after the docking', 'docking', EXTRAS, 'orbit'],
+    ['the docking after Fly to orbit', 'orbit', EXTRAS, 'docking'],
     [
       'the first hands-on extra listed, never an extra to explore',
       'patches',
-      [patches, rockets, docking, stages],
+      [patches, rockets, docking, landing],
       'docking',
     ],
   ])('picks %s', (_name, current, extras, expected) => {
@@ -127,7 +126,7 @@ describe('otherHandsOn', () => {
   });
 
   it('picks none when this is the only hands-on extra listed', () => {
-    expect(otherHandsOn('stages', [stages, patches, landingSites, rockets])).toBeNull();
+    expect(otherHandsOn('docking', [docking, patches, landingSites, rockets])).toBeNull();
   });
 });
 
@@ -144,7 +143,7 @@ describe('explorePick', () => {
     [
       'the first explore extra listed when the rockets are not',
       'gemini-8',
-      [stages, patches, landingSites],
+      [docking, patches, landingSites],
       'patches',
     ],
   ])('picks %s', (_name, missionId, extras, expected) => {
@@ -152,7 +151,7 @@ describe('explorePick', () => {
   });
 
   it('picks none when no explore extra is listed', () => {
-    expect(explorePick('apollo-11', [stages, docking])).toBeNull();
+    expect(explorePick('apollo-11', [orbit, docking])).toBeNull();
   });
 });
 

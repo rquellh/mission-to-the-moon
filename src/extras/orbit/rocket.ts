@@ -4,16 +4,16 @@ import type { MissionBundle } from '../../content/missions/bundle.ts';
  * apart from the screen so Node can check it for every flight. No drawing,
  * no page, no 3D.
  *
- * The climb comes from climbFor (src/extras/stages/climb.ts). How many
- * stages the rocket has comes from what stood on the pad, not from when
- * things dropped: a flight's climb can end well after its last stage let go
- * (Gemini 12's files put orbit insertion, after the spacecraft's own
- * insertion firing, 73 seconds after its second stage separated), so timing
- * alone would count a stage too many.
+ * The climb comes from climbFor (climb.ts). How many stages the rocket has
+ * comes from what stood on the pad, not from when things dropped: a
+ * flight's climb can end well after its last stage let go (Gemini 12's
+ * files put orbit insertion, after the spacecraft's own insertion firing,
+ * 73 seconds after its second stage separated), so timing alone would count
+ * a stage too many.
  */
 import type { Mission, MissionEvent } from '../../content/types.ts';
 import type { VehiclePart } from '../../content/vehicle-types.ts';
-import { climbFor, type Climb, type Drop } from '../stages/climb.ts';
+import { climbFor, type Climb, type Drop } from './climb.ts';
 
 /** The parts that are a rocket's stages: the Saturn V has three, the Saturn IB two ("third-stage" is its second), the Titan II two. */
 const STAGE_PARTS: ReadonlySet<VehiclePart> = new Set<VehiclePart>([

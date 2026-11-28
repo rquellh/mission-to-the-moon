@@ -58,7 +58,6 @@ export const MISSIONS = {
  */
 export const EXTRAS = [
   { id: 'orbit', title: 'Fly to orbit' },
-  { id: 'stages', title: 'Drop the stages' },
   { id: 'docking', title: 'Dock two spacecraft' },
   { id: 'landing', title: 'Land on the Moon' },
   { id: 'patches', title: 'Mission patches' },

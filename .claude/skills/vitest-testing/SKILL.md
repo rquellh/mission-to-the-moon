@@ -521,17 +521,17 @@ Every override lasts for its own test only: each test mounts afresh, and the set
 
 The data is the real content. Pick missions that differ in the way the test needs:
 
-| Need                                                                   | Mission                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A Moon flight with two craft, a landing, recordings, call signs        | `apollo-11`, `apollo-17`                                                                                                                                                                                                       |
-| Earth orbit, two craft, an event before liftoff, a spin, no call signs | `gemini-8`                                                                                                                                                                                                                     |
-| A short tour (12 stops), one craft                                     | `gemini-3`                                                                                                                                                                                                                     |
-| Sources borrowed from other missions                                   | `gemini-7` (from Gemini 6A and Gemini 8)                                                                                                                                                                                       |
-| A Moon flight with no landing, one craft                               | `apollo-8`                                                                                                                                                                                                                     |
-| A memorial page                                                        | `apollo-1` (opened from the mission list)                                                                                                                                                                                      |
-| A hands-on extra (a game) on an event, offered by "Play: <title>"      | `liftoff` on every flight ("Fly to orbit"); `docking` on Gemini 8 ("Dock two spacecraft"); `powered-descent` on Apollo 11 ("Land on the Moon", so its ending suggests it)                                                      |
-| The end of a flight                                                    | `apollo-11` with `event: 'splashdown'` (the last moment, at the end of the clock: Finish shows); `gemini-8` (suggests the docking and the rockets); `gemini-3` (no crew patch)                                                 |
-| The end of a run in an extra ("Up next")                               | `apollo-11` with `event: 'liftoff'` and "Play" (from a flight: back to Apollo 11; the picks are the stages and the landing sites); the docking opened from the list (Fly Gemini 8; the picks are Fly to orbit and the rockets) |
+| Need                                                                   | Mission                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Moon flight with two craft, a landing, recordings, call signs        | `apollo-11`, `apollo-17`                                                                                                                                                                                                        |
+| Earth orbit, two craft, an event before liftoff, a spin, no call signs | `gemini-8`                                                                                                                                                                                                                      |
+| A short tour (12 stops), one craft                                     | `gemini-3`                                                                                                                                                                                                                      |
+| Sources borrowed from other missions                                   | `gemini-7` (from Gemini 6A and Gemini 8)                                                                                                                                                                                        |
+| A Moon flight with no landing, one craft                               | `apollo-8`                                                                                                                                                                                                                      |
+| A memorial page                                                        | `apollo-1` (opened from the mission list)                                                                                                                                                                                       |
+| A hands-on extra (a game) on an event, offered by "Play: <title>"      | `liftoff` on every flight ("Fly to orbit"); `docking` on Gemini 8 ("Dock two spacecraft"); `powered-descent` on Apollo 11 ("Land on the Moon", so its ending suggests it)                                                       |
+| The end of a flight                                                    | `apollo-11` with `event: 'splashdown'` (the last moment, at the end of the clock: Finish shows); `gemini-8` (suggests the docking and the rockets); `gemini-3` (no crew patch)                                                  |
+| The end of a run in an extra ("Up next")                               | `apollo-11` with `event: 'liftoff'` and "Play" (from a flight: back to Apollo 11; the picks are the docking and the landing sites); the docking opened from the list (Fly Gemini 8; the picks are Fly to orbit and the rockets) |
 
 Assert with the content's own words, written out: `'The Eagle has landed'`, `'Stop 1 of 12'`, `'102:45:39'`. When the test passes text in (a no-3D note), take it from `copy` (`src/content/copy.ts`) as the site does.
 
@@ -615,20 +615,19 @@ const tinyOrbit: Extra = {
 
 Without a `loadExtra` option the mount loads `standInExtra`, which writes one line: `Dock two spacecraft for gemini-8`. To test "Up next", the tiny extra ends at once with `context.upNext(...)`, choosing its next step by `context.origin`, as a real one does (`tinyWithAnEnd` in `src/ui/extra-sheet.test.ts`).
 
-An extra's own tests (`src/extras/<id>/<id>.test.ts`) run the real extra in the real sheet: pass the registry's real loader, `loadExtra` from `src/extras/index.ts`, as the mount's `loadExtra` (the same way a memorial test hands over the real `loadMemorial`). jsdom draws no canvas, so the extra runs without its 3D view and on its own frame loop, driven by `frames.advance`: "Drop the stages" climbs to orbit by itself (each part drops when it is overdue), and "Dock two spacecraft" docks with its thruster buttons and some frames (it warns in the console that it has no 3D view; spy on `console.warn` to keep it quiet).
+An extra's own tests (`src/extras/<id>/<id>.test.ts`) run the real extra in the real sheet: pass the registry's real loader, `loadExtra` from `src/extras/index.ts`, as the mount's `loadExtra` (the same way a memorial test hands over the real `loadMemorial`). jsdom draws no canvas, so the extra runs without its 3D view and on its own frame loop, driven by `frames.frame()` and `frames.advance`: "Fly to orbit" climbs with its keys pressed at set times between frames (`flyToOrbit` in `src/extras/orbit/orbit.test.ts`), and "Dock two spacecraft" docks with its thruster buttons and some frames (each warns in the console that it has no 3D view; spy on `console.warn` to keep it quiet).
 
 ```ts
-// A liftoff's card offers "Fly to orbit", so "Drop the stages" opens over the flight by its address.
+// A liftoff's card offers "Fly to orbit"; here it opens over the flight by its address.
 const { user, frames } = await mountMission('apollo-11', {
   event: 'liftoff',
-  extra: 'stages',
+  extra: 'orbit',
   loadExtra,
 });
-await user.click(await within(theSheet()).findByRole('button', { name: 'Start' }));
-frames.advance(A_WHOLE_CLIMB);
-expect(within(theSheet()).getByRole('region', { name: 'Up next' })).toHaveTextContent(
-  'Pick up Apollo 11 after liftoff',
-);
+const next = await flyToOrbit(user, frames, THREE_STAGES);
+expect(
+  within(next).getByRole('heading', { level: 3, name: 'Pick up Apollo 11 after liftoff' }),
+).toBeVisible();
 ```
 
 ---
@@ -995,7 +994,7 @@ Each test reads in three steps, separated by blank lines: mount (and get to the 
 
 ### Naming Conventions
 
-- **Test files:** beside their module: `src/ui/hub.ts` and `src/ui/hub.test.ts`. The whole interface working together is `src/ui/interface.test.ts`. An extra's own tests are in its folder, named for it: `src/extras/stages/stages.test.ts`.
+- **Test files:** beside their module: `src/ui/hub.ts` and `src/ui/hub.test.ts`. The whole interface working together is `src/ui/interface.test.ts`. An extra's own tests are in its folder, named for it: `src/extras/orbit/orbit.test.ts`.
 - **Describe blocks:** what the visitor knows the part as, in plain words: `describe('the mission list', ...)`, `describe('the tour panel', ...)`. A pure helper uses its own name: `describe('formatElapsed', ...)`.
 - **Nested describes:** behavioral groupings: `describe('choosing', ...)`, `describe('leaving without a choice', ...)`.
 - **Test names:** what a visitor sees or can do: `it('starts exploring when the welcome is closed with Escape', ...)`.

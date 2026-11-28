@@ -88,9 +88,9 @@ describe('readDeepLink', () => {
 
   describe('extra', () => {
     it('names the extra, and passes every other value on to it', () => {
-      const link = readDeepLink('?extra=Stages&mission=apollo-11&event=liftoff&level=hard');
+      const link = readDeepLink('?extra=Docking&mission=apollo-11&event=liftoff&level=hard');
 
-      expect(link.extra).toBe('stages');
+      expect(link.extra).toBe('docking');
       expect([...link.extraParams]).toEqual([
         ['mission', 'apollo-11'],
         ['event', 'liftoff'],

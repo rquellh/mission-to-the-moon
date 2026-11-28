@@ -53,19 +53,20 @@ Look for the moment in the flight's own story (`src/content/missions/<id>/story.
 
 **The games already there**
 
-| Game                | Folder    | Kind               | The player handles                                        | Instead of failing                                                                                               | Offered from                                                   |
-| ------------------- | --------- | ------------------ | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Fly to orbit        | `orbit`   | Flying, on a clock | Tilt, a step at a time, when to drop each stage, and fuel | An empty stage left on drops by itself. Out of fuel, the spacecraft comes down in the ocean under its parachutes | Every flight's liftoff                                         |
-| Drop the stages     | `stages`  | Timing             | One thing, once for each part: when to press              | A part not dropped in time drops by itself                                                                       | No card: the list, its address, and Up next after Fly to orbit |
-| Dock two spacecraft | `docking` | Flying             | Aim and closing speed                                     | A bump sends the ship back to try again                                                                          | Each Gemini docking                                            |
-| Land on the Moon    | `landing` | Flying, on a clock | Place, sideways slide, falling speed, and fuel            | A bump back up. Out of fuel, the top half flies the crew back to orbit                                           | Apollo 11's powered descent                                    |
+| Game                | Folder    | Kind               | The player handles                                        | Instead of failing                                                                                               | Offered from                |
+| ------------------- | --------- | ------------------ | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Fly to orbit        | `orbit`   | Flying, on a clock | Tilt, a step at a time, when to drop each stage, and fuel | An empty stage left on drops by itself. Out of fuel, the spacecraft comes down in the ocean under its parachutes | Every flight's liftoff      |
+| Dock two spacecraft | `docking` | Flying             | Aim and closing speed                                     | A bump sends the ship back to try again                                                                          | Each Gemini docking         |
+| Land on the Moon    | `landing` | Flying, on a clock | Place, sideways slide, falling speed, and fuel            | A bump back up. Out of fuel, the top half flies the crew back to orbit                                           | Apollo 11's powered descent |
+
+A fourth game, Drop the stages, was removed: its whole job was pressing one button at the right moment, once for each part of the rocket, and the owner found it was not much fun to play. Fly to orbit took its place at liftoff in November 2026, keeping the drops and adding steering and a fuel clock. Timing one press is not enough of a job by itself.
 
 **Test the idea before drawing it**
 
 - **One sentence.** Can you say the player's job the way a ten-year-old would repeat it? "Slide past the boulders to clear ground, stop the slide, and come down slowly before the fuel runs out."
-- **Two or three things at once** for a game you fly. One thing is a button press, and five is a cockpit. A timing game has one thing, done several times.
+- **Two or three things at once.** One thing is a button press, and five is a cockpit. Pressing at the right moment is one thing however often it comes, so give it company: Fly to orbit's drops come with the tilt and the fuel.
 - **Not the same game again.** If an idea would feel like one in the table with new art, say so when you present it.
-- **A kind ending when it goes wrong.** Use what a real crew would do if they could not finish the job: the landing game's abort is the real way out. If there is no such thing for this moment, let the game finish the job for the player, as Drop the stages does. Do not invent a disaster.
+- **A kind ending when it goes wrong.** Use what a real crew would do if they could not finish the job: the landing game's abort is the real way out. If there is no such thing for this moment, let the game finish the job for the player, as Fly to orbit does: an empty stage not dropped in time drops by itself. Do not invent a disaster.
 - **A moment many flights share.** Six flights landed on the Moon. Design around the best-known one, make the end screen show the event of whichever flight the game was opened over (the landing game does), and offer it from one flight first.
 
 ---
@@ -185,7 +186,7 @@ Stay on the kind side. A ten-year-old should win Easy within a few tries, and Ha
 
 ## 6. Build It as a Draft
 
-Copy the shape of the nearest game: `landing`, `orbit`, or `docking` for something you fly, `stages` for something you time. Landing has the most to copy.
+Copy the shape of the nearest game: `landing` or `orbit` for something you fly on a clock, `docking` for something you fly with no clock. A moment that is only timing has no game to copy (section 2 says why). Landing has the most to copy.
 
 | File           | Holds                                                                                               | Keep in mind                                                                                |
 | -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |

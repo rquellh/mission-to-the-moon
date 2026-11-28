@@ -33,7 +33,7 @@ export interface DeepLink {
  *   and "ship" also work, as the buttons name them).
  * - `?start=tour` or `?start=explore` skips the welcome and begins that way.
  * - `?event=landing` opens paused at that event of the mission, as `t` does.
- * - `?extra=stages` opens that extra over the mission (over the mission
+ * - `?extra=docking` opens that extra over the mission (over the mission
  *   list, when the address names nothing else). Every other value in the
  *   address reaches the extra as its params.
  */
