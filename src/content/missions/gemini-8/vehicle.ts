@@ -115,6 +115,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
+
+import { at } from '../../cite.ts';
+import { clockTime } from '../../clock.ts';
 import type { Citation, Citations, Cited, ElapsedTime } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehicleMotion, VehiclePart } from '../../vehicle-types.ts';
 
@@ -148,22 +151,6 @@ const AGENA_LEAD_SECONDS = 6059.262;
 const AGENA_LEAD = report(
   'Section 4.1 (page 4-1): the Agena lifted off at "15:00:03.127 Greenwich mean time"; "One hour 40 minutes 59.262 seconds after GAATV lift-off, the GLV was launched with lift-off at 16:41:02.389 G.m.t."',
 );
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
-
-/** Seconds on the mission clock as "hhh:mm:ss.sss" (negative before lift-off). */
-function clockTime(seconds: number): ElapsedTime {
-  const sign = seconds < 0 ? '-' : '';
-  const total = Math.round(Math.abs(seconds) * 1000) / 1000;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total - hours * 3600) / 60);
-  const rest = (total - hours * 3600 - minutes * 60).toFixed(3).replace(/\.?0+$/, '');
-  const [whole = '0', fraction] = rest.split('.');
-  return `${sign}${String(hours).padStart(3, '0')}:${String(minutes).padStart(2, '0')}:${whole.padStart(2, '0')}${fraction ? `.${fraction}` : ''}` as ElapsedTime;
-}
 
 /** A Table 4.2-II time (seconds from the Agena's lift-off) on Gemini VIII's clock. */
 function agenaAt(secondsFromAgenaLiftoff: number, row: string): Cited<ElapsedTime> {

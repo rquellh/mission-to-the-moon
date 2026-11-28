@@ -59,7 +59,9 @@
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -187,16 +189,7 @@ function nasm(section: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/gemini-11/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/gemini-11/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('gemini-11');
 
 /** NSSDCA's description of the Gemini spacecraft and how it came home (the "Spacecraft and Subsystems" and "Reentry" sections). */
 function nmcCraft(section: 'Spacecraft and Subsystems' | 'Reentry', quote: string): Citation {

@@ -55,7 +55,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehicleMotion, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -63,11 +65,6 @@ import type { LeftBehind, VehicleChange, VehicleMotion, VehiclePart } from '../.
 /* ------------------------------------------------------------------ */
 
 const TRANSCRIPT = 'https://www.nasa.gov/wp-content/uploads/2026/01/gt09a2-t.pdf';
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /**
  * A line of the Gemini IX-A transcript: its time as printed, who spoke, and

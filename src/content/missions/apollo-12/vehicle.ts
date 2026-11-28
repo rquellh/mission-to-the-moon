@@ -16,7 +16,9 @@
  * opening of the adapter panels. The adapter is drawn until that separation
  * and not after it.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -45,10 +47,6 @@ function sequence(row: string, page: '5-1' | '5-2'): Citation {
     locator: `Table 5-I, "Sequence of Events" (page ${page}, PDF page ${page === '5-1' ? 83 : 84}), "${row}" row`,
     url: MISSION_REPORT,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const TURNED_AROUND: Citation = {

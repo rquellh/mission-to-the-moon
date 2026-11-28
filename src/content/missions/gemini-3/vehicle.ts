@@ -27,7 +27,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -44,11 +46,6 @@ function transcript(page: number, line: string): Citation {
     url: TRANSCRIPT,
   };
 }
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /* ------------------------------------------------------------------ */
 /* Parts lists.                                                        */

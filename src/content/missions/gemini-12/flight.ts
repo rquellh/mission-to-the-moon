@@ -1,4 +1,3 @@
-import type { FlightPlan } from '../../../sim/types.ts';
 /**
  * The Gemini XII flight plan: the published facts the flight path is built
  * from (see src/sim/types.ts for the format and units, and src/sim/ for how
@@ -84,6 +83,11 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * - After landing, the spacecraft is drawn floating at the landing point
  *   until the carrier lifted it aboard; its drift is not drawn.
  */
+
+import type { FlightPlan } from '../../../sim/types.ts';
+import { at, cite } from '../../cite.ts';
+import { clockTime, degrees } from '../../clock.ts';
+import { earthFromMoon, horizons, moonFromEarth, sunFromEarth } from '../../horizons.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -96,16 +100,9 @@ const GEMINI_8_REPORT =
 /** The Horizons query for each sky table, at the times below (printed by tools/sky.mjs). */
 const HORIZONS_TIMES =
   '&TLIST_TYPE=%27CAL%27&TLIST=%271966-11-11%2019:07:58.688%27,%271966-11-11%2020:46:33.419%27,%271966-11-13%2015:34:59.419%27,%271966-11-15%2019:21:03.419%27';
-const HORIZONS_QUERY = (command: string, center: string, quantities: string): string =>
-  `https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27${command}%27&CENTER=%27${center}%27&QUANTITIES=%27${quantities}%27&OBJ_DATA=%27NO%27&CSV_FORMAT=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27OBSERVER%27&ANG_FORMAT=%27DEG%27&TIME_TYPE=%27UT%27${HORIZONS_TIMES}`;
-
-function cite<T>(value: T, citation: Citation, ...more: Citation[]): Cited<T> {
-  return { value, citations: [citation, ...more] };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
-}
+const MOON_FROM_EARTH = moonFromEarth(HORIZONS_TIMES);
+const EARTH_FROM_MOON = earthFromMoon(HORIZONS_TIMES);
+const SUN_FROM_EARTH = sunFromEarth(HORIZONS_TIMES);
 
 function report(locator: string): Citation {
   return { source: 'gemini-12-mission-report', locator, url: MISSION_REPORT };
@@ -163,30 +160,10 @@ const agenaManeuver = (name: string, row: string): Citation =>
   report(
     `Table 4.3-VIII, "GATV Maneuvers" (page 4-38, PDF page 114), ${name}, "${row}" row, actual column`,
   );
-const horizons = (target: string, quantity: string, time: string, url: string): Citation => ({
-  source: 'jpl-horizons',
-  locator: `Observer table, ${target}, ${quantity}, ${time} UT`,
-  url,
-});
-const MOON_FROM_EARTH = HORIZONS_QUERY('301', '500@399', '31');
-const EARTH_FROM_MOON = HORIZONS_QUERY('399', '500@301', '14');
-const SUN_FROM_EARTH = HORIZONS_QUERY('10', '500@399', '31');
 
 /* ------------------------------------------------------------------ */
 /* Clock arithmetic.                                                   */
 /* ------------------------------------------------------------------ */
-
-/** Seconds on the mission clock as "hhh:mm:ss.sss" (negative before lift-off). */
-function clockTime(seconds: number): ElapsedTime {
-  const sign = seconds < 0 ? '-' : '';
-  const total = Math.round(Math.abs(seconds) * 1000) / 1000;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total - hours * 3600) / 60);
-  const rest = (total - hours * 3600 - minutes * 60).toFixed(3).replace(/\.?0+$/, '');
-  const [whole = '0', fraction] = rest.split('.');
-  const secondsText = whole.padStart(2, '0') + (fraction ? `.${fraction}` : '');
-  return `${sign}${String(hours).padStart(3, '0')}:${String(minutes).padStart(2, '0')}:${secondsText}` as ElapsedTime;
-}
 
 function toSeconds(elapsed: ElapsedTime): number {
   const [h = '0', m = '0', s = '0'] = elapsed.replace('-', '').split(':');
@@ -201,11 +178,6 @@ function plus(
   ...more: Citation[]
 ): Cited<ElapsedTime> {
   return { value: clockTime(toSeconds(start) + seconds), citations: [citation, ...more] };
-}
-
-/** Degrees and minutes as printed, in decimal degrees. */
-function degrees(whole: number, minutes: number): number {
-  return whole + minutes / 60;
 }
 
 /**

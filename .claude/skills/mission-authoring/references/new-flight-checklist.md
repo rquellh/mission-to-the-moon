@@ -25,7 +25,7 @@ The folder name is the id (`gemini-8`, `apollo-17`) and must equal `id` in every
 
 - Files go in `public/media/<id>/`. A NASA photo is named by its NASA id in lower case, `s66-25779.jpg`, `as11-40-5903.jpg`. A recording is named by its moment, `the-eagle-has-landed.mp3`.
 - `src` in the content is the path under `public/` with no leading slash: `media/apollo-11/s69-39961.jpg`.
-- Each story defines a small helper, `nasaPhoto(nasaId, width, height, alt)`, that fills in `src`, `credit: 'NASA'` and `sourceUrl: https://images.nasa.gov/details/<id>`. Copy it from `apollo-11/story.ts` or `gemini-8/story.ts`. Give the real pixel size of the file you saved.
+- Each story makes its photo helper in one line, `const nasaPhoto = photoFrom('<id>');`, with `photoFrom` imported from `src/content/photo.ts`. `nasaPhoto(nasaId, width, height, alt)` fills in `src`, `credit: 'NASA'` and `sourceUrl: https://images.nasa.gov/details/<id>`. Copy the line from `apollo-11/story.ts` or `gemini-8/story.ts`. Give the real pixel size of the file you saved.
 - Real NASA or Smithsonian media only. No generated images (README principle).
 - `src/content/credits.json` lists a `photo-<id>` entry (title, credit, sourcePageUrl, fileUrl, usage, modifications) for Apollo 11 and Gemini 8 only. Later flights have none and nothing fails, so it is optional; the card, "Tell me more" and the credits dialog already read each `Photo`'s `credit` and `sourceUrl`.
 

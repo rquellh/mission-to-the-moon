@@ -65,7 +65,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -78,11 +80,6 @@ const CHRONOLOGY_TABLE_B = 'https://www.nasa.gov/history/SP-4002/app1b.htm';
 const CHRONOLOGY_TABLE_D = 'https://www.nasa.gov/history/SP-4002/app1d.htm';
 const NMC_GEMINI = 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1966-081A';
 const NMC_AGENA = 'https://nssdc.gsfc.nasa.gov/nmc/spacecraft/display.action?id=1966-080A';
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /** The transcript's printed page: one less than the PDF page up to PDF page 20, the same from PDF page 21 on. */
 function transcriptPage(pdfPage: number): string {

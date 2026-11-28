@@ -32,7 +32,9 @@
  * model switches parachutes there, and the site does not state them as
  * deployment times.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -50,10 +52,6 @@ function timeline(row: string): Citation {
     locator: `Apollo 13 Timeline, row "${row}"`,
     url: `${ABN}Apollo_13h_Timeline.htm`,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const TRANSPOSITION: Citation = {

@@ -1,4 +1,3 @@
-import type { FlightPlan } from '../../../sim/types.ts';
 /**
  * The Gemini 3 flight plan: the published facts the flight path is built
  * from (see src/sim/types.ts for the format and units, and src/sim/ for how
@@ -75,6 +74,11 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * - After landing, the spacecraft is drawn floating at the landing point
  *   until the carrier Intrepid lifted it aboard; its drift is not drawn.
  */
+
+import type { FlightPlan } from '../../../sim/types.ts';
+import { at, cite } from '../../cite.ts';
+import { degrees } from '../../clock.ts';
+import { earthFromMoon, horizons, moonFromEarth, sunFromEarth } from '../../horizons.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -91,16 +95,9 @@ const CHRONOLOGY_1965 = 'https://www.nasa.gov/history/SP-4002/p3a.htm';
 /** The Horizons query for each sky table, at the times below (printed by tools/sky.mjs). */
 const HORIZONS_TIMES =
   '&TLIST_TYPE=%27CAL%27&TLIST=%271965-03-23%2014:24:00.064%27,%271965-03-23%2018:57:23.064%27,%271965-03-23%2019:16:31.064%27';
-const HORIZONS_QUERY = (command: string, center: string, quantities: string): string =>
-  `https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27${command}%27&CENTER=%27${center}%27&QUANTITIES=%27${quantities}%27&OBJ_DATA=%27NO%27&CSV_FORMAT=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27OBSERVER%27&ANG_FORMAT=%27DEG%27&TIME_TYPE=%27UT%27${HORIZONS_TIMES}`;
-
-function cite<T>(value: T, citation: Citation, ...more: Citation[]): Cited<T> {
-  return { value, citations: [citation, ...more] };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
-}
+const MOON_FROM_EARTH = moonFromEarth(HORIZONS_TIMES);
+const EARTH_FROM_MOON = earthFromMoon(HORIZONS_TIMES);
+const SUN_FROM_EARTH = sunFromEarth(HORIZONS_TIMES);
 
 /** A line of the voice transcription: its printed page (the scan's PDF page is one more), elapsed time, speaker, and words. */
 function transcript(page: number, line: string): Citation {
@@ -140,20 +137,6 @@ function flightData(quote: string): Citation {
 /** NASA's Gemini III page. */
 function nasaMission(section: string): Citation {
   return { source: 'nasa-gemini-3-mission', locator: section };
-}
-
-const horizons = (target: string, quantity: string, time: string, url: string): Citation => ({
-  source: 'jpl-horizons',
-  locator: `Observer table, ${target}, ${quantity}, ${time} UT`,
-  url,
-});
-const MOON_FROM_EARTH = HORIZONS_QUERY('301', '500@399', '31');
-const EARTH_FROM_MOON = HORIZONS_QUERY('399', '500@301', '14');
-const SUN_FROM_EARTH = HORIZONS_QUERY('10', '500@399', '31');
-
-/** Degrees and minutes as printed, in decimal degrees. */
-function degrees(whole: number, minutes: number): number {
-  return whole + minutes / 60;
 }
 
 /* ------------------------------------------------------------------ */

@@ -42,6 +42,8 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
+
+import { at } from '../../cite.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
@@ -60,11 +62,6 @@ function report(locator: string): Citation {
 function sequence(row: string, page: '4-12 (PDF page 90)' | '4-13 (PDF page 91)'): Citation {
   return report(`Table 4.2-I, "Sequence of Events" (page ${page}), "${row}" row, actual time`);
 }
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /** A line of the Gemini VI transcript, on Gemini VI-A's clock. */
 function transcript(time: string, words: string, page: number): Citation {

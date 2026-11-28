@@ -59,7 +59,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -94,11 +96,6 @@ function spacewalks(column: string): Citation {
 function sequence(row: string, page: '4-12 (PDF page 90)' | '4-13 (PDF page 91)'): Citation {
   return report(`Table 4-I, "Sequence of Events" (page ${page}), row "${row}", actual time`);
 }
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 const STRAIGHT_AHEAD = report(
   'Section 7.1.2.3, "Insertion" (page 7-17, PDF page 276): at SECO+30 "a 5-second separation maneuver was performed", and "the crew attempted to separate straight ahead"',

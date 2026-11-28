@@ -38,7 +38,9 @@
  * The flight path itself (orbit, retrofire, splashdown point) is described
  * in flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -143,16 +145,7 @@ function titans(page: number, quote: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/gemini-4/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/gemini-4/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('gemini-4');
 
 /* ------------------------------------------------------------------ */
 /* The mission                                                         */

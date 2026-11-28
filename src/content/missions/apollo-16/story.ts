@@ -43,7 +43,9 @@
  * The flight path itself (orbits, burns, landing and splashdown points) is
  * described in flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -148,16 +150,7 @@ const CM_SM_SEPARATION_TABLE = report(
 );
 
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-16/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/apollo-16/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('apollo-16');
 
 /* ------------------------------------------------------------------ */
 /* The mission                                                         */

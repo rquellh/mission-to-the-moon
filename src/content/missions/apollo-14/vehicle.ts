@@ -30,7 +30,9 @@
  *   Section 9.15). Neither is timed, so the model removes all three at
  *   splashdown.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -59,10 +61,6 @@ function sequence(row: string): Citation {
     locator: `Table 6-I, "Sequence of Events" (page 6-2, PDF page 45), "${row}" row`,
     url: MISSION_REPORT,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const TURNED_AROUND: Citation = {
