@@ -20,12 +20,21 @@ import { realEnd, rocketFrom } from './rocket.ts';
 /** Apollo 11 with no vehicle file, so its files show no climb (every real flight has one). */
 const withoutAVehicle: MissionBundle = { ...apollo11, vehicle: [] };
 
-/** Apollo 12, whose story has no event at orbit insertion, without its liftoff either (every real flight has one). */
-const withoutLiftoff: MissionBundle = {
+/** Apollo 12 with no event at orbit insertion in its story (every real flight has one). */
+const withoutAnOrbitEvent: MissionBundle = {
   ...apollo12,
   mission: {
     ...apollo12.mission,
-    events: apollo12.mission.events.filter((event) => event.id !== 'liftoff'),
+    events: apollo12.mission.events.filter((event) => event.id !== 'earth-orbit-insertion'),
+  },
+};
+
+/** The same, without its liftoff either (every real flight has one). */
+const withoutLiftoff: MissionBundle = {
+  ...withoutAnOrbitEvent,
+  mission: {
+    ...withoutAnOrbitEvent.mission,
+    events: withoutAnOrbitEvent.mission.events.filter((event) => event.id !== 'liftoff'),
   },
 };
 
@@ -78,7 +87,7 @@ describe('realEnd', () => {
     ],
     [
       'the liftoff, when the story has no event at orbit',
-      apollo12,
+      withoutAnOrbitEvent,
       { event: 'liftoff', atOrbit: false },
     ],
   ])('tells %s', (_name, bundle, expected) => {

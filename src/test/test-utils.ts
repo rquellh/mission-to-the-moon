@@ -69,7 +69,7 @@ export interface MountOptions {
   event?: string;
   /** No 3D view (no WebGL, or its code did not load): the note shown in its place, and whether Reload may help. */
   no3D?: { note: string; offerReload: boolean };
-  /** Make the real mission into a typed fixture, for an edge case no mission has. */
+  /** Make the real mission into a typed fixture, for an edge case no mission has. An extra opened over the flight loads the fixture too. */
   story?: (mission: Mission) => Mission;
   /** Make the real mission list into a typed fixture, for an entry no real mission gives. */
   missionList?: (summaries: readonly MissionSummary[]) => readonly MissionSummary[];
@@ -216,7 +216,10 @@ export async function mountMission(
     isDraft: options.isDraft ?? ((summary) => !isReady(summary)),
     loadMemorial: options.loadMemorial ?? loadMemorial,
     addressOf,
-    loadBundle,
+    // An extra opened over the flight loads the files mounted here, a fixture's story included.
+    loadBundle: options.story
+      ? async (other) => (other === id ? { ...bundle, mission } : loadBundle(other))
+      : loadBundle,
     extras: options.extraList ? options.extraList(extras) : extras,
     extraTitleOf: (extraId) => extraFor(extraId)?.title,
     isExtraDraft: (meta) => !isExtraReady(meta),
