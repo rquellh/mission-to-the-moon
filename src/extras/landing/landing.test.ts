@@ -5,10 +5,13 @@
  * level, then the real landing and "Up next": back to the flight it was
  * opened over, or, opened from the list, the flight of the first landing.
  * Running out of fuel ends a run with no stars, Play again, and no "Up
- * next"; a bump on the boulders says why and lets the run carry on, and
- * sliding on past the clear patch says to slide back. The level last chosen
- * and the best on each level are remembered on the device. The real extra
- * runs in the real sheet and is flown with its buttons as the frames pass.
+ * next"; a bump says why (the boulders, too fast, still sliding) and lets
+ * the run carry on, or under reduced motion puts the lander back at the
+ * start, and sliding on past the clear patch says to slide back. The arrow
+ * keys fly it as the buttons do, and Start over begins the run again. The
+ * level last chosen and the best on each level are remembered on the
+ * device. The real extra runs in the real sheet and is flown with its
+ * buttons as the frames pass.
  * jsdom draws no 3D view, so it flies by its read-outs (and says so in the
  * console, which these tests keep quiet). It is opened from the list
  * (drafts are listed under test, as on the dev server), by its address over
@@ -19,6 +22,7 @@
  * extra's own next step in src/ui/extra-sheet.test.ts.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { setScreen } from '../../test/browser.ts';
 import {
   mountMission,
   navigation,
@@ -189,6 +193,51 @@ describe('land on the moon', () => {
     });
   });
 
+  describe('flying', () => {
+    it('flies with the arrow keys as with the buttons, one push for each press however long a key is held', async () => {
+      withoutItsView();
+      const { user } = await mountMission('gemini-3', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+
+      // Held down for five presses' worth, the Up arrow still pushes once.
+      await user.keyboard('{ArrowUp>5/}');
+      expect(within(theSheet()).getByText('Slow and steady')).toBeVisible();
+      await user.keyboard('{ArrowRight}{ArrowRight}');
+      expect(within(theSheet()).getByText('Sliding right')).toBeVisible();
+      await user.keyboard('{ArrowLeft}{ArrowDown}');
+      expect(within(theSheet()).getByText('Almost still')).toBeVisible();
+      expect(within(theSheet()).getByText('Too fast')).toBeVisible();
+
+      // With Control held, an arrow is the browser's, not the lander's; and Tab still moves along the controls.
+      await user.keyboard('{Control>}{ArrowUp}{/Control}');
+      await user.tab();
+
+      expect(within(theSheet()).getByText('Too fast')).toBeVisible();
+      expect(within(theControls()).getByRole('button', { name: 'Left' })).toHaveFocus();
+    });
+
+    it('begins the run again on the same level with Start over, with a full tank and focus left where it was', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('gemini-3', { loadExtra });
+      await openFromTheList(user);
+      await within(theSheet()).findByRole('button', { name: 'Start' });
+      await user.click(within(theSheet()).getByRole('radio', { name: /^Hard\./ }));
+      await start(user);
+      // Down on the boulders and halfway through the tank.
+      frames.advance(12);
+      expect(within(theSheet()).getByText('Getting low')).toBeVisible();
+      const startOver = within(theSheet()).getByRole('button', { name: 'Start over' });
+
+      await user.click(startOver);
+
+      expect(startOver).toHaveFocus();
+      expect(within(theSheet()).getByText(AT_THE_START)).toBeVisible();
+      expect(within(theSheet()).getByText('Sliding left')).toBeVisible();
+      expect(within(theSheet()).getByText('Plenty')).toBeVisible();
+    });
+  });
+
   describe('the end of a landing', () => {
     it('keeps focus on the landed line, counts its stars, and opened from the list, offers the real landing and opens Apollo 11 at it', async () => {
       withoutItsView();
@@ -272,6 +321,26 @@ describe('land on the moon', () => {
       expect(next).not.toHaveTextContent('after the landing');
       expect(next).toHaveTextContent('Your flight is waiting where you left it.');
       expect(within(next).getByRole('button', { name: 'Back to Apollo 11' })).toBeVisible();
+    });
+
+    it("opened over a flight that did not land, shows Apollo 11's landing and offers the way back to that flight", async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-8', {
+        start: 'explore',
+        extra: 'landing',
+        loadExtra,
+      });
+
+      const next = await land(user, frames);
+
+      expect(within(theSheet()).getByText('Landed. The Eagle is on the Moon.')).toHaveFocus();
+      expect(
+        within(theSheet()).getByRole('heading', { level: 3, name: 'The Eagle has landed' }),
+      ).toBeVisible();
+      expect(
+        within(next).getByRole('heading', { level: 3, name: 'Pick up Apollo 8' }),
+      ).toBeVisible();
+      expect(within(next).getByRole('button', { name: 'Back to Apollo 8' })).toBeVisible();
     });
 
     it("leaves Play again as the one amber button: Up next's own is plain, with no Try again", async () => {
@@ -497,6 +566,76 @@ describe('land on the moon', () => {
         within(theSheet()).getByText('You are going up. Push Faster to come back down.'),
       ).toBeVisible();
     });
+
+    // Each run slows its fall by `slower` pushes, slides over to the clear ground and stops its
+    // slide there, comes down for `wait` seconds to a little over a meter up, then pushes `last`.
+    it.each([
+      {
+        how: 'too fast',
+        slower: 1,
+        wait: 0,
+        last: ['Faster'],
+        why: 'Too hard. Slow your fall before you touch down.',
+      },
+      {
+        how: 'still sliding',
+        slower: 2,
+        wait: 5,
+        last: ['Right', 'Right'],
+        why: 'Still sliding. Stop your slide before you touch down.',
+      },
+      {
+        how: 'too fast and still sliding',
+        slower: 2,
+        wait: 5,
+        last: ['Right', 'Right', 'Faster', 'Faster'],
+        why: 'Too hard, and still sliding. Slow down and stop your slide before you touch.',
+      },
+    ])(
+      'says why after a bump on the clear ground $how, and the run carries on',
+      async ({ slower, wait, last, why }) => {
+        withoutItsView();
+        const { user, frames } = await mountMission('gemini-3', { loadExtra });
+        await openFromTheList(user);
+        await start(user);
+        await push(user, 'Slower', slower);
+        await push(user, 'Right', 3);
+        frames.advance(11);
+        await push(user, 'Left', 3);
+        frames.advance(wait);
+        for (const name of last) await push(user, name, 1);
+
+        frames.advance(2);
+
+        expect(within(theSheet()).getByText(why)).toBeVisible();
+        expect(within(theControls()).getByRole('button', { name: 'Faster' })).toBeEnabled();
+        expect(
+          within(theSheet()).queryByRole('region', { name: 'Up next' }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it('puts the lander straight back at the start after a bump under reduced motion, and says so', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('gemini-3', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+
+      setScreen({ reducedMotion: true });
+      frames.advance(DOWN_ON_THE_BOULDERS);
+
+      expect(
+        within(theSheet()).getByText(
+          'Rocks. The lander cannot stand on boulders. Slide over to clear ground. You are back at the start.',
+        ),
+      ).toBeVisible();
+
+      frames.advance(A_BUMP_MESSAGE);
+
+      // High over the boulders again, and coming down too fast: not going back up, as after a bump with motion.
+      expect(within(theSheet()).getByText(AT_THE_START)).toBeVisible();
+      expect(within(theSheet()).getByText('Too fast')).toBeVisible();
+    });
   });
 
   describe('the clear patch', () => {
@@ -512,6 +651,28 @@ describe('land on the moon', () => {
 
       expect(
         within(theSheet()).getByText('You slid past the clear ground. Push Left to slide back.'),
+      ).toBeVisible();
+    });
+
+    it('talks the lander back after it slid past: keep sliding back, then push Right to stop over the clear ground', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('gemini-3', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+      await push(user, 'Slower', 3);
+      await push(user, 'Right', 3);
+      frames.advance(14);
+
+      await push(user, 'Left', 5);
+
+      expect(
+        within(theSheet()).getByText('Keep sliding back. Clear ground is close.'),
+      ).toBeVisible();
+
+      frames.advance(2);
+
+      expect(
+        within(theSheet()).getByText('Clear ground below. Push Right to stop your slide.'),
       ).toBeVisible();
     });
   });
