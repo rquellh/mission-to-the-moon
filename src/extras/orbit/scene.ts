@@ -42,7 +42,6 @@ import {
   BufferGeometry,
   CircleGeometry,
   Color,
-  DoubleSide,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Group,
@@ -66,7 +65,20 @@ import {
   type Vehicle,
   type VehiclePart,
 } from '../../scene/kit.ts';
-import { RULES, burning, tiltDegrees, type Ahead, type Flight } from './game.ts';
+import { dashShape, flickerAt } from '../shared/flat-shapes.ts';
+import { RULES, burning, tiltDegrees, type Ahead, type Flight, type Point } from './game.ts';
+import {
+  createLine,
+  curvePoint,
+  flatMaterial,
+  flatMesh,
+  geometryOf,
+  lineIndex,
+  measure,
+  pointAlong,
+  segmentsShape,
+  type Dash,
+} from './lines.ts';
 
 /** How thick the lines are drawn and how big the ring is, in CSS px, so the screen can place labels beside them. */
 export const LINE_PX = 2;
@@ -91,12 +103,6 @@ export interface OrbitScene {
   /** Move anything still moving on by `seconds`. True while something is still moving. */
   tick(seconds: number, still: boolean): boolean;
   dispose(): void;
-}
-
-/** A point of the game: across from the left edge, and up from the ground. */
-interface Point {
-  x: number;
-  height: number;
 }
 
 /** The spacecraft: the parts that come home. Everything else on a rocket is a stage, a ring, the adapter or the escape tower. */
@@ -146,11 +152,7 @@ const RISER_OPACITY = 0.6;
 const PAD = { halfWidth: 0.8, depth: 0.25 };
 const MAST = { aside: 0.85, height: 1.1, width: 0.15 };
 
-/** A dashed line's dashes: how long each is, and one every `period`, in units. */
-interface Dash {
-  length: number;
-  period: number;
-}
+/** The dashed lines' dashes, in units: the orbit line, the band's edge, the path ahead, and the way down. */
 const ORBIT_DASH: Dash = { length: 0.6, period: 1.1 };
 const BAND_DASH: Dash = { length: 0.4, period: 0.8 };
 const AHEAD_DASH: Dash = { length: 0.4, period: 0.8 };
@@ -164,8 +166,6 @@ const TRAIL_STEP = 0.12;
 const TRAIL_POINTS = 2048;
 const AHEAD_DASHES = 200;
 const DESCENT_DASHES = 160;
-/** A line's corner never reaches out more than twice its half width. */
-const MITER_LEAST = 0.5;
 
 /**
  * The order things are drawn in: the flat picture back to front, then a
@@ -276,7 +276,7 @@ const RISER_LENGTH = 2;
 const RISER_WIDTH = 0.07;
 
 /** Where the camera stands for a canvas, and how big a CSS pixel is where the rocket flies. */
-export interface ViewFit {
+interface ViewFit {
   /** The point looked at, in the plane z = 0, and how far back the camera stands. */
   x: number;
   y: number;
@@ -294,7 +294,7 @@ export interface ViewFit {
  * needs more room: then the extra room goes above it. Across, it is
  * centered.
  */
-export function fitView(fov: number, aspect: number, heightPx: number): ViewFit {
+function fitView(fov: number, aspect: number, heightPx: number): ViewFit {
   const height = Math.max(1, heightPx);
   const t = Math.tan(MathUtils.degToRad(fov) / 2);
   const topLine = MathUtils.clamp(
@@ -320,52 +320,11 @@ function groundTop(x: number): number {
   return (-GROUND_DROP * Math.tanh(s * s)) / Math.tanh(1);
 }
 
-/** A flame's flicker at a moment: its length, as a share of its steady length, wavering a little. */
-function flickerAt(seconds: number): number {
-  return 1 + 0.07 * Math.sin(seconds * 31) + 0.04 * Math.sin(seconds * 19 + 1.3);
-}
-
-/** An unlit color for the flat picture: drawn by its order without writing depth, so it never hides the rocket and the rocket hides it. */
-function flatMaterial(color: number, opacity = 1): MeshBasicMaterial {
-  return new MeshBasicMaterial({
-    color,
-    opacity,
-    transparent: true,
-    depthWrite: false,
-    side: DoubleSide,
-  });
-}
-
 /** A color for the ground: drawn over everything, even what is in front of it. */
 function groundMaterial(color: number): MeshBasicMaterial {
   const material = flatMaterial(color);
   material.depthTest = false;
   return material;
-}
-
-/** A flat mesh of the picture, drawn in `order`. */
-function flatMesh(geometry: BufferGeometry, material: MeshBasicMaterial, order: number): Mesh {
-  const mesh = new Mesh(geometry, material);
-  mesh.renderOrder = order;
-  return mesh;
-}
-
-/** Dashes along +X in the XY plane, each `length` long and 1 tall (scale Y for the width), one every `period` from `from`. */
-function dashShape(count: number, length: number, period: number, from = 0): BufferGeometry {
-  const positions: number[] = [];
-  const index: number[] = [];
-  for (let k = 0; k < count; k += 1) {
-    const x0 = from + k * period;
-    const x1 = x0 + length;
-    const a = k * 4;
-    positions.push(x0, -0.5, 0, x1, -0.5, 0, x1, 0.5, 0, x0, 0.5, 0);
-    index.push(a, a + 1, a + 2, a, a + 2, a + 3);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(index);
-  geometry.computeBoundingSphere();
-  return geometry;
 }
 
 /** A dashed line across the whole picture at `height`, a dash starting at x = 0; scale its Y for the width. */
@@ -388,265 +347,7 @@ function groundShape(points: readonly Point[]): BufferGeometry {
       index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   });
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(index);
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/** Straight lines `width` wide, each from one point to another, as one shape. */
-function segmentsShape(
-  segments: ReadonlyArray<readonly [x0: number, y0: number, x1: number, y1: number]>,
-  width: number,
-): BufferGeometry {
-  const positions: number[] = [];
-  const index: number[] = [];
-  segments.forEach(([x0, y0, x1, y1], k) => {
-    const length = Math.hypot(x1 - x0, y1 - y0) || 1;
-    const nx = (-(y1 - y0) / length) * (width / 2);
-    const ny = ((x1 - x0) / length) * (width / 2);
-    positions.push(
-      x0 + nx,
-      y0 + ny,
-      0,
-      x0 - nx,
-      y0 - ny,
-      0,
-      x1 - nx,
-      y1 - ny,
-      0,
-      x1 + nx,
-      y1 + ny,
-      0,
-    );
-    const a = k * 4;
-    index.push(a, a + 1, a + 2, a, a + 2, a + 3);
-  });
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(index);
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/** The running length along a polyline at each of its points, into `lengths`; the whole length comes back. */
-function measure(points: readonly Point[], lengths: Float64Array): number {
-  let total = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i - 1];
-    const b = points[i]!;
-    if (a) total += Math.hypot(b.x - a.x, b.height - a.height);
-    lengths[i] = total;
-  }
-  return total;
-}
-
-/**
- * The point `along` units down a polyline measured by `measure`, into
- * `out`. The search starts at piece `from` (the pieces only go forward);
- * the piece it ends in comes back, to start the next search there.
- */
-function pointAlong(
-  points: readonly Point[],
-  lengths: Float64Array,
-  along: number,
-  out: Point,
-  from = 0,
-): number {
-  const last = points.length - 1;
-  let i = Math.max(0, Math.min(from, last - 1));
-  while (i < last - 1 && lengths[i + 1]! < along) i += 1;
-  const a = points[i];
-  if (!a) return 0;
-  const b = points[i + 1] ?? a;
-  const span = lengths[i + 1]! - lengths[i]!;
-  const k = span > 0 ? MathUtils.clamp((along - lengths[i]!) / span, 0, 1) : 0;
-  out.x = a.x + (b.x - a.x) * k;
-  out.height = a.height + (b.height - a.height) * k;
-  return i;
-}
-
-/** A point on the curve from `a` to `d` that leaves toward `b` and arrives from `c`, `u` of the way along (0 to 1). */
-function curvePoint(a: Point, b: Point, c: Point, d: Point, u: number): Point {
-  const v = 1 - u;
-  const wa = v * v * v;
-  const wb = 3 * v * v * u;
-  const wc = 3 * v * u * u;
-  const wd = u * u * u;
-  return {
-    x: wa * a.x + wb * b.x + wc * c.x + wd * d.x,
-    height: wa * a.height + wb * b.height + wc * c.height + wd * d.height,
-  };
-}
-
-/** The triangles of a line of `capacity` points (one strip) or `capacity` dashes (one quad each). */
-function lineIndex(capacity: number, dashed: boolean): number[] {
-  const index: number[] = [];
-  if (dashed) {
-    for (let k = 0; k < capacity; k += 1) {
-      const a = k * 4;
-      index.push(a, a + 1, a + 2, a, a + 2, a + 3);
-    }
-  } else {
-    for (let k = 0; k < capacity - 1; k += 1) {
-      const a = k * 2;
-      index.push(a, a + 1, a + 3, a, a + 3, a + 2);
-    }
-  }
-  return index;
-}
-
-/** A line in the plane z = 0, drawn again whenever it changes. */
-interface Line {
-  readonly mesh: Mesh;
-  /** Draw it along `points`, `width` units wide, leaving off `start` units at its start and `end` at its end. */
-  draw(points: readonly Point[], width: number, start?: number, end?: number): void;
-  hide(): void;
-}
-
-/**
- * A line of flat quads that is written anew each time it is drawn, into
- * buffers made once: solid (a strip whose corners are mitered, so a
- * see-through line never doubles over itself at a bend) when `dash` is
- * left out, else dashed, only whole dashes, each a straight piece from one
- * point of the line to another. `capacity` is how many points (solid) or
- * dashes it can hold.
- */
-function createLine(
-  material: MeshBasicMaterial,
-  order: number,
-  capacity: number,
-  dash?: Dash,
-): Line {
-  const corners = dash ? 4 : 2;
-  const positions = new Float32Array(capacity * corners * 3);
-  const attribute = new BufferAttribute(positions, 3);
-  attribute.setUsage(DynamicDrawUsage);
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', attribute);
-  geometry.setIndex(lineIndex(capacity, dash !== undefined));
-  const mesh = flatMesh(geometry, material, order);
-  // Its buffers change every frame; it is always somewhere in view when shown.
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  let lengths = new Float64Array(capacity);
-  // A solid line's points after trimming.
-  const xs = new Float64Array(capacity);
-  const ys = new Float64Array(capacity);
-  let count = 0;
-  const a: Point = { x: 0, height: 0 };
-  const b: Point = { x: 0, height: 0 };
-
-  const put = (vertex: number, x: number, y: number): void => {
-    positions[vertex * 3] = x;
-    positions[vertex * 3 + 1] = y;
-    positions[vertex * 3 + 2] = 0;
-  };
-  const finish = (pieces: number): void => {
-    geometry.setDrawRange(0, pieces * 6);
-    attribute.needsUpdate = true;
-    mesh.visible = pieces > 0;
-  };
-  /** Measure `points` and say where the line stops, `end` before the last. */
-  const stopAt = (points: readonly Point[], end: number): number => {
-    if (lengths.length < points.length) lengths = new Float64Array(points.length * 2);
-    return measure(points, lengths) - end;
-  };
-
-  /** Keep a point of a solid line, skipping one that would sit on the point before. */
-  const keep = (x: number, y: number): void => {
-    const last = count - 1;
-    if (last >= 0 && Math.abs(x - xs[last]!) < 1e-6 && Math.abs(y - ys[last]!) < 1e-6) return;
-    if (count >= capacity) return;
-    xs[count] = x;
-    ys[count] = y;
-    count += 1;
-  };
-  /** The unit direction of the piece of a solid line from point j - 1 to point j, into `out`. */
-  const directionInto = (j: number, out: Vector2): Vector2 => {
-    const dx = xs[j]! - xs[j - 1]!;
-    const dy = ys[j]! - ys[j - 1]!;
-    return out.set(dx, dy).divideScalar(Math.hypot(dx, dy));
-  };
-  const before = new Vector2();
-  const after = new Vector2();
-  const along = new Vector2();
-  /** The two corners at point j: out from the line on both sides, mitered at a bend, square at the ends and at a full turn back. */
-  const writeCorners = (j: number, half: number): void => {
-    const inside = j > 0 && j < count - 1;
-    if (j > 0) directionInto(j, before);
-    if (j < count - 1) directionInto(j + 1, after);
-    let reach = half;
-    if (!inside) along.copy(j > 0 ? before : after);
-    else if (along.copy(before).add(after).lengthSq() < 1e-12) along.copy(before);
-    else {
-      along.normalize();
-      reach = half / Math.max(MITER_LEAST, along.dot(before));
-    }
-    const nx = -along.y * reach;
-    const ny = along.x * reach;
-    put(j * 2, xs[j]! + nx, ys[j]! + ny);
-    put(j * 2 + 1, xs[j]! - nx, ys[j]! - ny);
-  };
-  const drawSolid = (points: readonly Point[], width: number, start: number, end: number): void => {
-    const to = stopAt(points, end);
-    count = 0;
-    if (points.length < 2 || to - start < 1e-6) {
-      finish(0);
-      return;
-    }
-    const first = pointAlong(points, lengths, start, a);
-    keep(a.x, a.height);
-    for (let i = first + 1; i < points.length && lengths[i]! < to; i += 1)
-      keep(points[i]!.x, points[i]!.height);
-    pointAlong(points, lengths, to, b, first);
-    keep(b.x, b.height);
-    for (let j = 0; j < count; j += 1) writeCorners(j, width / 2);
-    finish(Math.max(0, count - 1));
-  };
-
-  /** One dash, a straight quad from `a` to `b`, as dash number k. */
-  const writeDash = (k: number, half: number): void => {
-    const dx = b.x - a.x;
-    const dy = b.height - a.height;
-    const length = Math.hypot(dx, dy) || 1;
-    const nx = (-dy / length) * half;
-    const ny = (dx / length) * half;
-    put(k * 4, a.x + nx, a.height + ny);
-    put(k * 4 + 1, a.x - nx, a.height - ny);
-    put(k * 4 + 2, b.x - nx, b.height - ny);
-    put(k * 4 + 3, b.x + nx, b.height + ny);
-  };
-  const drawDashed = (
-    points: readonly Point[],
-    width: number,
-    start: number,
-    end: number,
-    shape: Dash,
-  ): void => {
-    const to = stopAt(points, end);
-    let pieces = 0;
-    let piece = 0;
-    for (let s = start; s + shape.length <= to && pieces < capacity; s += shape.period) {
-      piece = pointAlong(points, lengths, s, a, piece);
-      piece = pointAlong(points, lengths, s + shape.length, b, piece);
-      writeDash(pieces, width / 2);
-      pieces += 1;
-    }
-    finish(pieces);
-  };
-
-  return {
-    mesh,
-    draw(points, width, start = 0, end = 0) {
-      if (dash) drawDashed(points, width, start, end, dash);
-      else drawSolid(points, width, start, end);
-    },
-    hide() {
-      mesh.visible = false;
-    },
-  };
+  return geometryOf(positions, index);
 }
 
 /** The picture that never moves: the band of thick air and its edge, the ground and its edge, the pad and its mast, and the orbit line. */

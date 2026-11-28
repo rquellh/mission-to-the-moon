@@ -12,8 +12,7 @@
  * link, a summary or anything with role="button", that key is not touched at
  * all and the control gets its normal press.
  *
- * The docking and landing games still carry their own copies of this
- * listener (in their index.ts) until they are moved over to this one.
+ * All three flown games (orbit, landing and docking) use this one listener.
  */
 
 export interface GameKey {

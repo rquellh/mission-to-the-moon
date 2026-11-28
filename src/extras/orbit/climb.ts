@@ -41,8 +41,6 @@ export interface Climb {
   missionId: string;
   /** "Apollo 11". */
   missionName: string;
-  /** The rocket as the story names it: "Saturn V (SA-506)". */
-  rocket: string;
   /** The parts on the pad, as the vehicle file lists them at liftoff. */
   liftoffParts: VehiclePart[];
   /** Liftoff on the mission clock, seconds. */
@@ -158,7 +156,6 @@ export function climbFor(bundle: MissionBundle): Climb | null {
   return {
     missionId: mission.id,
     missionName: mission.name,
-    rocket: mission.launch?.value.vehicle ?? `${mission.name}'s rocket`,
     liftoffParts: [...first.change.parts],
     liftoff: first.seconds,
     drops,

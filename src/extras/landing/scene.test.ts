@@ -31,7 +31,6 @@ import { LEVEL_RULES, RULES, groundUnder, startFlight, type Flight, type Thrust 
 import {
   BOULDERS,
   HARD_ONLY_BOULDERS,
-  bouldersOn,
   createLandingScene,
   type Boulder,
   type LandingScene,
@@ -65,6 +64,10 @@ const CANVASES: [name: string, width: number, height: number][] = [
 function reach([, , width, , depth, turn]: Boulder): number {
   return (width / 2) * Math.abs(Math.cos(turn)) + (depth / 2) * Math.abs(Math.sin(turn));
 }
+
+/** The boulders a level's ground shows. */
+const bouldersOn = (level: Level): readonly Boulder[] =>
+  level === 'hard' ? [...BOULDERS, ...HARD_ONLY_BOULDERS] : BOULDERS;
 
 /** Whether any part of a boulder is over a level's clear patch. */
 function overThePatch(boulder: Boulder, level: Level): boolean {

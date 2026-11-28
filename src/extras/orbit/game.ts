@@ -142,10 +142,16 @@ export type Happening =
   | { kind: 'orbit'; fuelLeft: number }
   | { kind: 'out-of-fuel' };
 
+/** A point of the game: across from the left edge, and up from the ground, in units. */
+export interface Point {
+  x: number;
+  height: number;
+}
+
 export interface Ahead {
   /** The path from where the rocket is now, one point every RULES.aheadStep seconds, the last one being `end`. */
-  points: { x: number; height: number }[];
-  end: { x: number; height: number };
+  points: Point[];
+  end: Point;
   /** orbit: it will get there. low: it ends below the orbit line. slow: high enough, but too slow. */
   outcome: 'orbit' | 'low' | 'slow';
 }
