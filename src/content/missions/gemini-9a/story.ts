@@ -769,7 +769,9 @@ export const story: Mission = {
       id: 'spacewalk',
       title: 'Out the hatch',
       chapter: 'spacewalk',
-      elapsed: '049:22:01',
+      // When Cernan called "Standing in the seat now", so the stop shows him standing in the
+      // hatch; the hatch opening at 49:22:01 is told in the text.
+      elapsed: '049:24:03',
       text: {
         short:
           'On the third day, Gene Cernan opens his hatch and stands up in it, looking out into space as he waits for sunrise.',
@@ -784,6 +786,7 @@ export const story: Mission = {
           193,
         ),
         transcript('49:24:03, pilot', 'Yes. Standing in the seat now.', 194),
+        spacewalkTable('"Crewman standing (hr:min)" 49:24'),
         transcript('49:24:39, pilot', 'Boy, is it beautiful out there, Tom!', 194),
         titans(
           337,
@@ -795,7 +798,7 @@ export const story: Mission = {
         ),
       ],
       discrepancy:
-        'The chronology\'s June 3 entry gives the hatch opening as 49 hours 23 minutes, and NSSDCA as 10:02 a.m. EST (49:22:27, our arithmetic). We follow the transcript: the pilot says they are opening the hatch at 49:22:01 and calls "Hatches open" less than a minute later.',
+        'The chronology\'s June 3 entry gives the hatch opening as 49 hours 23 minutes, and NSSDCA as 10:02 a.m. EST (49:22:27, our arithmetic). We follow the transcript: the pilot says they are opening the hatch at 49:22:01 and calls "Hatches open" less than a minute later. This moment is placed when Cernan stood up in the hatch, at his call "Standing in the seat now" (49:24:03), which Table D of the chronology\'s Appendix 1 gives as 49:24.',
       view: 'spacecraft',
       keyMoment: true,
     },
