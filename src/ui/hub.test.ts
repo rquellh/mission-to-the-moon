@@ -109,7 +109,6 @@ describe('the mission list', () => {
 
       expect(namesIn(within(list).getByRole('region', { name: 'Play a game' }))).toEqual([
         'Fly to orbit',
-        'Drop the stages',
         'Dock two spacecraft',
         'Land on the Moon',
       ]);

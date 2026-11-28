@@ -170,7 +170,7 @@ export interface MissionEvent {
   keyMoment?: boolean;
   /**
    * The id of a hands-on extra (a folder under src/extras) that lets the
-   * visitor try this moment, for example "stages" on a liftoff.
+   * visitor try this moment, for example "orbit" on a liftoff.
    */
   handsOn?: string;
 }

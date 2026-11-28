@@ -18,7 +18,7 @@ import type { Extra, ExtraMeta } from './types.ts';
 
 export type { Extra, ExtraContext, ExtraMeta, ExtraMount } from './types.ts';
 
-/** The folder a module path is in: "./stages/meta.ts" is "stages". */
+/** The folder a module path is in: "./docking/meta.ts" is "docking". */
 function folderOf(path: string): string {
   return path.split('/')[1] ?? path;
 }

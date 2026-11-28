@@ -34,7 +34,7 @@ describe('the device store', () => {
 
   describe("an extra's own values", () => {
     it('keeps them, and forgets one set to undefined', () => {
-      const store = extraStore('stages');
+      const store = extraStore('landing');
 
       store.set('best-score', 3);
       expect(store.get('best-score')).toBe(3);
@@ -44,7 +44,7 @@ describe('the device store', () => {
     });
 
     it("keeps one extra's values apart from another's", () => {
-      extraStore('stages').set('level', 'hard');
+      extraStore('landing').set('level', 'hard');
 
       expect(extraStore('docking').get('level')).toBeUndefined();
     });
@@ -72,8 +72,8 @@ describe('the device store', () => {
       });
 
       expect(() => recordVisit('apollo-11')).not.toThrow();
-      expect(() => extraStore('stages').set('level', 'easy')).not.toThrow();
-      expect(extraStore('stages').get('level')).toBeUndefined();
+      expect(() => extraStore('landing').set('level', 'easy')).not.toThrow();
+      expect(extraStore('landing').get('level')).toBeUndefined();
     });
   });
 });

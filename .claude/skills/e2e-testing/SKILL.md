@@ -41,7 +41,7 @@ viewButton.setAttribute('data-testid', `view-button-${view}`);
 chapterButton.setAttribute('data-testid', `chapter-${start.chapter.id}`);
 ```
 
-The id in a dynamic test id is always a content id: a mission id (`apollo-11`), an event id (`liftoff`), a chapter id (`landing`), an extra id (`stages`), or a view id (`spacecraft`). Never a position in a list, and never a title (titles are content and change).
+The id in a dynamic test id is always a content id: a mission id (`apollo-11`), an event id (`liftoff`), a chapter id (`landing`), an extra id (`docking`), or a view id (`spacecraft`). Never a position in a list, and never a title (titles are content and change).
 
 ### Naming Convention
 
@@ -52,7 +52,7 @@ Pattern: `{component}-{entity-id?}-{element}`
 | Container         | `{component}`                | `welcome`, `dock`, `records`, `tour-panel`, `ending`, `event-card`, `hub`, `extra-sheet`, `up-next`, `about-dialog`                                                                                                                                                                                       |
 | Container element | `{component}-{element}`      | `welcome-tour`, `welcome-all-missions`, `controls-toggle`, `records-close`, `tour-next`, `event-card-title`, `event-card-finish`, `ending-next`, `ending-more-toggle`, `ending-pick-next`, `up-next-primary`, `up-next-more-toggle`, `docking-start`, `timeline-play`, `clock-time`, `about-dialog-close` |
 | Dynamic container | `{component}-{id}`           | `hub-mission-apollo-11`, `view-button-moon`, `chapter-landing`, `tour-dot-liftoff`                                                                                                                                                                                                                        |
-| Dynamic child     | `{component}-{id}-{element}` | `hub-mission-apollo-11-tour`, `hub-mission-apollo-1-read`, `hub-extra-stages-open`                                                                                                                                                                                                                        |
+| Dynamic child     | `{component}-{id}-{element}` | `hub-mission-apollo-11-tour`, `hub-mission-apollo-1-read`, `hub-extra-docking-open`                                                                                                                                                                                                                       |
 
 `<body data-testid="site">` is the page itself: it carries the state classes `is-ready`, `is-welcome`, `is-touring`, and `no-3d`.
 

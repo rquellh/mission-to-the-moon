@@ -40,8 +40,8 @@ import { createLevelPicker, type LevelPicker } from '../shared/level-picker.ts';
 import type { Level } from '../shared/levels.ts';
 import { gameRecord } from '../shared/record.ts';
 import { createRunEnd, type Goal } from '../shared/run-end.ts';
-import { capitalize, sayElapsed, type Climb } from '../stages/climb.ts';
 import type { Extra, ExtraContext, ExtraMount, UpNextOptions } from '../types.ts';
+import { capitalize, sayElapsed, type Climb } from './climb.ts';
 import { COMING_DOWN, COMPUTERS_STEERED, THE_CLIMB, WHAT_AN_ORBIT_IS } from './facts.ts';
 import {
   RULES,
@@ -67,7 +67,7 @@ import { meta } from './meta.ts';
 import { realEnd, rocketFrom, type Rocket } from './rocket.ts';
 import { LINE_PX, RING_PX, createOrbitScene, type OrbitScene } from './scene.ts';
 
-/** The rockets "Try another rocket" offers, the same three "Drop the stages" offers: the Titan II, the Saturn IB, and the Saturn V. */
+/** The rockets "Try another rocket" offers: the Titan II, the Saturn IB, and the Saturn V. */
 const CHOICES = ['gemini-8', 'apollo-7', 'apollo-11'] as const;
 /** The flight whose rocket flies when the flight behind the sheet cannot show its climb. */
 const FALLBACK = 'apollo-11';
@@ -201,7 +201,7 @@ const TEXT = {
   realDay: (day: string): string => `${day}.`,
   realDrop: (part: string, at: ElapsedTime): string =>
     `The real ${part} dropped away at ${sayElapsed(at)}.`,
-  // What's next, as "Drop the stages" says it for liftoff. From a flight: back to it.
+  // What's next. From a flight: back to it.
   pickUp: (flight: string, atLiftoff: boolean): string =>
     atLiftoff ? `Pick up ${flight} after liftoff` : `Pick up ${flight}`,
   waiting: 'Your flight is waiting where you left it.',
@@ -726,7 +726,7 @@ function afterOrbit() {
   };
 }
 
-/** What's next, as "Drop the stages" builds it for liftoff: back to the flight behind the sheet, or the flight where this liftoff really happened. */
+/** What's next: back to the flight behind the sheet, or the flight where this liftoff really happened. */
 function nextStep(
   context: ExtraContext,
   params: URLSearchParams,

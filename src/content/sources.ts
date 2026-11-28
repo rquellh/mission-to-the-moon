@@ -3,7 +3,6 @@ import { sources as extraLandingSites } from './extras/landing-sites.ts';
 import { sources as extraOrbit } from './extras/orbit.ts';
 import { sources as extraPatches } from './extras/patches.ts';
 import { sources as extraRockets } from './extras/rockets.ts';
-import { sources as extraStages } from './extras/stages.ts';
 import { sources as apollo1 } from './missions/apollo-1/sources.ts';
 import { sources as apollo7 } from './missions/apollo-7/sources.ts';
 import { sources as apollo8 } from './missions/apollo-8/sources.ts';
@@ -143,7 +142,6 @@ export const SOURCES = {
   ...apollo15,
   ...apollo16,
   ...apollo17,
-  ...extraStages,
   ...extraDocking,
   ...extraLandingSites,
   ...extraRockets,
@@ -190,7 +188,6 @@ export const SOURCE_GROUPS: SourceGroups = {
     'apollo-17': apollo17,
   },
   extras: {
-    stages: extraStages,
     docking: extraDocking,
     'landing-sites': extraLandingSites,
     rockets: extraRockets,

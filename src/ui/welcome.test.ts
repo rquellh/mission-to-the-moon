@@ -78,9 +78,9 @@ describe('the welcome', () => {
 
       const games = within(theWelcome('Gemini 3')).getByRole('button', { name: 'Play a game' });
       expect(games).toHaveAccessibleDescription(
-        'Fly to orbit, dock, and land on the Moon, 4 games',
+        'Fly to orbit, dock, and land on the Moon, 3 games',
       );
-      expect(within(games).getByText('4')).toBeVisible();
+      expect(within(games).getByText('3')).toBeVisible();
     });
 
     it('leaves out "Play a game" when the list shows no game', async () => {
