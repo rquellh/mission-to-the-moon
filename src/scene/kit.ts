@@ -298,7 +298,9 @@ export function createMiniView(canvas: HTMLCanvasElement, options: MiniViewOptio
     const seconds = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     let moved = false;
-    for (const callback of [...callbacks]) if (callback(seconds, now) !== false) moved = true;
+    // Run a copy: a callback added or removed by another one during this frame counts from the next.
+    for (const callback of Array.from(callbacks))
+      if (callback(seconds, now) !== false) moved = true;
     // Damping keeps the view drifting a moment after a drag.
     if (controls.update(seconds)) moved = true;
     draw();

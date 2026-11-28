@@ -206,7 +206,7 @@ function rawDurations(root: unknown, where: string): string[] {
       const text = texts[level];
       if (typeof text !== 'string') continue;
       for (const match of text.matchAll(RAW_SECONDS)) {
-        const seconds = Number(match[1]!.replace(/,/g, ''));
+        const seconds = Number(match[1]!.replaceAll(',', ''));
         if (seconds >= 60)
           problems.push(`${at}.${level}: "${match[0]}" should be written as minutes and seconds`);
       }

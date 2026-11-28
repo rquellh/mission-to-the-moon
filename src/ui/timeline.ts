@@ -210,8 +210,8 @@ export function setUpTimeline(player: Player, index: MissionIndex): Timeline {
         width: chapterButton.clientWidth,
         natural:
           (chapterButton.firstElementChild?.scrollWidth ?? 0) +
-          parseFloat(style.paddingLeft) +
-          parseFloat(style.paddingRight),
+          Number.parseFloat(style.paddingLeft) +
+          Number.parseFloat(style.paddingRight),
       };
     });
     const box = boxes[featured]!;

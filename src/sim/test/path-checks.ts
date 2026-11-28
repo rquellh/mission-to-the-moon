@@ -127,8 +127,8 @@ export function phaseProblems(plan: FlightPlan, path: FlightPath): string[] {
  * Elsewhere the path must be smooth.
  */
 function smoothAcross(prev: Phase, next: Phase): boolean {
-  const kinks: Phase['kind'][] = ['burn', 'surface', 'entry'];
-  if (kinks.includes(prev.kind) || kinks.includes(next.kind)) return false;
+  const kinks = new Set<Phase['kind']>(['burn', 'surface', 'entry']);
+  if (kinks.has(prev.kind) || kinks.has(next.kind)) return false;
   // Undocking and leaving station: a separation thrust.
   return prev.kind !== 'docked' && prev.kind !== 'station';
 }

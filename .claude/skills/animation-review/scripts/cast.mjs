@@ -39,7 +39,10 @@ const CHROME =
  */
 export const BASE = (process.env.BASE ?? 'http://localhost:5199').replace(/\/$/, '');
 
-export const sleep = (ms) => new Promise((done) => setTimeout(done, Math.max(0, ms)));
+export const sleep = (ms) =>
+  new Promise((done) => {
+    setTimeout(done, Math.max(0, ms));
+  });
 
 /* ------------------------------------------------------------------ */
 /* What the probe writes                                               */
@@ -160,7 +163,7 @@ function pageProbe() {
   const textOf = (selector) => {
     const el = document.querySelector(selector);
     if (!shown(el)) return '-';
-    return (el.textContent || '').replace(/\s+/g, ' ').trim() || '-';
+    return (el.textContent || '').replaceAll(/\s+/g, ' ').trim() || '-';
   };
   const labelOf = (selector) => {
     const el = document.querySelector(selector);
@@ -203,7 +206,7 @@ function pageProbe() {
   const lapsAt = (ship, t) => {
     const times = ship.times;
     const laps = ship.revolutions;
-    if (!times || !laps || times.length === 0) return NaN;
+    if (!times || !laps || times.length === 0) return Number.NaN;
     if (t <= times[0]) return laps[0];
     const last = times.length - 1;
     if (t >= times[last]) return laps[last];
@@ -290,7 +293,7 @@ function pageProbe() {
       report
         ? report.labels.map((label) => `${label.text}@${fixed(label.opacity, 2)}`).join('; ') || '-'
         : '-',
-      (document.body?.className ?? '').replace(/\s+/g, ' ').trim() || '-',
+      (document.body?.className ?? '').replaceAll(/\s+/g, ' ').trim() || '-',
       glides,
       laps,
       s && typeof s.fastForwardLaps === 'number' ? fixed(s.fastForwardLaps, 2) : '-',
@@ -306,7 +309,7 @@ function pageProbe() {
   const offRing = (ship, onScreen, spare) => {
     const ring = ship.ringNow;
     const at = ship.standInPose ? ship.standInPose.position : null;
-    if (!standInOf(ship) || !ring || !at || ring.length < 6) return NaN;
+    if (!standInOf(ship) || !ring || !at || ring.length < 6) return Number.NaN;
     const count = Math.floor(ring.length / 3);
     let best = Infinity;
     let nx = 0;
@@ -341,7 +344,7 @@ function pageProbe() {
     }
     const from = onScreen(at);
     const to = onScreen(spare.set(nx, ny, nz));
-    return from && to ? Math.hypot(from[0] - to[0], from[1] - to[1]) : NaN;
+    return from && to ? Math.hypot(from[0] - to[0], from[1] - to[1]) : Number.NaN;
   };
 
   let scratch = null;
@@ -381,7 +384,9 @@ function pageProbe() {
       const distance = c.position.distanceTo(centre);
       const at = onScreen(centre);
       const px =
-        distance > radius ? (Math.tan(Math.asin(radius / distance)) / tanHalf) * (H / 2) : NaN;
+        distance > radius
+          ? (Math.tan(Math.asin(radius / distance)) / tanHalf) * (H / 2)
+          : Number.NaN;
       return [
         fixed(distance / radius, 4),
         at ? fixed(at[0], 1) : '-',
@@ -399,8 +404,8 @@ function pageProbe() {
       ? (ship.position.distanceTo(s.moonCenter) - probe.moonRadius) / probe.moonRadius
       : Infinity;
     const nearMoon = moonHeight < earthHeight;
-    let tilt = NaN;
-    let weight = NaN;
+    let tilt = Number.NaN;
+    let weight = Number.NaN;
     if (ship && ship.exists) {
       // The craft's local up (away from the body below it), as the screen shows it: 0 when it points straight up the screen.
       a.copy(ship.position)
@@ -730,7 +735,9 @@ async function connect(endpoint) {
       const payload = { id, method, params };
       if (sessionId) payload.sessionId = sessionId;
       socket.send(JSON.stringify(payload));
-      return new Promise((done, fail) => pending.set(id, { resolve: done, reject: fail }));
+      return new Promise((done, fail) => {
+        pending.set(id, { resolve: done, reject: fail });
+      });
     },
     on(handler) {
       handlers.add(handler);
@@ -1317,7 +1324,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch((error) => {
+  main().catch((/** @type {unknown} */ error) => {
     console.error(error);
     process.exit(1);
   });

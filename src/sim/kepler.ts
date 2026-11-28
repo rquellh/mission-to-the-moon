@@ -184,7 +184,7 @@ export class Conic {
    */
   timeAtRadius(r: number, branch: -1 | 1): number {
     const cosNu = (this.p / r - 1) / this.e;
-    if (cosNu < -1 || cosNu > 1) return NaN;
+    if (cosNu < -1 || cosNu > 1) return Number.NaN;
     const nu = branch * Math.acos(cosNu);
     let M = this.meanFromTrue(nu);
     if (this.e < 1) {

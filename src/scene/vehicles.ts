@@ -393,6 +393,11 @@ function part(
   return group;
 }
 
+/** A group in a vehicle's tree, typed as one (`instanceof Group` alone leaves its type parameter `any`). */
+function isGroup(object: Object3D): object is Group {
+  return object instanceof Group;
+}
+
 /** A named node that is not a vehicle part (see SPECIALS). */
 function special(name: string, ...children: Object3D[]): Group {
   const group = new Group();
@@ -2434,7 +2439,7 @@ export class ShipModel {
 
       const parts = new Map<string, Group>();
       group.traverse((child) => {
-        if (child instanceof Group && child.name) {
+        if (isGroup(child) && child.name) {
           parts.set(child.name, child);
           child.userData['restY'] = child.position.y;
           child.userData['restRotation'] = child.rotation.x;
@@ -3792,7 +3797,7 @@ export function buildStandaloneVehicle(
   const group = buildAssembly(kit, kind, TURNABLE.has(kind) && facing === 'backward');
   const nodes = new Map<string, Group>();
   group.traverse((child) => {
-    if (child instanceof Group && child.name) nodes.set(child.name, child);
+    if (isGroup(child) && child.name) nodes.set(child.name, child);
   });
   const known = parts.filter((name) => {
     const ok =

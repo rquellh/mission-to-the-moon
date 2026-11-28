@@ -31,7 +31,7 @@ export function clockSeconds(text: string): number {
     .trim()
     .replace(/^[−-]/, '')
     .split(':')
-    .map((part) => Number(part));
+    .map(Number);
   const total = hours * 3600 + minutes * 60 + seconds;
   return negative ? -total : total;
 }

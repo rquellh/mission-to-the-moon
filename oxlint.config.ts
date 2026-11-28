@@ -27,25 +27,16 @@ export default defineConfig({
     '@nkzw/no-instanceof': 'off', // 26
     // There is no React here; a function named `use...` is an ordinary function.
     'react/rules-of-hooks': 'off', // 1
+    // `await main()` in src/main.ts would hang the site as it starts: the scene's
+    // files import the entry file, which would then be waiting on them.
+    'unicorn/prefer-top-level-await': 'off', // 6
+    // Apollo 9's flight-path angle at one engine cutoff was 0.434 degrees. The
+    // rule takes that measured value for the constant log10(e).
+    'oxc/approx-constant': 'off', // 1
 
     // Small, and worth turning on one at a time.
     'typescript/no-unnecessary-type-assertion': 'off', // 32
     'unicorn/prefer-at': 'off', // 30
     'unicorn/prefer-single-call': 'off', // 17
-    'unicorn/prefer-top-level-await': 'off', // 4
-    'unicorn/prefer-number-properties': 'off', // 4
-    'typescript/no-unsafe-argument': 'off', // 4
-    'typescript/no-unsafe-member-access': 'off', // 3
-    'unicorn/prefer-string-replace-all': 'off', // 2
-    'no-promise-executor-return': 'off', // 2
-    'unicorn/prefer-set-has': 'off', // 1
-    'unicorn/prefer-native-coercion-functions': 'off', // 1
-    'unicorn/no-useless-spread': 'off', // 1
-    'typescript/use-unknown-in-catch-callback-variable': 'off', // 1
-    'typescript/require-array-sort-compare': 'off', // 1
-    'typescript/no-unsafe-call': 'off', // 1
-    'typescript/no-import-type-side-effects': 'off', // 1
-    'typescript/no-floating-promises': 'off', // 1
-    'oxc/approx-constant': 'off', // 1
   },
 });

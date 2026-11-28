@@ -154,7 +154,7 @@ interface Place {
 function address(place: Place): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(place)) {
-    if (value !== undefined) params.set(key, value);
+    if (typeof value === 'string') params.set(key, value);
   }
   return `?${params.toString()}`;
 }

@@ -42,7 +42,7 @@ export class MissionIndex {
     chapters.sort((a, b) => a.seconds - b.seconds);
     this.chapters = chapters;
 
-    const launch = mission.launch ? Date.parse(mission.launch.value.utc) : NaN;
+    const launch = mission.launch ? Date.parse(mission.launch.value.utc) : Number.NaN;
     this.launchMs = Number.isFinite(launch) ? launch : null;
 
     const duration = mission.duration ? elapsedToSeconds(mission.duration.value) : 0;

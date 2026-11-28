@@ -382,6 +382,11 @@ function showModels(): void {
   resize();
 }
 
+/** A mesh or a line, typed as one (`instanceof` alone leaves its type parameters `any`). */
+function drawn(object: Object3D): object is Mesh | LineSegments {
+  return object instanceof Mesh || object instanceof LineSegments;
+}
+
 /** The box around the meshes and lines of an object that are drawn (every parent visible). */
 function visibleBox(root: Object3D): Box3 {
   root.updateMatrixWorld(true);
@@ -392,7 +397,7 @@ function visibleBox(root: Object3D): Box3 {
     return true;
   };
   root.traverse((child) => {
-    if (!(child instanceof Mesh) && !(child instanceof LineSegments)) return;
+    if (!drawn(child)) return;
     if (!shown(child)) return;
     child.geometry.computeBoundingBox();
     if (child.geometry.boundingBox)

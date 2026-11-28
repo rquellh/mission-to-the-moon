@@ -265,4 +265,4 @@ async function main() {
   console.log(lines.join('\n'));
 }
 
-main();
+await main();

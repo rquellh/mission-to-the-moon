@@ -75,7 +75,7 @@ const PART_NAMES: Partial<Record<VehiclePart, string>> = {
 };
 
 function partName(part: VehiclePart): string {
-  return PART_NAMES[part] ?? `the ${part.replace(/-/g, ' ')}`;
+  return PART_NAMES[part] ?? `the ${part.replaceAll('-', ' ')}`;
 }
 
 function namesOf(parts: readonly VehiclePart[]): string {
