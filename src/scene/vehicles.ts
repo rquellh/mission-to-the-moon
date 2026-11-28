@@ -2313,6 +2313,8 @@ export class ShipModel {
   private dropMoving = false;
   /** True while the model eases to its size, its glow's size, or its path's turn. */
   private settling = false;
+  /** True when the next frame drawn takes its size and turn at once (see settle). */
+  private settleNext = false;
 
   constructor(
     readonly shipId: string,
@@ -2968,8 +2970,20 @@ export class ShipModel {
     }
   }
 
+  /**
+   * Take this model's size, its glow's size and its turn at once on the next
+   * frame drawn, rather than easing to them: at a cut under a dissolve, where
+   * nothing is seen to move (see Stage.walkAtCut).
+   */
+  settle(): void {
+    this.settleNext = true;
+  }
+
   /** Pose the model for this frame. Returns false when nothing is drawn. */
   update(pose: ShipPose, context: PoseContext): boolean {
+    // Asked to settle (see settle): this frame, or as it is drawn again (put where it is then anyway).
+    const settle = this.settleNext;
+    this.settleNext = false;
     const index = pose.exists ? this.shapeAt(context.time) : -1;
     const shape = index >= 0 ? this.shapes[index] : undefined;
     if (
@@ -3089,7 +3103,7 @@ export class ShipModel {
     _x.crossVectors(_y, _z).normalize();
     _basis.makeBasis(_x, _y, _z);
     _q.setFromRotationMatrix(_basis);
-    this.turnTo(_q, context, fresh);
+    this.turnTo(_q, context, fresh || settle);
     this.root.quaternion.copy(this.drawnTurn);
 
     // A cited roll (about the long axis) or tumble (end over end), plus any turn made while the clock was stopped.
@@ -3106,7 +3120,7 @@ export class ShipModel {
     // Apparent size: steady on screen, a little bigger for bigger stacks.
     const own = this.metersPerPixelOf(index, context);
     const wanted = context.metersPerPixel > 0 ? context.metersPerPixel : own;
-    if (context.snap || this.lastShape < 0 || this.metersPerPixel <= 0)
+    if (context.snap || settle || this.lastShape < 0 || this.metersPerPixel <= 0)
       this.metersPerPixel = wanted;
     else {
       const k = 1 - Math.exp(-context.dt / SIZE_SMOOTHING_SECONDS);
@@ -3120,7 +3134,7 @@ export class ShipModel {
     _y.multiplyScalar(shape.middle * scale);
     this.halo.position.copy(pose.position).add(_y);
     const haloPixels = Math.max(30, (shape.length / this.metersPerPixel) * 0.9 + 18);
-    if (context.snap || fresh || this.haloPixels <= 0) this.haloPixels = haloPixels;
+    if (context.snap || settle || fresh || this.haloPixels <= 0) this.haloPixels = haloPixels;
     else
       this.haloPixels +=
         (haloPixels - this.haloPixels) * (1 - Math.exp(-context.dt / SIZE_SMOOTHING_SECONDS));

@@ -124,7 +124,7 @@ import {
   type PathLine,
 } from './path-lines';
 import type { SceneBox, SceneReport } from './report';
-import { closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
+import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
 import { createStarfield, type Starfield } from './stars';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
 import { easeInOutCubic, Tween } from './tween';
@@ -3529,6 +3529,8 @@ export class Stage implements Director {
         if (d.handOver !== null) this.handOverEarly(d.handOver);
         this.snapChase();
         this.cutToChase = true;
+        // With the close-up for a stop on a spacewalk all there, so the camera is cut to its view.
+        this.walkAtCut();
       } else if (this.viewNow === 'spacecraft' && this.fastView.on && !this.wantsFastView()) {
         // A cut made once the clock has stopped (a change of craft at a stop, or a skip to it,
         // while the dissolve away from the steady view was under way) lands on the chase.
@@ -5120,7 +5122,8 @@ export class Stage implements Director {
    * (ShipModel.hatchOpen). In Explore it comes and goes with the open hatch.
    * On a tour's trip to a stop on a spacewalk (see walkAtStop), it comes in
    * over the trip's last SPACEWALK_STOP_SECONDS (or what is left of them once
-   * the camera is back on the chase from a time-lapse), framed for that
+   * a move has brought the camera back on the chase from a time-lapse; a
+   * dissolve out of one cuts to it all there, see walkAtCut), framed for that
    * spacewalk; at a stop the clock came to rest on close up, it stays until
    * the stop is left. It does not come in while the steady fast-forward view
    * has the camera; a move out of that view to the stop heads for the
@@ -5198,6 +5201,27 @@ export class Stage implements Director {
       this.walkModel = null;
       this.walkShape = -1;
     }
+  }
+
+  /**
+   * At the cut of a dissolve out of a tour's time-lapse to the chase (the
+   * picture dark; see stepDissolve), when the craft followed is on a
+   * spacewalk at the stop ahead, or until it: bring the close-up in at once
+   * (see closeUpAtCut), framed for that stop's spacewalk, and the craft's
+   * model straight to its size and turn (ShipModel.settle), so the picture
+   * fades in on the close-up at rest. Without a dissolve it comes in over the
+   * trip's last seconds (see stepWalk).
+   */
+  private walkAtCut(): void {
+    const at = this.walkStopAt;
+    const model = this.fleet?.ships[this.ships.indexOf(this.followed)];
+    if (!model || this.reducedMotion || Number.isNaN(at) || !(this.player.time < at)) return;
+    if (this.followedAt(at) !== this.followed) return;
+    const there = walkAtStop(model, at);
+    if (!closeUpAtCut(this.walk, this.nowMs, there >= 0)) return;
+    this.walkModel = model;
+    this.walkShape = there;
+    model.settle();
   }
 
   /**

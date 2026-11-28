@@ -249,6 +249,31 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
   return closeUp.level;
 }
 
+/**
+ * The cut of a dissolve out of a tour's time-lapse to the chase, with the
+ * picture dark (see Stage.stepDissolve): when the stop ahead is on a spacewalk
+ * (`stopWalks`), the close-up is all there at once, as one that has come in
+ * for that stop, so the picture fades in on it at rest. Coming in after the
+ * fade, it was squeezed into the second or so left before the stop: the view
+ * swung at about 43 degrees a second into Gemini 4's "The hatch opens", and
+ * the craft went on growing by 7 to 14 percent after the clock stopped at
+ * stops of Gemini 10, 11 and 12. Returns true when it came in; with no
+ * spacewalk at the stop it does nothing.
+ */
+export function closeUpAtCut(closeUp: CloseUp, nowMs: number, stopWalks: boolean): boolean {
+  if (!stopWalks) return false;
+  closeUp.level = 1;
+  closeUp.wanted = 1;
+  // A ramp in for the stop, done: it keeps the close-up framed for the stop's spacewalk (see stepWalk).
+  closeUp.rampMs = nowMs;
+  closeUp.rampEndMs = nowMs;
+  closeUp.rampFrom = 0;
+  closeUp.leaveMs = Number.NaN;
+  closeUp.held = false;
+  closeUp.primed = true;
+  return true;
+}
+
 /** Begin going out from where the close-up is now, over SPACEWALK_LEAVE_SECONDS at most. */
 function startLeave(closeUp: CloseUp, frame: CloseUpFrame): void {
   closeUp.leaveMs = frame.nowMs;

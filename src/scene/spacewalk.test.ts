@@ -14,6 +14,7 @@ import { bundle as gemini4 } from '../content/missions/gemini-4/index.ts';
 import { elapsedToSeconds } from '../content/types.ts';
 import { modelOf, shapeLabelled } from '../test/fleet.ts';
 import {
+  closeUpAtCut,
   closeUpAtRest,
   SPACEWALK_LEAVE_SECONDS,
   SPACEWALK_SECONDS,
@@ -382,6 +383,53 @@ describe('the spacewalk close-up on a guided tour', () => {
       time: ms < endMs ? 999 : 1000,
       stop: ms < endMs ? stop : null,
     }));
+    expect(new Set(levels)).toEqual(new Set([0]));
+  });
+});
+
+describe('the spacewalk close-up at a cut out of a time-lapse', () => {
+  /**
+   * A trip whose last stretch is a time-lapse: the steady view has the camera (the close-up not
+   * shown) until a dissolve cuts to the chase `cutSeconds` before the stop, at mission time 1000.
+   * Returns the level at each frame from the cut to ten seconds after the clock stops. The hatch
+   * opens at the stop (`opens`), is open all the way (`open`), or stays shut (`shut`).
+   */
+  function tripWithCut(stopWalks: boolean, cutSeconds: number, hatch: 'opens' | 'open' | 'shut') {
+    const drive = closeUpDriver();
+    drive.run(0.1, () => ({}));
+    const endMs = drive.nowMs + 12_000;
+    const stop = { at: 1000, readyMs: endMs, walks: stopWalks };
+    // Under the steady view: the stand-in races, nothing is shown close up.
+    drive.run(12 - cutSeconds, () => ({ playing: true, time: 900, shown: false, stop }));
+    const cut = closeUpAtCut(drive.closeUp, drive.nowMs, stopWalks);
+    const levels = drive.run(cutSeconds + 10, (ms) => ({
+      playing: ms < endMs,
+      time: ms < endMs ? 999 : 1000,
+      walking: hatch === 'open' || (hatch === 'opens' && ms >= endMs),
+      stop: ms < endMs ? stop : null,
+    }));
+    return { cut, levels, closeUp: drive.closeUp };
+  }
+
+  it('is all there at the cut to a stop where the hatch opens, and nothing moves after it (Gemini 4’s “The hatch opens”)', () => {
+    const { cut, levels } = tripWithCut(true, 1, 'opens');
+
+    expect(cut).toBe(true);
+    // From the first frame the picture fades in on, through the clock stopping, to the rest at the stop.
+    expect(new Set(levels)).toEqual(new Set([1]));
+  });
+
+  it('is all there at the cut to a stop where the astronaut is back inside, held there until Next', () => {
+    const { levels } = tripWithCut(true, 1.5, 'open');
+
+    expect(new Set(levels)).toEqual(new Set([1]));
+  });
+
+  it('does nothing at a cut to a stop with no spacewalk', () => {
+    const { cut, levels, closeUp } = tripWithCut(false, 1, 'shut');
+
+    expect(cut).toBe(false);
+    expect(closeUp.level).toBe(0);
     expect(new Set(levels)).toEqual(new Set([0]));
   });
 });
