@@ -744,7 +744,9 @@ export const story: Mission = {
       id: 'spacewalk',
       title: "Riding the spacecraft's nose",
       chapter: 'docked',
-      elapsed: '024:02:00',
+      // When Table D has Gordon outside, so the stop shows him out of the hatch; the hatch
+      // opening at 24:02 is told in the text.
+      elapsed: '024:09:00',
       text: {
         short:
           "Dick Gordon opens his hatch and climbs out. Sitting on the spacecraft's nose like a rider on a horse, he hooks a 100-foot (30-meter) line from the Agena to Gemini 11.",
@@ -753,7 +755,7 @@ export const story: Mission = {
       citations: [
         chronologyTable(
           'D',
-          '"Umbilical" row: "Cabin pressure to zero" 24:02:16 (T, from telemetry), "Hatch opening" 24:02 (V, from voice transcriptions; given to the minute, seconds written as 00), "Crewman outside" 24:09 (V)',
+          '"Umbilical" row: "Cabin pressure to zero" 24:02:16 (T, from telemetry), "Hatch opening" 24:02 (V, from voice transcriptions; given to the minute, seconds written as 00), "Crewman outside" 24:09 (V; given to the minute, seconds written as 00)',
         ),
         mission(
           'Umbilical EVA began at 24 hours 2 minutes ground elapsed time ... Gordon became fatigued while attaching the tether from the GATV to the spacecraft docking bar.',
