@@ -42,6 +42,7 @@ const oversized = {
   'src/scene/spacewalk.ts': { complexity: 59 },
   'src/scene/stage.ts': { lines: 6581, functionLines: 435, complexity: 88, params: 7 },
   'src/scene/vehicles.ts': { lines: 3946, functionLines: 180, complexity: 50, params: 8 },
+  'src/sim/build-orbits.ts': { complexity: 32 },
   'src/sim/build.ts': { lines: 2180, functionLines: 1921, complexity: 42, params: 9 },
   'src/sim/segments.ts': { params: 11 },
   'src/ui/audio-player.ts': { functionLines: 181 },
