@@ -4,9 +4,7 @@ import { countsDays } from './format';
 /** A chapter with where it starts on the mission clock. */
 export interface ChapterStart {
   readonly chapter: Chapter;
-  /** Index of the chapter's first event in `events`. */
-  readonly firstEvent: number;
-  /** Mission elapsed seconds of that event. */
+  /** Mission elapsed seconds of the chapter's first event. */
   readonly seconds: number;
 }
 
@@ -37,7 +35,7 @@ export class MissionIndex {
     for (const chapter of mission.chapters) {
       const firstEvent = mission.events.findIndex((event) => event.chapter === chapter.id);
       const seconds = this.seconds[firstEvent];
-      if (firstEvent >= 0 && seconds !== undefined) chapters.push({ chapter, firstEvent, seconds });
+      if (firstEvent >= 0 && seconds !== undefined) chapters.push({ chapter, seconds });
     }
     chapters.sort((a, b) => a.seconds - b.seconds);
     this.chapters = chapters;

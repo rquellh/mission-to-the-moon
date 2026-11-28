@@ -1,7 +1,7 @@
 import { copy } from '../content/copy';
 import type { AudioClip } from '../content/types';
 import { externalLink } from './citations';
-import { button, el, hiddenText } from './dom';
+import { button, el, hiddenText, setAttr, setStyle, setText } from './dom';
 import { icon } from './icons';
 import { mediaUrl } from './photo';
 
@@ -149,17 +149,17 @@ export function createAudioPlayer(clip: AudioClip): AudioPlayer {
         : `${clockText(at)} / ${clockText(total)}`;
     root.classList.toggle('audio--on', on);
     miniRoot.classList.toggle('audio--on', on);
+    // It runs on every step of the recording, so each write happens only when its value changes.
     for (const control of [full, mini]) {
       const { words } = control;
-      control.label.textContent =
-        state === 'loading' ? words.loading : on ? copy.audio.pause : words.play;
-      control.toggle.setAttribute(
-        'aria-label',
-        on ? copy.audio.pauseLabel : words.playLabel(length),
+      setText(
+        control.label,
+        state === 'loading' ? words.loading : on ? copy.audio.pause : words.play,
       );
-      control.time.textContent = shownTime;
+      setAttr(control.toggle, 'aria-label', on ? copy.audio.pauseLabel : words.playLabel(length));
+      setText(control.time, shownTime);
     }
-    bar.style.setProperty('--progress', String(total > 0 ? Math.min(1, at / total) : 0));
+    setStyle(bar, '--progress', String(total > 0 ? Math.min(1, at / total) : 0));
   };
   const say = (text: string): void => {
     for (const control of [full, mini])

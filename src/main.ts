@@ -25,6 +25,7 @@ import {
   staysOnSurface,
   storyKeyTimes,
 } from './sim';
+import { missionAddress } from './ui/address.ts';
 import { byId, reducedMotionQuery } from './ui/dom';
 import { mountInterface, setUpMissionList, type MissionInterface } from './ui/interface';
 import { setUpStatus } from './ui/status';
@@ -39,15 +40,6 @@ function noDirector(view: EventView): Director {
     setViewInsets() {},
     subscribe: () => () => {},
   };
-}
-
-/** The address of a mission (or memorial) by id, built from the current one so it works under any path. */
-function addressOf(id: string): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('mission', id);
-  return url.href;
 }
 
 /**
@@ -113,7 +105,7 @@ async function main(): Promise<void> {
     nameOf: (id: string) => summaryFor(id)?.name,
     isDraft: (summary: MissionSummary) => !isReady(summary),
     loadMemorial,
-    addressOf,
+    addressOf: missionAddress,
   };
 
   // 1. The mission, loaded on its own now that it is chosen. A memorial has

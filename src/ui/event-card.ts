@@ -18,8 +18,6 @@ export interface EventCard {
   setTryItAllowed(allowed: boolean): void;
   /** Offer "Finish" or take it away (it is offered while exploring, once the clock has reached the end). */
   setFinishOffered(offered: boolean): void;
-  /** The game's Play button, while it is showing, so focus can come back to it. */
-  readonly tryItButton: HTMLButtonElement | null;
 }
 
 export interface EventCardOptions {
@@ -187,9 +185,6 @@ export function setUpEventCard(options: EventCardOptions): EventCard {
     },
     setFinishOffered(offered) {
       finishButton.hidden = !offered;
-    },
-    get tryItButton() {
-      return tryButton.hidden ? null : tryButton;
     },
   };
 }

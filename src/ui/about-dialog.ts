@@ -1,24 +1,30 @@
 import type { FlightOutline } from '../app/outline';
 import { copy } from '../content/copy';
-import type { Fact, Mission } from '../content/types';
-import type { Citation } from '../content/types';
+import type { CrewMember, Fact, Mission } from '../content/types';
 import { sourcesBlock } from './citations';
 import { byId, el } from './dom';
 import { formatDate, formatTimeOfDay, missionDates } from './format';
 import { fillPhoto } from './photo';
 
-/** The folded list of sources, with any notes where sources disagree inside it. */
-function sources(
-  citations: readonly Citation[],
-  ...discrepancies: Array<string | undefined>
-): HTMLElement[] {
-  return [sourcesBlock(citations, ...discrepancies)];
-}
-
-function section(title: string): HTMLElement {
+/** A section of a mission's or a memorial's page, under its heading. */
+export function section(title: string): HTMLElement {
   const block = el('section', 'about__section');
   block.append(el('h3', 'about__heading', title));
   return block;
+}
+
+/** The crew, each member's name beside their role. */
+export function crewList(crew: readonly CrewMember[]): HTMLUListElement {
+  const list = el('ul', 'about__crew');
+  for (const member of crew) {
+    const item = el('li', 'about__crew-member');
+    item.append(
+      el('span', 'about__crew-name', member.name),
+      el('span', 'about__crew-role', member.role),
+    );
+    list.append(item);
+  }
+  return list;
 }
 
 function factText(fact: Fact, className: string): HTMLElement {
@@ -55,7 +61,7 @@ export function renderAbout(mission: Mission): void {
   intro.append(factText(mission.summary, 'about__summary'));
   const introCitations = [...mission.summary.citations, ...(mission.launch?.citations ?? [])];
   intro.append(
-    ...sources(introCitations, mission.summary.discrepancy, mission.launch?.discrepancy),
+    sourcesBlock(introCitations, mission.summary.discrepancy, mission.launch?.discrepancy),
   );
   parts.push(intro);
 
@@ -71,16 +77,10 @@ export function renderAbout(mission: Mission): void {
     figure.insertBefore(who, figure.lastElementChild);
     crew.append(figure);
   }
-  const crewList = el('ul', 'about__crew');
-  for (const member of mission.crew.value) {
-    const item = el('li', 'about__crew-member');
-    item.append(
-      el('span', 'about__crew-name', member.name),
-      el('span', 'about__crew-role', member.role),
-    );
-    crewList.append(item);
-  }
-  crew.append(crewList, ...sources(mission.crew.citations, mission.crew.discrepancy));
+  crew.append(
+    crewList(mission.crew.value),
+    sourcesBlock(mission.crew.citations, mission.crew.discrepancy),
+  );
   parts.push(crew);
 
   // Call signs.
@@ -95,7 +95,7 @@ export function renderAbout(mission: Mission): void {
       );
       list.append(item);
     }
-    calls.append(list, ...sources(mission.callSigns.citations, mission.callSigns.discrepancy));
+    calls.append(list, sourcesBlock(mission.callSigns.citations, mission.callSigns.discrepancy));
     parts.push(calls);
   }
 
@@ -105,7 +105,7 @@ export function renderAbout(mission: Mission): void {
     const list = el('ol', 'about__list');
     for (const fact of mission.accomplishments) {
       const item = el('li', 'about__item');
-      item.append(factText(fact, 'about__fact'), ...sources(fact.citations, fact.discrepancy));
+      item.append(factText(fact, 'about__fact'), sourcesBlock(fact.citations, fact.discrepancy));
       list.append(item);
     }
     done.append(list);
@@ -123,7 +123,7 @@ export function renderAbout(mission: Mission): void {
         el('p', 'about__short about__object', exhibit.value.object),
         el('p', 'about__more', `${exhibit.value.museum}, ${exhibit.value.place}`),
       );
-      item.append(text, ...sources(exhibit.citations, exhibit.discrepancy));
+      item.append(text, sourcesBlock(exhibit.citations, exhibit.discrepancy));
       list.append(item);
     }
     now.append(list);

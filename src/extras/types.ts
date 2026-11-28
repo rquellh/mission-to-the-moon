@@ -272,8 +272,8 @@ export interface ExtraContext {
   upNext(options: UpNextOptions): HTMLElement;
   /** True when the visitor prefers reduced motion. */
   reducedMotion(): boolean;
-  /** Hear when that preference changes. Returns a function that stops listening (done for you at dispose). */
-  onReducedMotionChange(listener: (reduced: boolean) => void): () => void;
+  /** Hear when that preference changes. It stops listening by itself at dispose. */
+  onReducedMotionChange(listener: (reduced: boolean) => void): void;
   /** Speaks a short message to screen readers (politely, after things settle). */
   announce(message: string): void;
   /** Remembers small things on this device (localStorage, safely wrapped; values are JSON). */

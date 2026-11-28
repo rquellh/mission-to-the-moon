@@ -143,45 +143,25 @@ function makeAnnouncer(): (text: string) => void {
   };
 }
 
-/** Build the whole interface for one mission and connect it to the clock and the camera. */
-export function mountInterface(options: InterfaceOptions): MissionInterface {
-  const {
-    mission,
-    flight,
-    cited,
-    summaries,
-    nameOf,
-    isDraft,
-    loadMemorial,
-    addressOf,
-    player,
-    director,
-    has3D,
-  } = options;
-  const { extras, extraTitleOf, isExtraDraft, loadExtra, loadBundle } = options;
-  const index = new MissionIndex(mission);
-  const motion = reducedMotionQuery();
-  const announce = makeAnnouncer();
+/** The mission's pages that the end of the flight opens too. */
+interface MissionPages {
+  about: DialogHandle;
+  credits: DialogHandle;
+}
 
-  /* The page, for this mission --------------------------------------- */
-  document.title = copy.pageTitle(mission.name);
-  byId('stage', HTMLCanvasElement).setAttribute('aria-label', copy.canvas[mission.destination]);
-  byId('loading-text', HTMLParagraphElement).textContent = copy.loadingMission(mission.name);
-
-  /* Header and dialogs ----------------------------------------------- */
-  byId('mission-name', HTMLSpanElement).textContent = mission.name;
-  byId('mission-dates', HTMLSpanElement).textContent = missionDates(mission);
-  const hubButton = byId('hub-button', HTMLButtonElement);
-  hubButton.title = copy.header.missionsHint;
-  hubButton.append(
-    icon('chevron-down', 'icon masthead__chevron'),
-    hiddenText(`, ${copy.header.missions}`),
-  );
+/**
+ * Fill the mission's own pages (About, How this is drawn, and Sources and
+ * credits) and wire their dialogs. They open from the reference links at the
+ * end of "Tell me more"; About and Sources and credits, which this returns,
+ * open from the end of the flight too.
+ */
+function setUpMissionPages(
+  options: Pick<InterfaceOptions, 'mission' | 'flight' | 'cited' | 'summaries' | 'extras'>,
+): MissionPages {
+  const { mission, flight, cited, summaries, extras } = options;
   renderAbout(mission);
   renderHowDrawn(mission, flight);
   renderCredits(credits, { mission, cited, summaries, extras });
-  // The mission's own pages open from the reference links at the end of "Tell me more" (and About and
-  // Sources and credits from the end of the flight too).
   const dialogs = {
     about: setUpDialog(byId('about-dialog', HTMLDialogElement)),
     drawn: setUpDialog(byId('drawn-dialog', HTMLDialogElement)),
@@ -197,29 +177,32 @@ export function mountInterface(options: InterfaceOptions): MissionInterface {
     link.append(icon('next', 'icon records__link-icon'));
     link.addEventListener('click', () => dialog.open(link));
   }
+  return dialogs;
+}
 
-  /* View controls ---------------------------------------------------- */
-  document.body.classList.toggle('no-3d', !has3D);
-  if (has3D) setUpViewControls(director, mission);
-  if (options.no3D) {
-    const note = byId('stage-note', HTMLDivElement);
-    byId('stage-note-text', HTMLParagraphElement).textContent = options.no3D.note;
-    if (options.no3D.offerReload) {
-      const reload = el('button', 'button', copy.memorial.reload);
-      reload.setAttribute('data-testid', 'stage-note-reload');
-      reload.type = 'button';
-      reload.addEventListener('click', () => window.location.reload());
-      note.append(reload);
-    }
-    note.hidden = false;
+/** Without a 3D view: show the short note in its place, with Reload when reloading may help. */
+function showStageNote(no3D: { note: string; offerReload: boolean }): void {
+  const note = byId('stage-note', HTMLDivElement);
+  byId('stage-note-text', HTMLParagraphElement).textContent = no3D.note;
+  if (no3D.offerReload) {
+    const reload = el('button', 'button', copy.memorial.reload);
+    reload.setAttribute('data-testid', 'stage-note-reload');
+    reload.type = 'button';
+    reload.addEventListener('click', () => window.location.reload());
+    note.append(reload);
   }
+  note.hidden = false;
+}
 
-  // Fast forward: the scene says when the ship circles too fast to follow.
-  // A quiet mark shows by the clock, counting the orbits the ship really
-  // flies once it has flown one (the tour's panel has its own, on a trip).
-  // Screen readers hear why once, here for both marks, not on every lap:
-  // neither mark is a live region, so the count is only read when a
-  // visitor goes to it.
+/**
+ * Fast forward: the scene says when the ship circles too fast to follow.
+ * A quiet mark shows by the clock, counting the orbits the ship really
+ * flies once it has flown one (the tour's panel has its own, on a trip).
+ * Screen readers hear why once, here for both marks, not on every lap:
+ * neither mark is a live region, so the count is only read when a
+ * visitor goes to it.
+ */
+function showFastForward(director: Director, announce: (text: string) => void): void {
   const fastMark = byId('clock-fast', HTMLSpanElement);
   const fastOrbits = el('span', 'clock__orbits');
   fastOrbits.setAttribute('data-testid', 'clock-fast-forward-orbits');
@@ -239,6 +222,56 @@ export function mountInterface(options: InterfaceOptions): MissionInterface {
       announce(copy.timeline.fastForwardSpoken);
     }
   });
+}
+
+/** Tell the scene what the interface covers, now and as it changes. Returns a way to measure again. */
+function watchCoveredView(director: Director): () => void {
+  return watchViewInsets(
+    [
+      { element: byId('masthead', HTMLElement), side: 'top' },
+      // "Look at" and True scale, while Controls are open.
+      { element: byId('views', HTMLDivElement), side: 'top' },
+      { element: byId('dock', HTMLElement), side: 'bottom' },
+      // "Tell me more": a panel at the side on a wide screen, one sheet with the card on a phone.
+      { element: byId('records', HTMLElement), side: (wide) => (wide ? 'right' : 'bottom') },
+      // The welcome: beside the view on a wide screen, under it on a phone. It counts only
+      // while it shows, and the rest of the interface is hidden then.
+      { element: byId('welcome', HTMLElement), side: (wide) => (wide ? 'right' : 'bottom') },
+    ],
+    (insets) => director.setViewInsets(insets),
+  );
+}
+
+/** Build the whole interface for one mission and connect it to the clock and the camera. */
+export function mountInterface(options: InterfaceOptions): MissionInterface {
+  const { mission, summaries, nameOf, isDraft, loadMemorial, addressOf, player, director, has3D } =
+    options;
+  const { extras, extraTitleOf, isExtraDraft, loadExtra, loadBundle } = options;
+  const index = new MissionIndex(mission);
+  const motion = reducedMotionQuery();
+  const announce = makeAnnouncer();
+
+  /* The page, for this mission --------------------------------------- */
+  document.title = copy.pageTitle(mission.name);
+  byId('stage', HTMLCanvasElement).setAttribute('aria-label', copy.canvas[mission.destination]);
+  byId('loading-text', HTMLParagraphElement).textContent = copy.loadingMission(mission.name);
+
+  /* Header and dialogs ----------------------------------------------- */
+  byId('mission-name', HTMLSpanElement).textContent = mission.name;
+  byId('mission-dates', HTMLSpanElement).textContent = missionDates(mission);
+  const hubButton = byId('hub-button', HTMLButtonElement);
+  hubButton.title = copy.header.missionsHint;
+  hubButton.append(
+    icon('chevron-down', 'icon masthead__chevron'),
+    hiddenText(`, ${copy.header.missions}`),
+  );
+  const dialogs = setUpMissionPages(options);
+
+  /* View controls ---------------------------------------------------- */
+  document.body.classList.toggle('no-3d', !has3D);
+  if (has3D) setUpViewControls(director, mission);
+  if (options.no3D) showStageNote(options.no3D);
+  showFastForward(director, announce);
 
   /* The moment card, its two doors, and the tour ---------------------- */
   const tour = new Tour(mission, player, director, {
@@ -516,20 +549,7 @@ export function mountInterface(options: InterfaceOptions): MissionInterface {
   hubButton.addEventListener('click', () => openList(hubButton));
 
   /* Tell the scene what the interface covers ------------------------- */
-  const remeasure = watchViewInsets(
-    [
-      { element: byId('masthead', HTMLElement), side: 'top' },
-      // "Look at" and True scale, while Controls are open.
-      { element: byId('views', HTMLDivElement), side: 'top' },
-      { element: byId('dock', HTMLElement), side: 'bottom' },
-      // "Tell me more": a panel at the side on a wide screen, one sheet with the card on a phone.
-      { element: byId('records', HTMLElement), side: (wide) => (wide ? 'right' : 'bottom') },
-      // The welcome: beside the view on a wide screen, under it on a phone. It counts only
-      // while it shows, and the rest of the interface is hidden then.
-      { element: byId('welcome', HTMLElement), side: (wide) => (wide ? 'right' : 'bottom') },
-    ],
-    (insets) => director.setViewInsets(insets),
-  );
+  const remeasure = watchCoveredView(director);
 
   return {
     welcome() {

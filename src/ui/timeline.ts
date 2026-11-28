@@ -1,6 +1,6 @@
 import type { Player } from '../app/contract';
 import { copy } from '../content/copy';
-import { button, byId, el, setText } from './dom';
+import { button, byId, el, setAttr, setStyle, setText, setValue } from './dom';
 import { flightDay, formatElapsed, isBeforeLiftoff, speakMissionTime } from './format';
 import { icon } from './icons';
 import type { MissionIndex } from './mission-index';
@@ -248,11 +248,11 @@ export function setUpTimeline(player: Player, index: MissionIndex): Timeline {
   const update = (): void => {
     const time = player.time;
     const progress = story.duration > 0 ? player.storyTime / story.duration : 0;
-    scrubber.style.setProperty('--progress', String(progress));
-    if (!dragging) input.value = String(player.storyTime);
+    setStyle(scrubber, '--progress', String(progress));
+    if (!dragging) setValue(input, String(player.storyTime));
     fillStrip(progress);
 
-    play.setAttribute('aria-label', player.playing ? copy.timeline.pause : copy.timeline.play);
+    setAttr(play, 'aria-label', player.playing ? copy.timeline.pause : copy.timeline.play);
     play.classList.toggle('play--playing', player.playing);
 
     setText(met, formatElapsed(time));
@@ -303,7 +303,7 @@ export function setUpTimeline(player: Player, index: MissionIndex): Timeline {
       lastValueTextAt = now;
     }
 
-    speedSelect.value = String(player.rate);
+    setValue(speedSelect, String(player.rate));
   };
   player.subscribe(update);
   update();

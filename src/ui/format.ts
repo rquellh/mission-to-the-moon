@@ -81,12 +81,6 @@ const longDate = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   year: 'numeric',
 });
-const shortDate = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'UTC',
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
 const timeOfDay = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
   hour: '2-digit',
@@ -95,9 +89,9 @@ const timeOfDay = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 });
 
-/** "July 20, 1969" or "Jul 20, 1969", in UTC. */
-export function formatDate(date: Date, style: 'long' | 'short' = 'long'): string {
-  return (style === 'long' ? longDate : shortDate).format(date);
+/** "July 20, 1969", in UTC. */
+export function formatDate(date: Date): string {
+  return longDate.format(date);
 }
 
 /** "20:17:39", in UTC. */
@@ -106,8 +100,8 @@ export function formatTimeOfDay(date: Date): string {
 }
 
 /** "July 20, 1969, 20:17:39 UTC". */
-export function formatUtc(date: Date, style: 'long' | 'short' = 'long'): string {
-  return `${formatDate(date, style)}, ${formatTimeOfDay(date)} UTC`;
+export function formatUtc(date: Date): string {
+  return `${formatDate(date)}, ${formatTimeOfDay(date)} UTC`;
 }
 
 /** The mission's dates, for example "July 16–24, 1969". Empty without a launch time. */

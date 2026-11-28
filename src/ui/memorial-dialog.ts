@@ -1,9 +1,10 @@
 import { copy } from '../content/copy';
 import type { Citation, Fact, Memorial } from '../content/types';
+import { crewList, section } from './about-dialog.ts';
 import { sourcesBlock } from './citations';
 import { setUpDialog } from './dialogs';
 import { button, byId, el } from './dom';
-import { formatDate } from './format';
+import { formatIsoDay } from './format';
 import { icon } from './icons';
 import { fillPhoto } from './photo';
 
@@ -19,18 +20,6 @@ export interface MemorialOptions {
 export interface MemorialPages {
   /** Open a memorial page; focus goes back to `returnTo` when it closes. */
   open(id: string, returnTo?: HTMLElement | null): void;
-}
-
-function section(title: string): HTMLElement {
-  const block = el('section', 'about__section');
-  block.append(el('h3', 'about__heading', title));
-  return block;
-}
-
-/** "1967-01-27" as "January 27, 1967", or the text as given when it does not read as a date. */
-function dayOf(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : formatDate(date);
 }
 
 let disclosures = 0;
@@ -75,7 +64,7 @@ function renderMemorial(memorial: Memorial): HTMLElement[] {
 
   const intro = el('section', 'about__section about__section--intro memorial__intro');
   const byline = el('p', 'about__byline');
-  byline.append(el('span', 'about__dates', dayOf(memorial.date.value)));
+  byline.append(el('span', 'about__dates', formatIsoDay(memorial.date.value)));
   intro.append(byline);
   if (memorial.photo) {
     const figure = el('figure', 'card__photo memorial__photo');
@@ -93,16 +82,10 @@ function renderMemorial(memorial: Memorial): HTMLElement[] {
   parts.push(intro);
 
   const crew = section(copy.memorial.crew);
-  const crewList = el('ul', 'about__crew');
-  for (const member of memorial.crew.value) {
-    const item = el('li', 'about__crew-member');
-    item.append(
-      el('span', 'about__crew-name', member.name),
-      el('span', 'about__crew-role', member.role),
-    );
-    crewList.append(item);
-  }
-  crew.append(crewList, sourcesBlock(memorial.crew.citations, memorial.crew.discrepancy));
+  crew.append(
+    crewList(memorial.crew.value),
+    sourcesBlock(memorial.crew.citations, memorial.crew.discrepancy),
+  );
   parts.push(crew);
 
   for (const part of memorial.sections) {

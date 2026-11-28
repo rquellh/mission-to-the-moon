@@ -62,3 +62,21 @@ export function wideLayoutQuery(): MediaQueryList {
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
+
+/** Set an attribute only when it changes, as setText does for text. */
+export function setAttr(node: Element, name: string, value: string): void {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+
+/** Set one of an element's own style properties (such as `--progress`) only when it changes. */
+export function setStyle(node: HTMLElement, name: string, value: string): void {
+  if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
+}
+
+/**
+ * Set a form control's value only when it differs from the one it has. It is
+ * checked against the control itself, as a visitor changes it too.
+ */
+export function setValue(control: HTMLInputElement | HTMLSelectElement, value: string): void {
+  if (control.value !== value) control.value = value;
+}

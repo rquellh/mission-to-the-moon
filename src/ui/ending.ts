@@ -3,14 +3,14 @@ import { copy } from '../content/copy';
 import { emblemFor } from '../content/emblems';
 import type { MissionSummary } from '../content/types';
 import type { ExtraMeta } from '../extras/types';
+import { missionAddress } from './address.ts';
 import { readVisits } from './device-store';
 import { button, byId, el, hiddenText } from './dom';
 import { formatDate, summaryDates } from './format';
-import { missionAddress } from './hub';
 import { icon } from './icons';
 import type { MissionIndex } from './mission-index';
-import { mediaUrl } from './photo';
 import { momentDate } from './records';
+import { extraTileButton, patch, shelfTile } from './tiles.ts';
 
 /** How the flight was followed to its end: on the guided tour, or exploring. */
 export type EndingAfter = 'tour' | 'explore';
@@ -49,43 +49,27 @@ export interface Ending {
   hide(): void;
 }
 
-/**
- * A mission's patch as a small round picture: in color with a thin amber
- * ring once collected, grey and dimmed before. None for a flight whose crew
- * had no patch. Its words are beside it, so the picture says nothing unless
- * it is given words of its own. "Up next", at the end of a run in an extra,
- * shows it too.
- */
-export function patch(
-  missionId: string,
-  collected: boolean,
-  className: string,
-  alt = '',
-): HTMLSpanElement | null {
-  const emblem = emblemFor(missionId);
-  if (!emblem) return null;
-  const frame = el('span', `patch ${collected ? 'patch--collected' : 'patch--faded'} ${className}`);
-  const image = el('img', 'patch__image');
-  image.src = mediaUrl(emblem.src);
-  image.alt = alt;
-  image.width = emblem.width;
-  image.height = emblem.height;
-  image.decoding = 'async';
-  // A picture that does not load leaves the words on their own.
-  image.addEventListener('error', () => frame.remove());
-  frame.append(image);
-  return frame;
-}
-
 /** A shelf's tile: its name over what it suggests, grouped under that name. */
 function tile(shelf: string, name: string, className: string): HTMLDivElement {
-  const box = el('div', `tile ${className}`);
-  box.setAttribute('role', 'group');
-  box.setAttribute('aria-labelledby', `ending-shelf-${shelf}`);
-  box.setAttribute('data-testid', `ending-pick-${shelf}`);
-  const label = el('p', 'tile__shelf', name);
-  label.id = `ending-shelf-${shelf}`;
-  box.append(label);
+  return shelfTile(name, `ending-shelf-${shelf}`, `ending-pick-${shelf}`, className);
+}
+
+/**
+ * Something to try or something to explore: an extra's tile, its title over
+ * its blurb and its Play or Open button, which opens it over the ending with
+ * `params`.
+ */
+function extraTile(
+  shelf: string,
+  name: string,
+  meta: ExtraMeta,
+  params: URLSearchParams,
+  onExtra: EndingOptions['onExtra'],
+): HTMLDivElement {
+  const box = tile(shelf, name, 'tile--extra');
+  const open = extraTileButton(meta, copy.ending, `ending-pick-${shelf}-open`, true);
+  open.addEventListener('click', () => onExtra(meta.id, params, open));
+  box.append(el('h4', 'tile__title', meta.title), el('p', 'tile__blurb', meta.blurb), open);
   return box;
 }
 
@@ -151,7 +135,7 @@ export function setUpEnding(options: EndingOptions): Ending {
   /** Open a flight at its own address, starting it the way this one was started. */
   const fly = (next: MissionSummary, after: EndingAfter): void => {
     window.location.assign(
-      missionAddress(next.id, after === 'tour' && next.hasTour ? 'tour' : 'explore'),
+      missionAddress(next.id, { start: after === 'tour' && next.hasTour ? 'tour' : 'explore' }),
     );
   };
 
@@ -296,30 +280,6 @@ export function setUpEnding(options: EndingOptions): Ending {
 
       // Something to try and something to explore, each opened over the ending, on this flight's page. Only the
       // flight is passed, not the moment: the flight waits at its end, so the extra must not say it waits at liftoff.
-      const extraTile = (
-        shelf: string,
-        name: string,
-        meta: ExtraMeta,
-        params: URLSearchParams,
-      ): HTMLDivElement => {
-        const box = tile(shelf, name, 'tile--extra');
-        // A game says Play; an extra to look through says Open.
-        const game = meta.kind === 'hands-on';
-        const open = button('button tile__open');
-        open.setAttribute(
-          'aria-label',
-          game ? copy.ending.playExtra(meta.title) : copy.ending.openExtra(meta.title),
-        );
-        open.setAttribute('aria-haspopup', 'dialog');
-        open.setAttribute('data-testid', `ending-pick-${shelf}-open`);
-        open.append(
-          el('span', 'tile__open-label', game ? copy.ending.play : copy.ending.open),
-          icon('next', 'icon tile__chevron'),
-        );
-        open.addEventListener('click', () => onExtra(meta.id, params, open));
-        box.append(el('h4', 'tile__title', meta.title), el('p', 'tile__blurb', meta.blurb), open);
-        return box;
-      };
       const handsOn = handsOnPick(mission, extras);
       if (handsOn) {
         shelves.append(
@@ -328,6 +288,7 @@ export function setUpEnding(options: EndingOptions): Ending {
             copy.ending.handsOn,
             handsOn.extra,
             new URLSearchParams({ mission: mission.id }),
+            onExtra,
           ),
         );
       }
@@ -339,6 +300,7 @@ export function setUpEnding(options: EndingOptions): Ending {
             copy.ending.explore,
             explore,
             new URLSearchParams({ mission: mission.id }),
+            onExtra,
           ),
         );
 
