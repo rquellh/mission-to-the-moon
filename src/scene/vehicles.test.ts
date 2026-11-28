@@ -10,17 +10,26 @@
  *   (ShipModel.hatchOpen), and how a spacewalk's close-up is framed: alike
  *   from the hatch opening to its closing. Read from the real models of
  *   flights with spacewalks.
+ * - how parachutes come and go (chuteLook, what ShipModel.openChutes
+ *   draws): let go at splashdown, they fade out where they are and never
+ *   fly away. Drawn frame by frame on the real models of flights whose
+ *   vehicle file lets them go there.
  */
+import { Mesh, type Material, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bundle as apollo9 } from '../content/missions/apollo-9/index.ts';
+import { bundle as apollo11 } from '../content/missions/apollo-11/index.ts';
 import { bundle as apollo13 } from '../content/missions/apollo-13/index.ts';
+import { bundle as apollo14 } from '../content/missions/apollo-14/index.ts';
 import { bundle as apollo16 } from '../content/missions/apollo-16/index.ts';
 import type { MissionBundle } from '../content/missions/bundle.ts';
 import { bundle as gemini4 } from '../content/missions/gemini-4/index.ts';
+import { bundle as gemini6a } from '../content/missions/gemini-6a/index.ts';
 import { bundle as gemini12 } from '../content/missions/gemini-12/index.ts';
+import { elapsedToSeconds } from '../content/types.ts';
 import type { VehiclePart } from '../content/vehicle-types.ts';
-import { modelOf, shapeLabelled } from '../test/fleet.ts';
-import { partsDropped, type ShipModel } from './vehicles.ts';
+import { changeTime, modelOf, shapeLabelled } from '../test/fleet.ts';
+import { chuteLook, partsDropped, type PoseContext, type ShipModel } from './vehicles.ts';
 
 /** At these changes no part goes to another ship or stays on a surface. */
 const NOTHING_KEPT_ELSEWHERE: ReadonlySet<VehiclePart> = new Set<VehiclePart>();
@@ -143,5 +152,172 @@ describe('how a spacewalk is framed close up', () => {
     // Scott in Gumdrop's hatch is framed alike throughout; Schweickart on Spider's porch, on the far side of the stack, his own way.
     expect(framingOf(model, both)).toEqual(framingOf(model, hatch));
     expect(Math.abs(model.walkerSide(porch) - model.walkerSide(hatch))).toBeGreaterThan(1);
+  });
+});
+
+describe('how parachutes come and go', () => {
+  const levels = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+
+  it('lets go of a parachute at splashdown where it is: it fades out, and nothing rises or shrinks', () => {
+    const looks = levels.map((level) => chuteLook(level, 'let-go'));
+    const opacities = looks.map(({ opacity }) => opacity);
+
+    expect(looks.map(({ size }) => size)).toEqual(levels.map(() => 1));
+    expect(looks.map(({ rise }) => rise)).toEqual(levels.map(() => 0));
+    // Clear at the end of its fade, whole at its start, and less of it at each step on the way.
+    expect(opacities[0]).toBe(0);
+    expect(opacities[opacities.length - 1]).toBe(1);
+    expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
+  });
+
+  it('still grows a parachute out of the capsule as it opens, and floats a drogue up and away as the mains replace it', () => {
+    expect(chuteLook(0, 'opening')).toEqual({ size: 0.15, rise: 0, opacity: 1 });
+    expect(chuteLook(1, 'opening')).toEqual({ size: 1, rise: 0, opacity: 1 });
+    expect(chuteLook(0, 'replaced').rise).toBeGreaterThan(0);
+    expect(chuteLook(0, 'replaced').size).toBeLessThan(1);
+    expect(chuteLook(1, 'replaced')).toEqual({ size: 1, rise: 0, opacity: 1 });
+  });
+});
+
+/** The screen's frames: 30 a second. */
+const FRAME_SECONDS = 1 / 30;
+
+/** How a parachute part of a model is drawn on one frame: shown or not, its size and height against its own, and how opaque. */
+interface ChuteFrame {
+  /** Real seconds since the clock stopped. */
+  at: number;
+  shown: boolean;
+  size: number;
+  rise: number;
+  opacity: number;
+}
+
+/** Whether an object is drawn: it and everything it hangs from are shown. */
+function drawn(object: Object3D): boolean {
+  for (let node: Object3D | null = object; node; node = node.parent)
+    if (!node.visible) return false;
+  return true;
+}
+
+/**
+ * How a model's part by this name is drawn now (each of its shapes has its
+ * own, and only the shape drawn now shows), or undefined when none is drawn.
+ */
+function partDrawn(model: ShipModel, name: VehiclePart): Omit<ChuteFrame, 'at'> | undefined {
+  const found: Object3D[] = [];
+  model.root.traverse((child) => {
+    if (child.name === name && drawn(child)) found.push(child);
+  });
+  if (found.length > 1)
+    throw new Error(`${model.shipId} draws ${found.length} parts named ${name}`);
+  const node = found[0];
+  if (!node) return undefined;
+  const canopy = node.children.find((child): child is Mesh => child instanceof Mesh);
+  return {
+    shown: true,
+    size: node.scale.x / (node.userData['restScale'] as number),
+    rise: node.position.y - (node.userData['restY'] as number),
+    opacity: (canopy?.material as Material | undefined)?.opacity ?? Number.NaN,
+  };
+}
+
+/**
+ * Draw a craft's model frame by frame as a tour's trip arrives at a moment:
+ * the clock runs up to it over a few seconds and stops there, and the model
+ * goes on being drawn for two seconds with the clock still. What its
+ * parachute part `chute` looks like on each frame from the stop on.
+ */
+function chuteAtStop(
+  bundle: MissionBundle,
+  ship: string,
+  chute: VehiclePart,
+  stopAt: number,
+): ChuteFrame[] {
+  const model = modelOf(bundle, ship);
+  const pose = {
+    exists: true,
+    position: new Vector3(),
+    forward: new Vector3(0, -1, 0),
+    up: new Vector3(1, 0, 0),
+  };
+  const context = (time: number): PoseContext => ({
+    time,
+    storyTime: time / 60,
+    toStory: (seconds) => seconds / 60,
+    unitsPerPixel: 0.05,
+    sizeScale: 1,
+    maxPixels: Infinity,
+    maxReachPixels: Infinity,
+    dt: FRAME_SECONDS,
+    snap: false,
+    reducedMotion: false,
+    metersPerPixel: 0,
+    opacity: 1,
+    glow: 1,
+    focus: 0,
+  });
+  // Up to the stop, a minute of mission time a second.
+  for (let t = stopAt - 180; t < stopAt; t += 60 * FRAME_SECONDS) model.update(pose, context(t));
+  const frames: ChuteFrame[] = [];
+  for (let k = 0; k * FRAME_SECONDS <= 2; k += 1) {
+    model.update(pose, context(stopAt));
+    const at = k * FRAME_SECONDS;
+    frames.push({
+      at,
+      ...(partDrawn(model, chute) ?? { shown: false, size: 0, rise: 0, opacity: 0 }),
+    });
+  }
+  return frames;
+}
+
+describe('parachutes at splashdown', () => {
+  /** Flights whose vehicle file lets the parachutes go as the craft comes down, by the change that does it. */
+  const lettingGo = [
+    [
+      'Apollo 14',
+      apollo14,
+      'csm',
+      'main-parachutes',
+      'Splashdown; the parachutes are jettisoned (one tangled and was cut loose later)',
+    ],
+    ['Gemini 6A', gemini6a, 'gemini', 'gemini-main-parachute', 'Floating, parachute let go'],
+  ] as const;
+
+  it.each(lettingGo)(
+    '%s: the canopy fades out where it is over about a second once the clock has stopped, and never flies away',
+    (_name, bundle, ship, chute, label) => {
+      const frames = chuteAtStop(bundle, ship, chute, changeTime(bundle, label));
+      const shown = frames.filter((frame) => frame.shown);
+      const half = frames.find((frame) => frame.at >= 0.5);
+
+      // As the clock stops, the canopy is still there, whole.
+      expect(frames[0]).toMatchObject({ shown: true, size: 1, rise: 0 });
+      expect(frames[0]?.opacity).toBeGreaterThan(0.95);
+      // While it shows, it keeps its size and its place over the capsule.
+      expect(shown.map(({ size, rise }) => ({ size, rise }))).toEqual(
+        shown.map(() => ({ size: 1, rise: 0 })),
+      );
+      // It fades: about half gone half a second in, gone after about a second, and gone it stays.
+      expect(half).toMatchObject({ shown: true });
+      expect(half?.opacity).toBeGreaterThan(0.25);
+      expect(half?.opacity).toBeLessThan(0.75);
+      expect(shown.at(-1)?.at).toBeGreaterThan(0.8);
+      expect(shown.at(-1)?.at).toBeLessThan(1.1);
+      expect(frames.filter((frame) => frame.at > 1.1 && frame.shown)).toEqual([]);
+    },
+  );
+
+  it("keeps Apollo 11's canopy over the capsule at its splashdown, where its vehicle file lets go of nothing", () => {
+    const splashdown = apollo11.mission.events.find((event) => event.id === 'splashdown');
+    const frames = chuteAtStop(
+      apollo11,
+      'csm',
+      'main-parachutes',
+      elapsedToSeconds(splashdown!.elapsed),
+    );
+
+    expect(frames.filter((frame) => !frame.shown || frame.size !== 1 || frame.rise !== 0)).toEqual(
+      [],
+    );
   });
 });

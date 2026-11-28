@@ -101,6 +101,16 @@ const SIZE_SMOOTHING_SECONDS = 0.3;
 const CHUTE_OPEN_SECONDS = 0.5;
 /** How far (meters) a drogue let go drifts off as it goes. */
 const CHUTE_RELEASE_DRIFT = 8;
+/**
+ * Parachutes let go by a craft that has come down (a change that leaves it
+ * no parachute at all: the splashdown's) fade out where they are over this
+ * many seconds of real time; nothing rises or shrinks. They used to go the
+ * drogue's way, and at "Splashdown" the canopies lifted off the capsule as a
+ * separate piece, rising and shrinking for half a second (Apollo 14: from
+ * 90 by 99 pixels to 45 by 40), or went off the top of the screen in 0.3
+ * seconds on a phone (Gemini 6A).
+ */
+const CHUTE_LET_GO_SECONDS = 1;
 /** Bigger stacks look bigger, but much less than in proportion. */
 const SIZE_EXPONENT = 0.35;
 /** Reference length (meters) that gets SHIP_SIZE_PX: the command and service module. */
@@ -142,9 +152,11 @@ interface Kit {
   agenaDark: MeshStandardMaterial;
   cone: MeshStandardMaterial;
   shroudInside: MeshStandardMaterial;
+  /** The parachutes' canopies, theirs alone with `lines`, so they can fade out on their own (see CHUTE_LET_GO_SECONDS). */
   canopy: MeshStandardMaterial;
   dish: MeshStandardMaterial;
   fender: MeshStandardMaterial;
+  /** The parachutes' shroud lines. */
   lines: LineBasicMaterial;
   geometries: Map<string, BufferGeometry>;
 }
@@ -2232,6 +2244,37 @@ function dropShrink(done: number): number {
   return 1 - ease((done - 0.75) / 0.25);
 }
 
+/**
+ * How a parachute comes or goes: opening out of the capsule; let go as
+ * others replace it (a drogue as the mains open); or let go by a craft that
+ * has come down, with none to replace it (at splashdown).
+ */
+export type ChuteWay = 'opening' | 'replaced' | 'let-go';
+
+/** How a parachute is drawn as it comes or goes (see chuteLook). */
+export interface ChuteLook {
+  /** Its size, as a share of its own, about the apex where its lines meet the capsule. */
+  size: number;
+  /** How far it has drifted up off the capsule, in meters. */
+  rise: number;
+  /** How opaque it is, 0 to 1. */
+  opacity: number;
+}
+
+/**
+ * How a parachute is drawn `level` of the way out (0 to 1, eased): opening,
+ * it grows out of the capsule; replaced, it drifts up and shrinks away; let
+ * go by a craft that has come down, it stays as it is and fades out, and
+ * nothing rises or shrinks (see CHUTE_LET_GO_SECONDS).
+ */
+export function chuteLook(level: number, way: ChuteWay): ChuteLook {
+  const e = ease(level);
+  if (way === 'opening') return { size: 0.15 + 0.85 * e, rise: 0, opacity: 1 };
+  if (way === 'replaced')
+    return { size: 0.4 + 0.6 * e, rise: (1 - e) * CHUTE_RELEASE_DRIFT, opacity: 1 };
+  return { size: 1, rise: 0, opacity: e };
+}
+
 /** A change's parts that count toward the model's length. */
 function bodyParts(names: readonly string[]): string[] {
   return names.filter((name) => !NOT_BODY.has(name as VehiclePart));
@@ -2288,8 +2331,9 @@ export class ShipModel {
   private readonly lastSide = new Vector3(0, 0, 1);
   /** Reused list of parts falling away. */
   private readonly dropped: VehiclePart[] = [];
-  /** The whole model's materials, for fading it out. */
+  /** The whole model's materials, for fading it out; the parachutes' apart, as they also fade out on their own (see openChutes). */
   private readonly fader = new Fader();
+  private readonly chuteFader = new Fader();
   private readonly haloOpacity = 0.55;
   /** How far out the spacewalker is now, 0 to 1 (it fades in and out in real time). */
   private walkerLevel = 0;
@@ -2341,7 +2385,10 @@ export class ShipModel {
       }),
     );
     this.halo.renderOrder = -1;
-    for (const material of kitMaterials(kit)) this.fader.add(material);
+    for (const material of kitMaterials(kit)) {
+      const chute = material === kit.canopy || material === kit.lines;
+      (chute ? this.chuteFader : this.fader).add(material);
+    }
 
     const own = changes.filter((change) => change.ship === shipId);
     const stacks = new Map<Kind, Group>();
@@ -3173,18 +3220,26 @@ export class ShipModel {
   /**
    * Parachutes open over CHUTE_OPEN_SECONDS of real time, growing out from
    * the capsule's apex; a drogue let go (the mains replace it) drifts off and
-   * shrinks away. At once when the model was not drawn last frame, on a jump
-   * in time, and under reduced motion.
+   * shrinks away; parachutes let go by a craft that has come down, with none
+   * to replace them, fade out where they are (see chuteLook). At once when
+   * the model was not drawn last frame, on a jump in time, and under reduced
+   * motion.
    */
   private openChutes(shape: Shape, context: PoseContext, fresh: boolean): void {
     this.chutesMoving = false;
     const snap = fresh || context.snap || context.reducedMotion;
+    const way: ChuteWay = CHUTES.some((name) => shape.change.parts.includes(name))
+      ? 'replaced'
+      : 'let-go';
+    let opacity = 1;
     for (const name of CHUTES) {
       const node = shape.parts.get(name);
       if (!node) continue;
       const wanted = node.visible ? 1 : 0;
       let level = this.chuteLevels.get(name) ?? wanted;
-      const step = context.dt / CHUTE_OPEN_SECONDS;
+      const going = level > wanted;
+      const step =
+        context.dt / (going && way === 'let-go' ? CHUTE_LET_GO_SECONDS : CHUTE_OPEN_SECONDS);
       if (snap) level = wanted;
       else if (level < wanted) level = Math.min(wanted, level + step);
       else level = Math.max(wanted, level - step);
@@ -3193,15 +3248,16 @@ export class ShipModel {
       if (level >= 1 && wanted === 1) continue;
       node.visible = level > 0.01;
       if (!node.visible) continue;
-      const e = ease(level);
-      const opening = wanted === 1;
+      const look = chuteLook(level, wanted === 1 ? 'opening' : way);
       // Grown about the apex, where the lines meet, so it comes out of the capsule.
-      const size = opening ? 0.15 + 0.85 * e : 0.4 + 0.6 * e;
       const apex = (node.userData['apex'] as number | undefined) ?? 0;
       const rest = node.userData['restY'] as number;
-      node.scale.setScalar((node.userData['restScale'] as number) * size);
-      node.position.y = rest + apex * (1 - size) + (opening ? 0 : (1 - e) * CHUTE_RELEASE_DRIFT);
+      node.scale.setScalar((node.userData['restScale'] as number) * look.size);
+      node.position.y = rest + apex * (1 - look.size) + look.rise;
+      opacity = Math.min(opacity, look.opacity);
     }
+    // The parachutes' materials are theirs alone (see Kit.canopy), so they fade without the capsule.
+    this.chuteFader.set(this.fade * opacity);
   }
 
   /** The meters per CSS pixel the model was last drawn at. */

@@ -43,6 +43,11 @@ describe('dropsAtEvents', () => {
       expect(ids).not.toContain(id);
   });
 
+  it('leaves out parachutes let go at splashdown: the clock stops on the event, and they fade out there with it stopped (Apollo 8, Gemini 10 and 11)', () => {
+    for (const bundle of [apollo8, gemini10, gemini11])
+      expect(dropsOf(bundle)).not.toContain('splashdown');
+  });
+
   it("finds a lander's two stages let go in Earth orbit (Apollo 9)", () => {
     const ids = dropsOf(apollo9);
 
