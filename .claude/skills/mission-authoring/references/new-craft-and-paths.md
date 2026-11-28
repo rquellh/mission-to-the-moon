@@ -31,7 +31,7 @@ The simulator (`buildFlightPath` in `src/sim/build.ts`) turns each phase into a 
 - `startRelative` places a craft that was already in orbit when the plan begins, at a published distance ahead or behind another ship (Gemini 6A's view of Gemini 7).
 - `rendezvous` closes in on a target; end it when the craft arrives and follow it with `station` if the station keeping is a story of its own, so the scene draws the two apart.
 - A craft launched before the crew (Gemini 8's Agena) has negative times on the mission clock, `-001:40:59.262`. The mission clock still starts at the crew's liftoff; the flight path's `start` is the earliest ship's. Events may be negative too.
-- The scene draws two craft apart for a `station` phase, for a rendezvous after its `alongside` time with no docking, and just after undocking. It draws them as one when a `docked` phase holds. This is decided in `src/scene/stage.ts` from the phases, so no extra data is needed.
+- The scene draws two craft apart for a `station` phase, for a rendezvous after its `alongside` time, for the last 40 minutes at most of a rendezvous with no `alongside` time that ends in a docking at an event, and around a target's docking or undocking that the vehicle file draws (a Gemini and its Agena). It draws them as one when a `docked` phase holds. This is decided in `src/scene/stage.ts` from the phases and the vehicle file. A lander that undocks straight into an `orbit` is never drawn beside its ship, so give it a `station` phase after the undocking (Apollo 9, 12, 14, 15 and 17 needed one).
 
 ## Surfaces
 
