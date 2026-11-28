@@ -3,16 +3,20 @@
  * 11-15, 1966, with rendezvous and docking, three periods outside the
  * spacecraft, and a tether exercise.
  *
- * Every event time is copied from the Gemini Program Mission Report for
- * Gemini XII (MSC-G-R-67-1, January 1967), the canonical source for this
- * mission: elapsed times exactly as its Tables 4.2-I to 4.2-III ("Sequence
- * of Events") print the actual times. Moments those tables do not list come
- * from other sections of the same report, named in each citation. Where
- * another source gives a different value, the `discrepancy` field says what
- * it gives; we follow the mission report. No NASA or Internet Archive copy
- * of the report was found, so the source registry links to the scan of the
- * NASA report in the Virtual AGC project's library at ibiblio.org. Each
- * citation gives the report's printed page and then the scan's PDF page.
+ * Every event time but three is copied from the Gemini Program Mission
+ * Report for Gemini XII (MSC-G-R-67-1, January 1967), the canonical source
+ * for this mission: elapsed times exactly as its Tables 4.2-I to 4.2-III
+ * ("Sequence of Events") print the actual times. Moments those tables do not
+ * list come from other sections of the same report, named in each citation.
+ * The three others are moments of the spacewalks that the report does not
+ * time, Aldrin standing up in the hatch (19:30 and 66:08) and going outside
+ * (42:52), from Table D of the Gemini chronology's Appendix 1, as in
+ * vehicle.ts. Where another source gives a different value, the
+ * `discrepancy` field says what it gives; we follow the mission report. No
+ * NASA or Internet Archive copy of the report was found, so the source
+ * registry links to the scan of the NASA report in the Virtual AGC project's
+ * library at ibiblio.org. Each citation gives the report's printed page and
+ * then the scan's PDF page.
  *
  * Elapsed times are ground elapsed time (g.e.t.), counted from Gemini XII's
  * lift-off at 20:46:33.419 G.m.t. (Table 4.2-I). Where a source gives a time
@@ -52,6 +56,7 @@ import type { Citation, Mission, Photo } from '../../types.ts';
 /* ------------------------------------------------------------------ */
 
 const CHRONOLOGY_1966 = 'https://www.nasa.gov/history/SP-4002/p3b.htm';
+const CHRONOLOGY_TABLE_D = 'https://www.nasa.gov/history/SP-4002/app1d.htm';
 
 /** Printed pages of the mission report and the scan's PDF pages, for the pages cited here. */
 const PDF_PAGE = {
@@ -158,6 +163,15 @@ function recovery(time: string, row: string): Citation {
 /** An entry of Project Gemini: A Chronology, Part III (B), 1966. */
 function chronology(entry: string): Citation {
   return { source: 'gemini-chronology', locator: `Part III (B), ${entry}`, url: CHRONOLOGY_1966 };
+}
+
+/** A cell of Appendix 1, Table D of the Gemini chronology (extravehicular activity), a Gemini XII row, as vehicle.ts cites it. */
+function spacewalks(row: string, column: string): Citation {
+  return {
+    source: 'gemini-chronology',
+    locator: `Appendix 1, Table D (Extravehicular Activity on Gemini Missions), Gemini XII "${row}" row: ${column} (V, from voice transcriptions; given to the minute, seconds written as 00)`,
+    url: CHRONOLOGY_TABLE_D,
+  };
 }
 
 /** NASA's Gemini XII mission page. */
@@ -624,7 +638,9 @@ export const story: Mission = {
       id: 'standup-eva',
       title: 'Standing in the open hatch',
       chapter: 'outside',
-      elapsed: '019:29:00',
+      // When Table D has Aldrin standing, so the stop shows him in the hatch; the report has the
+      // hatch opening a minute earlier, at 19:29.
+      elapsed: '019:30:00',
       text: {
         short:
           "Aldrin opens his hatch and stands up on his seat, with the top half of his body out in space. He takes pictures of stars and gets ready for the next day's work.",
@@ -633,6 +649,7 @@ export const story: Mission = {
       citations: [
         SUMMARY('1-2'),
         ACTUAL_MISSION('4-2'),
+        spacewalks('Standup I', '"Crewman standing (hr:min)" 19:30'),
         CREW_EVA('7-2', '7-3'),
         report('Section 7.1.2.8.2, "Sequence of events"', '7-28'),
         titans(
@@ -689,7 +706,9 @@ export const story: Mission = {
       id: 'umbilical-eva',
       title: 'Working outside',
       chapter: 'outside',
-      elapsed: '042:48:26',
+      // When Table D has Aldrin outside, so the stop shows him out of the hatch; the hatch opened
+      // at 42:48:26 (section 4.1).
+      elapsed: '042:52:00',
       text: {
         short:
           'Aldrin climbs all the way out, tied to the spacecraft by a hose that brings him oxygen. He works on the Agena and at the back of Gemini 12, resting often, and never gets worn out.',
@@ -697,6 +716,7 @@ export const story: Mission = {
       },
       citations: [
         ACTUAL_MISSION('4-2'),
+        spacewalks('Umbilical', '"Crewman outside (hr:min)" 42:52'),
         SUMMARY('1-3'),
         CREW_EVA('7-3', '7-4'),
         report(
@@ -718,7 +738,7 @@ export const story: Mission = {
         fiftyFive('Paragraph on neutral buoyancy training at the McDonogh School pool'),
       ],
       discrepancy:
-        'NASA\'s caption for photo S66-62939 dates it November 12 and "the second day of the four-day mission", but also places Aldrin "at the Agena work station", which he reached only on this umbilical spacewalk, on November 13, the third day (section 7.1.1.4); we show it with this spacewalk.',
+        'NASA\'s caption for photo S66-62939 dates it November 12 and "the second day of the four-day mission", but also places Aldrin "at the Agena work station", which he reached only on this umbilical spacewalk, on November 13, the third day (section 7.1.1.4); we show it with this spacewalk. The mission report prints no time for Aldrin going outside, so this moment is placed at 42:52, when Table D of the Gemini chronology\'s Appendix 1 has him outside, a few minutes after the hatch opened at 42:48:26 (section 4.1).',
       photo: nasaPhoto(
         's66-62939',
         1600,
@@ -826,7 +846,9 @@ export const story: Mission = {
       id: 'last-standup',
       title: 'Standing in the hatch again',
       chapter: 'outside',
-      elapsed: '066:06:00',
+      // When Table D has Aldrin standing, so the stop shows him in the hatch; the hatch opening at
+      // 66:06 is told in the text.
+      elapsed: '066:08:00',
       text: {
         short:
           'On the fourth day, Aldrin opens the hatch and stands up one last time. He throws out gear the crew no longer needs and takes more pictures of the stars.',
@@ -837,6 +859,7 @@ export const story: Mission = {
           'Section 1.0, "Mission Summary": "At 66 hours 6 minutes, the hatch was opened for the extravehicular activity" (given to the minute; seconds written as 00)',
           '1-3',
         ),
+        spacewalks('Standup II', '"Crewman standing (hr:min)" 66:08'),
         report(
           'Section 4.1, "Actual Mission": preparation for the second standup EVA "became somewhat hurried. As a result of this, the crew requested and received permission to delay the EVA one revolution." and "The pilot jettisoned several pouches of excess equipment and waste."',
           '4-3',
@@ -853,7 +876,7 @@ export const story: Mission = {
         ),
       ],
       discrepancy:
-        'Section 7.1.1.4 of the mission report gives the hatch opening as 66 hours 8 minutes, and section 4.1 (page 4-3, PDF page 77) gives cabin depressurization at 66:05:55. We follow section 1.0, 66 hours 6 minutes.',
+        "Section 7.1.1.4 of the mission report gives the hatch opening as 66 hours 8 minutes, and section 4.1 (page 4-3, PDF page 77) gives cabin depressurization at 66:05:55. We follow section 1.0, 66 hours 6 minutes. This moment is placed at 66:08, when Table D of the Gemini chronology's Appendix 1 has Aldrin standing in the hatch.",
       view: 'spacecraft',
     },
     {
