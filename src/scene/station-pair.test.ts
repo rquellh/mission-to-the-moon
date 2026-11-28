@@ -27,6 +27,8 @@ import {
   outlineMeters,
   pairedRoundMoment,
   pairFace,
+  RELEASE_STORY_SECONDS,
+  releaseAfter,
   ridesPartner,
   turnedOnly,
   type ShapeHistory,
@@ -245,12 +247,31 @@ describe('pairedRoundMoment', () => {
     expect(pairedRoundMoment(false, 0)).toBe(true);
   });
 
-  it('keeps the two a pair while they let go after their last undocking', () => {
-    expect(pairedRoundMoment(true, 0.01)).toBe(true);
+  it('keeps the two a pair while they let go after their last undocking, and while the target goes over to its own place', () => {
+    expect(pairedRoundMoment(true, 0)).toBe(true);
+    expect(pairedRoundMoment(true, 0.99)).toBe(true);
   });
 
   it('draws a target let go after its last moment from its own place (Gemini 11 letting the Agena go ahead)', () => {
-    expect(pairedRoundMoment(true, 0)).toBe(false);
+    expect(pairedRoundMoment(true, 1)).toBe(false);
+  });
+});
+
+describe('releaseAfter', () => {
+  it('leaves the target as it was until the two have let go (a stop resting meanwhile, Gemini 10 "Letting go")', () => {
+    expect(releaseAfter(-0.5)).toBe(0);
+    expect(releaseAfter(0)).toBe(0);
+  });
+
+  it('goes over in small steps, and is done by RELEASE_STORY_SECONDS', () => {
+    const steps = Array.from({ length: 21 }, (_, i) =>
+      releaseAfter((i / 20) * RELEASE_STORY_SECONDS),
+    );
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
+      expect(steps[i]! - steps[i - 1]!).toBeLessThan(0.1);
+    }
+    expect(releaseAfter(RELEASE_STORY_SECONDS)).toBe(1);
   });
 });
 

@@ -135,6 +135,7 @@ import {
   outlineMeters,
   pairedRoundMoment,
   pairFace,
+  releaseAfter,
   ridesPartner,
 } from './station-pair';
 import { chooseTextureTier, loadStageTextures, type TextureTier } from './textures';
@@ -880,6 +881,13 @@ interface PairNow {
   readonly since: number;
   /** Station keeping that the mover arrives at on its own (see StationSpan.arrives), still forming. */
   readonly arriving: boolean;
+  /**
+   * A docking or undocking with every moment of the two past, once they have
+   * let go after the last one: how far the target has gone over to being
+   * drawn as a craft in no pair, 0 to 1 (see releaseAfter), so it is not cut
+   * off as the pair ends. 0 for any other pair.
+   */
+  readonly release: number;
 }
 
 /** A docking or an undocking of a target ship with the main ship. */
@@ -4950,9 +4958,13 @@ export class Stage implements Director {
               storyApart,
             );
         }
-        // Let go after their last moment, the two are no longer a pair (see pairedRoundMoment).
+        // Let go after their last moment, the target goes over to its own place, and then the two
+        // are no longer a pair (see releaseAfter, pairedRoundMoment).
         const over = pairing.moments.every((m) => m.time <= t);
-        if (!pairedRoundMoment(over, arranged)) continue;
+        const release = over
+          ? releaseAfter(storyApart - PAIR_CLOSE_STORY_SECONDS - PAIR_ARRANGE_STORY_SECONDS)
+          : 0;
+        if (!pairedRoundMoment(over, release)) continue;
         const closing = smoothstepBetween(0, PAIR_CLOSE_STORY_SECONDS, storyApart);
         consider(
           {
@@ -4965,6 +4977,7 @@ export class Stage implements Director {
             shapesAt: t,
             since: Infinity,
             arriving: false,
+            release,
           },
           meters,
         );
@@ -5036,6 +5049,7 @@ export class Stage implements Director {
           shapesAt: span.closes ? Math.min(t, span.to - 1e-3) : t,
           since: this.player.story.toElapsed(from - PAIR_ARRANGE_STORY_SECONDS),
           arriving: span.arrives && story < from,
+          release: 0,
         },
         meters,
       );
@@ -5502,7 +5516,9 @@ export class Stage implements Director {
     const pair = this.pairNow();
     // In the ship view, how much of each ship other than the followed one is drawn at its own
     // place rather than in its pair with another. One of a pair is a model. Two keeping station
-    // fade between the two as the pair forms or lets go, so the model does not turn into a dot at once.
+    // fade between the two as the pair forms or lets go, so the model does not turn into a dot at
+    // once, and so does a target going over to its own place after its last undocking (see
+    // PairNow.release).
     const ownShare = (ship: ShipState): number => {
       if (
         this.viewNow !== 'spacecraft' ||
@@ -5512,7 +5528,7 @@ export class Stage implements Director {
       )
         return 0;
       const inPair = pair !== null && (pair.anchor === ship || pair.mover === ship);
-      return 1 - (inPair ? (pair.moment ? 1 : pair.arranged) : 0);
+      return 1 - (inPair ? (pair.moment ? 1 - pair.release : pair.arranged) : 0);
     };
     // In the ship view, how far each ship is a dot rather than a model (see COMPANION_MODEL_M).
     const companion = (ship: ShipState): number => {
@@ -5529,7 +5545,7 @@ export class Stage implements Director {
         ? this.outlineHides(
             ship,
             tanHalf,
-            pair !== null && (pair.anchor === ship || pair.mover === ship),
+            pair !== null && pair.release <= 0 && (pair.anchor === ship || pair.mover === ship),
           )
         : 0;
     // How opaque each model is drawn for all that: its share in a pair, and as a model at its own place.
@@ -5661,7 +5677,10 @@ export class Stage implements Director {
         const drawn = this.drawnPose;
         if (pair.moment) {
           // Where it will be docked, plus a little room.
-          const minPixels = Math.abs(pair.moment.contact) / anchorScale + pair.gapPixels;
+          // Going over to its own place after the last moment, less of it as it goes, to none:
+          // from its place beside the anchor to its own (see PairNow.release).
+          const minPixels =
+            (Math.abs(pair.moment.contact) / anchorScale + pair.gapPixels) * (1 - pair.release);
           this.dockDirection.copy(anchor.forward).multiplyScalar(pair.moment.contact >= 0 ? 1 : -1);
           this.besideAnchor(
             anchor,
