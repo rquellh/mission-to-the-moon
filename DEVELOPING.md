@@ -60,6 +60,7 @@ There are three layers, each owning different things, so nothing is tested twice
 ```sh
 npm test                  # content, flight, and interface tests, once (Vitest)
 npm run test:watch        # the same, re-run as files change
+npm run test:coverage     # the same, once, with a report of the lines the tests reach
 npm run test:e2e          # browser tests against the dev server (Playwright)
 npm run test:e2e:preview  # build, then browser tests against the built site
 npm run test:e2e:ui       # Playwright's window for stepping through a test
@@ -69,6 +70,8 @@ npm run test:e2e:codegen  # Playwright's recorder, opened on the dev server at h
 ```
 
 The browser tests drive the Google Chrome already installed on the machine, so there is no browser to download. They start the site themselves.
+
+`npm run test:coverage` prints a summary and writes the full report to `coverage/index.html`. It counts the Vitest tests only. The 3D scene (`src/scene/`) and `src/main.ts` score low there on purpose: the browser tests own them, and their runs are not counted. A low number anywhere else is a gap.
 
 Three skills in `.claude/skills/` say how tests are planned and written here: `test-planning` (which layer owns what), `vitest-testing`, and `e2e-testing`. Plan first, then write.
 

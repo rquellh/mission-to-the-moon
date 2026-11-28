@@ -3,6 +3,9 @@ dist/
 assets-src/
 .DS_Store
 
+# Vitest: the coverage report (npm run test:coverage)
+coverage/
+
 # Playwright: the report and the traces of failed tests
 tests/e2e/report/
 tests/e2e/results/
