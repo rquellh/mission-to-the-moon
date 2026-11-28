@@ -27,6 +27,39 @@ const SAME_MOMENT_SECONDS = 1;
 /** An event and a change of shape this close, in seconds, are at one time. */
 const SAME_TIME_SECONDS = 1e-6;
 
+/** Mission seconds of a cited moment. */
+function timeOf(at: { readonly value: ElapsedTime }): number {
+  return elapsedToSeconds(at.value);
+}
+
+/** The change of shape of `ship` last before the `k`th change, if it has one. */
+function changeBefore(
+  vehicle: readonly VehicleChange[],
+  k: number,
+  ship: string,
+): VehicleChange | undefined {
+  for (let i = k - 1; i >= 0; i -= 1) {
+    const earlier = vehicle[i];
+    if (earlier?.ship === ship) return earlier;
+  }
+  return undefined;
+}
+
+/** True when a ship other than `ship` is made of `part` within SAME_MOMENT_SECONDS of `time`. */
+function takenByAnother(
+  vehicle: readonly VehicleChange[],
+  ship: string,
+  part: VehiclePart,
+  time: number,
+): boolean {
+  return vehicle.some(
+    (other) =>
+      other.ship !== ship &&
+      other.parts.includes(part) &&
+      Math.abs(timeOf(other.at) - time) <= SAME_MOMENT_SECONDS,
+  );
+}
+
 /**
  * The mission seconds of each event at which a ship lets go of a part that
  * falls away (see FALLING_PARTS): one it was made of before its change of
@@ -40,27 +73,18 @@ export function dropsAtEvents(
   eventTimes: readonly number[],
 ): number[] {
   const { vehicle, leftBehind } = bundle;
-  const timeOf = (at: { readonly value: ElapsedTime }): number => elapsedToSeconds(at.value);
   const drops: number[] = [];
   vehicle.forEach((change, k) => {
     const time = timeOf(change.at);
     if (!eventTimes.some((event) => Math.abs(event - time) < SAME_TIME_SECONDS)) return;
-    const before = vehicle
-      .slice(0, k)
-      .reverse()
-      .find((earlier) => earlier.ship === change.ship);
+    const before = changeBefore(vehicle, k, change.ship);
     if (!before) return;
     const letGo = before.parts.filter(
       (part) =>
         FALLING_PARTS.has(part) &&
         !change.parts.includes(part) &&
         !swappedInPlace(part, change.parts) &&
-        !vehicle.some(
-          (other) =>
-            other.ship !== change.ship &&
-            other.parts.includes(part) &&
-            Math.abs(timeOf(other.at) - time) <= SAME_MOMENT_SECONDS,
-        ) &&
+        !takenByAnother(vehicle, change.ship, part, time) &&
         !leftBehind.some(
           (item) =>
             item.ship === change.ship &&
@@ -126,7 +150,6 @@ export function turnsAtEvents(
   partings: readonly Pick<Parting, 'start'>[],
 ): number[] {
   const { vehicle } = bundle;
-  const timeOf = (at: { readonly value: ElapsedTime }): number => elapsedToSeconds(at.value);
   const near = (times: readonly number[], time: number): boolean =>
     times.some((other) => Math.abs(other - time) < SAME_TIME_SECONDS);
   const partingTimes = partings.map(({ start }) => start);
@@ -134,10 +157,7 @@ export function turnsAtEvents(
   vehicle.forEach((change, k) => {
     const time = timeOf(change.at);
     if (!near(eventTimes, time) || near(partingTimes, time)) return;
-    const before = vehicle
-      .slice(0, k)
-      .reverse()
-      .find((earlier) => earlier.ship === change.ship);
+    const before = changeBefore(vehicle, k, change.ship);
     if (!before) return;
     const was = facingOf(before);
     const now = facingOf(change);
@@ -146,14 +166,7 @@ export function turnsAtEvents(
       before.layout === 'docked' &&
       change.layout === 'alone' &&
       before.parts.some(
-        (part) =>
-          !change.parts.includes(part) &&
-          vehicle.some(
-            (other) =>
-              other.ship !== change.ship &&
-              other.parts.includes(part) &&
-              Math.abs(timeOf(other.at) - time) <= SAME_MOMENT_SECONDS,
-          ),
+        (part) => !change.parts.includes(part) && takenByAnother(vehicle, change.ship, part, time),
       );
     if ((turnsRound || leaves) && !turns.includes(time)) turns.push(time);
   });

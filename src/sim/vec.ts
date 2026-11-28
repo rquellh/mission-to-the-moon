@@ -77,10 +77,6 @@ export function length(a: Readonly<Vec3>): number {
   return Math.hypot(a[0], a[1], a[2]);
 }
 
-export function distance(a: Readonly<Vec3>, b: Readonly<Vec3>): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
 export function normalize(out: Vec3, a: Readonly<Vec3>): Vec3 {
   const len = length(a);
   if (len === 0) return set(out, 0, 0, 0);
@@ -168,12 +164,6 @@ export function smoothstep(u: number): number {
 export function smoothstepBetween(edge0: number, edge1: number, x: number): number {
   const u = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return u * u * (3 - 2 * u);
-}
-
-/** Derivative of smoothstep with respect to u. */
-export function smoothstepSlope(u: number): number {
-  if (u <= 0 || u >= 1) return 0;
-  return 6 * u * (1 - u);
 }
 
 export function clamp(x: number, lo: number, hi: number): number {

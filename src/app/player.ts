@@ -60,20 +60,34 @@ export interface TripProgress {
  * and hurries in between.
  */
 export function tripShape(elapsed: number, seconds: number, storySeconds: number): TripProgress {
-  if (!(seconds > 0)) return { share: 1, pace: 0 };
-  const squeezed = squeezedShape(elapsed, seconds, storySeconds);
-  if (squeezed) return squeezed;
+  return shapeOf(seconds, storySeconds, hurryOf(seconds, storySeconds))(elapsed);
+}
+
+/**
+ * tripShape for one trip of `seconds` real seconds over `storySeconds` of
+ * story, worked out once, as a function of the real seconds elapsed. `hurry`
+ * is the trip's hurried pace, or null when it is not squeezed (see hurryOf).
+ */
+function shapeOf(
+  seconds: number,
+  storySeconds: number,
+  hurry: number | null,
+): (elapsed: number) => TripProgress {
+  if (!(seconds > 0)) return () => ({ share: 1, pace: 0 });
+  if (hurry !== null) return squeezedShape(seconds, storySeconds, hurry);
   // One pace between the two eases, as fast as the trip needs.
-  const u = Math.min(1, Math.max(0, elapsed / seconds));
   const ramp = Math.min(0.5, TRIP_EASE_SECONDS / seconds);
   // The top speed, in trips per unit of u, that makes the whole trip come to exactly 1.
   const top = 1 / (1 - ramp);
   const rampShare = (x: number): number =>
     top * (x / 2 - (ramp / (2 * Math.PI)) * Math.sin((Math.PI * x) / ramp));
   const rampSlope = (x: number): number => (top * (1 - Math.cos((Math.PI * x) / ramp))) / 2;
-  if (u < ramp) return { share: rampShare(u), pace: rampSlope(u) / seconds };
-  if (u > 1 - ramp) return { share: 1 - rampShare(1 - u), pace: rampSlope(1 - u) / seconds };
-  return { share: top * (ramp / 2 + (u - ramp)), pace: top / seconds };
+  return (elapsed) => {
+    const u = Math.min(1, Math.max(0, elapsed / seconds));
+    if (u < ramp) return { share: rampShare(u), pace: rampSlope(u) / seconds };
+    if (u > 1 - ramp) return { share: 1 - rampShare(1 - u), pace: rampSlope(1 - u) / seconds };
+    return { share: top * (ramp / 2 + (u - ramp)), pace: top / seconds };
+  };
 }
 
 /** A stretch of a trip, in real seconds, over which the pace (story seconds per real second) goes from one value to another along half a cosine wave, or holds when the two are equal. */
@@ -85,40 +99,38 @@ interface PaceStretch {
 
 /** True when a trip of `seconds` real seconds covering `storySeconds` of story is squeezed: normal speed at each end and a hurry between (see TRIP_DEPART_SECONDS). */
 export function tripHurries(seconds: number, storySeconds: number): boolean {
-  return squeezedShape(0, seconds, storySeconds) !== null;
+  return hurryOf(seconds, storySeconds) !== null;
 }
 
 /**
- * tripShape for a squeezed trip, or null when the trip is not squeezed or is
- * too short for normal speed at both ends with room to hurry between. It
- * then takes the one-pace shape.
+ * tripShape for a squeezed trip whose hurried pace is `hurry` (see hurryOf),
+ * with its run of pace stretches laid out once.
  */
 function squeezedShape(
-  elapsed: number,
   seconds: number,
   storySeconds: number,
-): TripProgress | null {
-  const hurry = hurryOf(seconds, storySeconds);
-  if (hurry === null) return null;
+  hurry: number,
+): (elapsed: number) => TripProgress {
   const hurryEase = TRIP_HURRY_EASE_SECONDS;
   const hurrying = seconds - TRIP_DEPART_SECONDS - TRIP_ARRIVE_SECONDS - hurryEase;
-  const { covered, pace } = walk(
-    [
-      ...DEPARTURE,
-      { seconds: hurryEase, from: 1, to: hurry },
-      { seconds: hurrying - hurryEase, from: hurry, to: hurry },
-      { seconds: hurryEase, from: hurry, to: 1 },
-      ...ARRIVAL,
-    ],
-    Math.min(seconds, Math.max(0, elapsed)),
-  );
-  return { share: Math.min(1, covered / storySeconds), pace: pace / storySeconds };
+  const stretches: readonly PaceStretch[] = [
+    ...DEPARTURE,
+    { seconds: hurryEase, from: 1, to: hurry },
+    { seconds: hurrying - hurryEase, from: hurry, to: hurry },
+    { seconds: hurryEase, from: hurry, to: 1 },
+    ...ARRIVAL,
+  ];
+  return (elapsed) => {
+    const { covered, pace } = walk(stretches, Math.min(seconds, Math.max(0, elapsed)));
+    return { share: Math.min(1, covered / storySeconds), pace: pace / storySeconds };
+  };
 }
 
 /**
  * The hurried pace of a squeezed trip of `seconds` real seconds over
  * `storySeconds` of story (story seconds per real second), or null when it
- * is not squeezed (see squeezedShape).
+ * is not squeezed, or is too short for normal speed at both ends with room
+ * to hurry between: it then takes the one-pace shape (see tripShape).
  */
 function hurryOf(seconds: number, storySeconds: number): number | null {
   if (!(storySeconds > seconds)) return null;
@@ -288,16 +300,16 @@ export function planTrip(story: StoryMap, from: number, to: number, seconds: num
 
 function makePlan(story: StoryMap, from: number, to: number, seconds: number): TripPlan {
   const span = Math.abs(to - from);
+  const hurry = hurryOf(seconds, span);
   const usual: TripPlan = {
     seconds,
-    hurries: tripHurries(seconds, span),
+    hurries: hurry !== null,
     limited: false,
     over: 1,
     finalRun: Math.min(seconds, TRIP_ARRIVE_SECONDS),
-    at: (elapsed) => tripShape(elapsed, seconds, span),
+    at: shapeOf(seconds, span, hurry),
   };
   const limit = story.hurryLimit;
-  const hurry = hurryOf(seconds, span);
   if (!limit || hurry === null) return usual;
   const direction = to >= from ? 1 : -1;
   const limitAt = (covered: number): number => limit(from + direction * covered);

@@ -39,7 +39,7 @@ import {
 } from '../content/physical-constants.ts';
 import { elapsedToSeconds } from '../content/types.ts';
 import type { SkySample } from './types.ts';
-import { DEG, rotateX, rotateY, set, vec3, wrapPi, type Vec3 } from './vec.ts';
+import { DEG, rotateX, rotateY, set, vec3, type Vec3 } from './vec.ts';
 
 /** The Moon's mean motion around Earth, radians per second (sidereal). */
 export const MOON_RATE = (2 * Math.PI) / (MOON_SIDEREAL_PERIOD_DAYS * 86_400);
@@ -103,14 +103,6 @@ export function moonFixedDirection(latitude: number, longitude: number, out: Vec
   return set(out, -c * Math.cos(longitude), Math.sin(latitude), c * Math.sin(longitude));
 }
 
-/** Inverse of moonFixedDirection. */
-export function moonFixedLatLon(v: Readonly<Vec3>): GroundPoint {
-  return {
-    latitude: Math.atan2(v[1], Math.hypot(v[0], v[2])),
-    longitude: Math.atan2(v[2], -v[0]),
-  };
-}
-
 function circularMean(angles: number[]): number {
   let s = 0;
   let c = 0;
@@ -133,8 +125,6 @@ export interface SkyFit {
   spin0: number;
   /** Sun longitude at mission time 0, radians. */
   sunLongitude0: number;
-  /** Largest difference between the model and the samples, radians. */
-  residuals: { moonLongitude: number; subLunarLongitude: number; sunLongitude: number };
 }
 
 /**
@@ -159,25 +149,7 @@ export function fitSky(samples: readonly SkySample[]): SkyFit {
   const sunLongitude0 = circularMean(
     samples.map((s, i) => s.sunEclipticLongitude.value * DEG - SUN_RATE * times[i]!),
   );
-  const residuals = { moonLongitude: 0, subLunarLongitude: 0, sunLongitude: 0 };
-  samples.forEach((s, i) => {
-    const t = times[i]!;
-    const lambda = moonLongitude0 + MOON_RATE * t;
-    const subLunar = rightAscensionOnEcliptic(lambda) - (spin0 + EARTH_SPIN_RATE * t);
-    residuals.moonLongitude = Math.max(
-      residuals.moonLongitude,
-      Math.abs(wrapPi(lambda - s.moonEclipticLongitude.value * DEG)),
-    );
-    residuals.subLunarLongitude = Math.max(
-      residuals.subLunarLongitude,
-      Math.abs(wrapPi(subLunar - s.subLunarLongitude.value * DEG)),
-    );
-    residuals.sunLongitude = Math.max(
-      residuals.sunLongitude,
-      Math.abs(wrapPi(sunLongitude0 + SUN_RATE * t - s.sunEclipticLongitude.value * DEG)),
-    );
-  });
-  return { moonLongitude0, spin0, sunLongitude0, residuals };
+  return { moonLongitude0, spin0, sunLongitude0 };
 }
 
 /** The sky for one mission: orientation of Earth, place of Moon and Sun. */

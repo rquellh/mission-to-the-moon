@@ -16,12 +16,8 @@ import type { FlightPath, Phase, Polyline, ShipTrack } from './types.ts';
 export interface StoryTimeOptions {
   /** Story length of a vanishingly short interval, seconds. Default 2. */
   minSeconds?: number;
-  /** Story length of an interval of `longInterval` or more, seconds. Default 14. */
+  /** Story length of an interval of LONG_INTERVAL_SECONDS or more, seconds. Default 14. */
   maxSeconds?: number;
-  /** Mission interval that gets the full `maxSeconds`, seconds. Default 3 days. */
-  longInterval?: number;
-  /** Mission interval where the growth turns from linear to logarithmic, seconds. Default 60. */
-  knee?: number;
   /**
    * Whether the clock keeps its craft calm: eases a fast stretch into and out
    * of its ends (see EASE_GENTLE_PACE), keeps a swing round a body to its
@@ -71,14 +67,18 @@ export interface StoryTime {
   hurryLimit(storySeconds: number): number;
 }
 
+/** Mission interval that gets the full `maxSeconds`, seconds: 3 days. */
+const LONG_INTERVAL_SECONDS = 3 * 86_400;
+/** Mission interval where the growth turns from linear to logarithmic, seconds. */
+const KNEE_SECONDS = 60;
+
 /** Story length of one mission interval, seconds. */
 export function storyIntervalLength(interval: number, options: StoryTimeOptions = {}): number {
   const min = options.minSeconds ?? 2;
   const max = options.maxSeconds ?? 14;
-  const long = options.longInterval ?? 3 * 86_400;
-  const knee = options.knee ?? 60;
   if (interval <= 0) return 0;
-  const grow = Math.log1p(interval / knee) / Math.log1p(long / knee);
+  const grow =
+    Math.log1p(interval / KNEE_SECONDS) / Math.log1p(LONG_INTERVAL_SECONDS / KNEE_SECONDS);
   return Math.min(max, min + (max - min) * grow);
 }
 
