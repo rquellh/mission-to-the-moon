@@ -349,19 +349,36 @@ const RETURN_VIEW_SECONDS = 0.6;
  * close they run beside the craft as near-copies of the lap it is on. So
  * in each stay in orbit (the whole path of a flight that stays in Earth
  * orbit; a Moon flight's parking orbit and its stay at the Moon) only the
- * lap through the craft is drawn: bright behind it and dim ahead, both
- * fading out a little under half a lap away, so the two halves meet softly
- * across the orbit from it. Laps older than that, and laps still to come
- * (a first, longer orbit before the burn that rounds it out, too), are not
- * drawn. Revolutions are counted along the path itself, so the fading
- * follows the real period of the orbit flown, and as the clock moves it
- * moves with it: nothing appears or goes at once. Before a stay its first
- * lap shows; after it, its last.
+ * lap through the craft is drawn: bright behind it and a little less ahead
+ * (see lapAheadShown in path-fade.ts), both fading out a little under half
+ * a lap away, so the two halves meet softly across the orbit from it and
+ * read as one loop with the craft on it. Laps older than that, and laps
+ * still to come (a first, longer orbit before the burn that rounds it out,
+ * too), are not drawn. Revolutions are counted along the path itself, so
+ * the fading follows the real period of the orbit flown, and as the clock
+ * moves it moves with it: nothing appears or goes at once. Before a stay
+ * its first lap shows; after it, its last.
  */
 const ORBIT_FADE = {
   future: [0.35, 0.6],
   past: [0.4, 0.65, 0],
   gone: [0.6, 0.65],
+} as const;
+/**
+ * The journey view draws the whole flight as a small figure, where the laps
+ * of a stay lie a pixel or two apart and nothing comes close to the craft,
+ * so there the trace stays as bright as it was before the one-lap rule (see
+ * JourneyFade in path-lines.ts): every lap flown in the last `laps` at full
+ * strength, and a stay's first lap, where the way in joins it; ahead, one
+ * lap, dim. Apollo 11's thirty lunar laps lie in one band, but the seventy
+ * of Apollo 15 to 17, all drawn, fill the Moon's disc. With it the way in to
+ * an orbit is not dimmed, the lines near a body left earlier do not fade on
+ * the way home (see showReturns), and a stay's laps stay drawn under its
+ * fast-forward ring, so the path flown is bright all along.
+ */
+const JOURNEY_ORBIT_FADE = {
+  future: [0.4, 1.0],
+  laps: 10,
 } as const;
 /** A path is low over a body, for its stays in orbit, within this many of the body's radii of its center (see orbitStays). */
 const ORBIT_STAY_RADII = 1.6;
@@ -510,10 +527,15 @@ const CALM_MOVE_MAX_MS = 6000;
 const CALM_SAMPLES = 48;
 /** The steady view: this many degrees off the orbit's axis, toward the ship, when the camera gives no direction to look from. */
 const FAST_FORWARD_TILT_DEG = 52;
-/** A ring's width in CSS pixels, its opacity, and how far its craft's color is lightened toward white. */
+/**
+ * A ring's width in CSS pixels (solid across about a path line's width, see
+ * createOrbitRing) and its opacity. It is drawn in its craft's own color and
+ * as boldly as the lap of the line it stands in for, so the trace carries on
+ * through a time-lapse: drawn lighter and thinner, nearly white, it read as
+ * a different, faint thing, and over the Moon was barely seen.
+ */
 const FAST_FORWARD_RING_PX = 4;
-const RING_OPACITY = 0.9;
-const RING_LIGHTEN = 0.35;
+const RING_OPACITY = 1;
 /** Points along a ring. */
 const RING_POINTS = 192;
 /**
@@ -1845,7 +1867,8 @@ export class Stage implements Director {
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
-      const fade: PathFade | null = runs.length > 0 ? { ...ORBIT_FADE, revolutions, runs } : null;
+      const fade: PathFade | null =
+        runs.length > 0 ? { ...ORBIT_FADE, whole: JOURNEY_ORBIT_FADE, revolutions, runs } : null;
       const line = createPathLine(
         polyline,
         ship.color,
@@ -1860,11 +1883,9 @@ export class Stage implements Director {
       this.lines.push(line);
       this.scene.add(line.mesh);
     });
-    // Each ship's fast-forward ring, in its color, lightened.
-    const white = new Color(0xffffff);
+    // Each ship's fast-forward ring, in its line's color.
     this.ships.forEach((ship, i) => {
-      const ring = createOrbitRing(0xffffff, FAST_FORWARD_RING_PX, RING_POINTS);
-      ring.setColor(new Color(ship.color).lerp(white, RING_LIGHTEN));
+      const ring = createOrbitRing(ship.color, FAST_FORWARD_RING_PX, RING_POINTS);
       ring.mesh.renderOrder = 2 + this.ships.length + i;
       ring.setResolution(this.cssWidth, this.cssHeight);
       this.scene.add(ring.mesh);
@@ -4699,7 +4720,9 @@ export class Stage implements Director {
 
   /**
    * Ease how much of the return fade the lines show toward the view's (none
-   * in the journey view, see RETURN_GONE_RADII). Returns true while it moves.
+   * in the journey view, see RETURN_GONE_RADII), and with it how far they
+   * are drawn as the journey view's figure of the whole flight (see
+   * JOURNEY_ORBIT_FADE and PathLine.setWhole). Returns true while it moves.
    */
   private showReturns(dt: number): boolean {
     const wanted = this.viewNow === 'journey' ? 0 : 1;
@@ -4710,8 +4733,11 @@ export class Stage implements Director {
         ? Math.min(wanted, this.returnShown + step)
         : Math.max(wanted, this.returnShown - step);
     const shown = smoothstepBetween(0, 1, this.returnShown);
-    for (let i = 0; i < this.lines.length; i += 1)
-      (this.lines[i] as PathLine).setReturnShown(shown);
+    for (let i = 0; i < this.lines.length; i += 1) {
+      const line = this.lines[i] as PathLine;
+      line.setReturnShown(shown);
+      line.setWhole(1 - shown);
+    }
     return true;
   }
 

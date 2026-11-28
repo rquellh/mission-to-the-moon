@@ -13,6 +13,7 @@ import type {
   ShaderMaterial,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { WHOLE_EDGE_REVOLUTIONS } from './path-fade.ts';
 import { createPathLine, PART_SEGMENTS, type PathFade } from './path-lines.ts';
 
 const SAMPLES = 641;
@@ -35,6 +36,7 @@ const FADE: PathFade = {
   future: [0.25, 0.5],
   past: [0.25, 0.75, 0],
   gone: [0.5, 1],
+  whole: { future: [0.4, 1], laps: 10 },
   revolutions: Float64Array.from({ length: SAMPLES }, (_, i) => i / 16),
   runs: [[0, SAMPLES - 1]],
 };
@@ -124,6 +126,29 @@ describe('a line drawn in parts', () => {
     expect(drawn()).toEqual([4, 5]);
   });
 
+  it("draws the parts holding the journey view's laps: the first, and the last 10", () => {
+    const { line, drawn } = lineOf();
+    line.setTime(320 * SECONDS_APART);
+
+    line.setWhole(1);
+    const journey = drawn();
+    line.setWhole(0);
+
+    // The first lap is segments 0 to 15; from 9.97 laps back (segment 159) to a lap ahead (335).
+    expect(journey).toEqual([0, 2, 3, 4, 5]);
+    expect(drawn()).toEqual([4, 5]);
+  });
+
+  it("keeps the journey view's laps under the fast-forward ring", () => {
+    const { line, drawn } = lineOf();
+    line.setTime(320 * SECONDS_APART);
+    line.setWhole(1);
+
+    line.setLapShown(0);
+
+    expect(drawn()).toEqual([0, 2, 3, 4, 5]);
+  });
+
   it('hides the whole line once it fades out, and shows it again', () => {
     const { line } = lineOf();
 
@@ -176,6 +201,9 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
       'uGoneFade',
       'uRunNow',
       'uLapShown',
+      'uWhole',
+      'uWholeFutureFade',
+      'uWholeLaps',
     ];
     const dimOrPlace = [
       'diffuse',
@@ -184,6 +212,8 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
       'uMix',
       'uNow',
       'uFutureOpacity',
+      'uLapAhead',
+      'uLapAheadOpacity',
       'uWay',
       'uWayOpacity',
       'uReturn',
@@ -198,14 +228,29 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
 
   it.each([
     'if (vSample > uHidden[i].x && vSample < uHidden[i].y) discard;',
-    'float alpha = (vSample <= uNow ? 1.0 : uFutureOpacity) * uOpacity;',
+    // Never more than 1, so it only dims.
+    'float shown = vSample <= uNow ? 1.0 : uFutureOpacity;',
+    'shown = mix(shown, uLapAheadOpacity, uLapAhead * (1.0 - uWhole) * taper);',
+    'float alpha = uOpacity;',
     'float ahead = vRev - clamp(uRevNow, bounds.x, bounds.y);',
-    'alpha *= 1.0 - smoothstep(uFutureFade.x, uFutureFade.y, ahead);',
-    'alpha *= mix(1.0, uPastFade.z, smoothstep(uPastFade.x, uPastFade.y, -ahead));',
-    'alpha *= 1.0 - smoothstep(uGoneFade.x, uGoneFade.y, -ahead);',
-    'if (abs(vRun - uRunNow) < 0.5) alpha *= uLapShown;',
+    'alpha *= mix(loops(ahead), wholeLoops(ahead, vRev - bounds.x), uWhole);',
+    // Up close.
+    'if (ahead > 0.0) return 1.0 - smoothstep(uFutureFade.x, uFutureFade.y, ahead);',
+    'return mix(1.0, uPastFade.z, smoothstep(uPastFade.x, uPastFade.y, -ahead)) * (1.0 - smoothstep(uGoneFade.x, uGoneFade.y, -ahead));',
+    // The journey view.
+    'if (ahead > 0.0) return 1.0 - smoothstep(uWholeFutureFade.x, uWholeFutureFade.y, ahead);',
+    'if (into < 1.0) return 1.0;',
+    'return 1.0 - smoothstep(uWholeLaps, uWholeLaps + WHOLE_EDGE, -ahead);',
+    // The stay the line is lit up to, under its ring.
+    'if (abs(vRun - uRunNow) < 0.5) {',
+    'alpha *= mix(uLapShown, 1.0, uWhole);',
+    'alpha *= shown;',
     'if (alpha < 0.01) discard;',
   ])('still fades with %s', (statement) => {
     expect(shader).toContain(statement);
+  });
+
+  it('ends the journey view’s laps behind where segmentsDrawn takes them to end', () => {
+    expect(Number(material.defines.WHOLE_EDGE)).toBe(WHOLE_EDGE_REVOLUTIONS);
   });
 });

@@ -4,7 +4,7 @@
  * are stays in orbit, faded lap by lap (orbitStays; the fading itself is
  * PathFade in path-lines.ts, its distances ORBIT_FADE in stage.ts), which
  * one the craft is in (stayAt), how dim the way in to it is drawn
- * (wayDimming), how
+ * (wayDimming), how bright the lap ahead of the craft (lapAheadShown), how
  * to read a value of the path at a point between two samples
  * (sampleIndexAt, valueAtIndex), and which parts of a line the fade leaves
  * with nothing to show, so they are not drawn at all (segmentsDrawn).
@@ -104,6 +104,42 @@ export function wayDimming(
   );
   const back = smoothstepBetween(0, WAY_BACK_REVOLUTIONS, now - end);
   return { before: first, dim: into * (1 - back) };
+}
+
+/**
+ * Up close, the lap through the craft is bright behind it and dim ahead, as
+ * the rest of the path is, and the dim half read as no orbit at all: a
+ * bright tail behind the craft and a faint line ahead. So in the views up
+ * close the lap ahead, in the stay in orbit the craft is in, is drawn
+ * brighter than the rest of the path still to come (PATH_LAP_AHEAD_OPACITY in
+ * config.ts), and the two halves make one loop round the body with the craft
+ * on it. It comes in over the first LAP_AHEAD_IN_REVOLUTIONS of a lap into
+ * the stay, so it does not brighten in a frame as the craft arrives, and is
+ * in by the time the craft is in orbit: on Apollo 11 the stay round Earth
+ * begins at liftoff and the craft is 0.07 of a lap into it as it reaches
+ * orbit, and 0.13 into the stay at the Moon as it fires into orbit. Along
+ * the path it tapers into the way out, dim, over the last
+ * LAP_AHEAD_TAPER_REVOLUTIONS of a lap before the stay's end (in the line's
+ * shader), so no line steps from bright to dim at a point.
+ */
+export const LAP_AHEAD_IN_REVOLUTIONS = 0.06;
+export const LAP_AHEAD_TAPER_REVOLUTIONS = 0.15;
+
+/**
+ * How far the brighter lap ahead is in (0 to 1) with the craft at a
+ * fractional sample index (see LAP_AHEAD_IN_REVOLUTIONS): none outside a
+ * stay in orbit. `revolutions` are those flown at each sample.
+ */
+export function lapAheadShown(
+  stays: ReadonlyArray<readonly [number, number]>,
+  revolutions: ArrayLike<number>,
+  index: number,
+): number {
+  const k = stayAt(stays, index);
+  if (k < 0) return 0;
+  const first = (stays[k] as readonly [number, number])[0];
+  const into = valueAtIndex(revolutions, index) - valueAtIndex(revolutions, first);
+  return smoothstepBetween(0, LAP_AHEAD_IN_REVOLUTIONS, into);
 }
 
 /**
@@ -240,6 +276,9 @@ export const HIDDEN_ALPHA = 0.005;
  */
 export const DRAWN_MARGIN_SEGMENTS = 4;
 
+/** In the journey view, the laps flown before JourneyFade's `laps` go over this much of a lap: nearly at once (see path-lines.ts). */
+export const WHOLE_EDGE_REVOLUTIONS = 0.03;
+
 /** A pair of values, as a shader's vec2 (three's Vector2 is one). */
 interface Pair {
   readonly x: number;
@@ -270,6 +309,11 @@ export interface FadeInForce {
   readonly gone: Pair;
   /** How much the stay the line is lit up to shows under its fast-forward ring (uLapShown). */
   readonly lapShown: number;
+  /** How far the line is drawn as the journey view's figure of the whole flight, 0 to 1 (uWhole). */
+  readonly whole: number;
+  /** The journey view's fade ahead (uWholeFutureFade) and the laps it keeps behind (uWholeLaps; see JourneyFade in path-lines.ts). */
+  readonly wholeFuture: Pair;
+  readonly wholeLaps: number;
   /** The whole line's opacity (uOpacity). */
   readonly opacity: number;
   /** Stretches of fractional sample index another ship's line draws, (x, y) each; unused ones lie before the path (uHidden). */
@@ -283,11 +327,17 @@ export interface FadeInForce {
  * (path-lines.ts) and must be changed with it: what it leaves out is
  *
  * - the whole line, faded below HIDDEN_ALPHA;
- * - in a stay in orbit, laps more than `future.y` revolutions ahead of now,
- *   and more than `gone.y` behind (or `past.y`, when the laps behind dim to
- *   nothing), now held to the stay's ends, as the shader counts;
+ * - in a stay in orbit, up close, laps more than `future.y` revolutions
+ *   ahead of now, and more than `gone.y` behind (or `past.y`, when the laps
+ *   behind dim to nothing), now held to the stay's ends, as the shader
+ *   counts;
+ * - in the journey view's figure of the whole flight (`whole`), laps more
+ *   than `wholeFuture.y` ahead and more than `wholeLaps` and
+ *   WHOLE_EDGE_REVOLUTIONS behind, but for the stay's first lap; while the
+ *   line is between the two, what either can show is drawn;
  * - the stay the line is lit up to while its fast-forward ring stands for
- *   it, faded below HIDDEN_ALPHA (see setLapShown);
+ *   it, faded below HIDDEN_ALPHA (see setLapShown), up close: the journey
+ *   view keeps it under the ring;
  * - a stretch another ship's line draws.
  *
  * The rest of what the shader does only dims, or (the return fade) hides by
@@ -310,8 +360,7 @@ export function segmentsDrawn(
     if (start > end) return;
     if (next < start) drawn.push([next, start - 1]);
     next = Math.max(next, end + 1);
-    const shown = lapsDrawn(fade, k, start, end, margin);
-    if (shown) drawn.push(shown);
+    drawn.push(...lapsDrawn(fade, k, start, end, margin));
   });
   if (next <= last) drawn.push([next, last]);
   // The shader throws away a pixel strictly inside a hidden stretch, so a
@@ -326,9 +375,16 @@ export function segmentsDrawn(
 
 /**
  * The segments of stay `k` (segments `start` to `end`) that can show
- * anything, or null for none: a segment runs from revolutions[i] to
- * revolutions[i + 1], and shows only where some of that lies within the
- * fade's reach of now (see segmentsDrawn).
+ * anything, as ranges in order (none for none): a segment runs from
+ * revolutions[i] to revolutions[i + 1], and shows only where some of that
+ * lies within the reach of now of a fade that can show (see segmentsDrawn).
+ * The shader draws the stay at
+ *
+ *   opacity * mix(lapShown, 1, whole) * mix(upClose, journey, whole)
+ *
+ * at most (lapShown only in the stay the line is lit up to), each of
+ * upClose and journey at most 1: so where each of its two terms is under
+ * HIDDEN_ALPHA, the pixel is under twice that, and thrown away.
  */
 function lapsDrawn(
   fade: FadeInForce,
@@ -336,19 +392,31 @@ function lapsDrawn(
   start: number,
   end: number,
   margin: number,
-): [number, number] | null {
-  if (k === fade.stayNow && fade.lapShown * fade.opacity < HIDDEN_ALPHA) return null;
+): Array<[number, number]> {
+  const underRing = k === fade.stayNow ? fade.lapShown + (1 - fade.lapShown) * fade.whole : 1;
+  const most = fade.opacity * underRing;
+  if (most < HIDDEN_ALPHA) return [];
   const bound = fade.bounds[k];
-  if (!bound) return [start, end];
+  if (!bound) return [[start, end]];
   const now = Math.min(Math.max(fade.revolutionsNow, bound.x), bound.y);
-  const ahead = fade.future.y;
-  const behind = fade.past.z < HIDDEN_ALPHA ? Math.min(fade.past.y, fade.gone.y) : fade.gone.y;
-  // The first segment whose end is less than `behind` back, and the last whose start is less than `ahead` on.
-  const firstShown = firstAbove(fade.revolutions, now - behind, start + 1, end + 1) - 1;
-  const lastShown = firstAtLeast(fade.revolutions, now + ahead, start, end) - 1;
-  const from = Math.max(start, firstShown - margin);
-  const to = Math.min(end, lastShown + margin);
-  return from <= to ? [from, to] : null;
+  const out: Array<[number, number]> = [];
+  /** The segments from the first whose end is more than `from` to the last whose start is less than `to`, in revolutions. */
+  const reach = (from: number, to: number): void => {
+    const first = firstAbove(fade.revolutions, from, start + 1, end + 1) - 1 - margin;
+    const lastShown = firstAtLeast(fade.revolutions, to, start, end) - 1 + margin;
+    const range: [number, number] = [Math.max(start, first), Math.min(end, lastShown)];
+    if (range[0] <= range[1]) out.push(range);
+  };
+  if (most * (1 - fade.whole) >= HIDDEN_ALPHA) {
+    const behind = fade.past.z < HIDDEN_ALPHA ? Math.min(fade.past.y, fade.gone.y) : fade.gone.y;
+    reach(now - behind, now + fade.future.y);
+  }
+  if (most * fade.whole >= HIDDEN_ALPHA) {
+    // The stay's first lap, where the way in joins it, then the laps flown lately.
+    reach(-Infinity, bound.x + 1);
+    reach(now - fade.wholeLaps - WHOLE_EDGE_REVOLUTIONS, now + fade.wholeFuture.y);
+  }
+  return joined(out.sort((a, b) => a[0] - b[0]));
 }
 
 /** The first index from `from` to `to` whose value is above `value` (to + 1 for none), in a never-decreasing array. */

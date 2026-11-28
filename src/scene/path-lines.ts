@@ -15,8 +15,15 @@ import {
   Vector3,
 } from 'three';
 import type { Polyline } from '../sim';
-import { PATH_FUTURE_OPACITY, PATH_WAY_OPACITY, PATH_WIDTH_PX } from './config';
 import {
+  PATH_FUTURE_OPACITY,
+  PATH_LAP_AHEAD_OPACITY,
+  PATH_WAY_OPACITY,
+  PATH_WIDTH_PX,
+} from './config';
+import {
+  LAP_AHEAD_TAPER_REVOLUTIONS,
+  lapAheadShown,
   MAX_ORBIT_STAYS,
   partsDrawn,
   sampleIndexAt,
@@ -24,6 +31,7 @@ import {
   stayAt,
   valueAtIndex,
   wayDimming,
+  WHOLE_EDGE_REVOLUTIONS,
 } from './path-fade';
 
 /**
@@ -141,8 +149,13 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uFutureFade;
   uniform vec3 uPastFade;
   uniform vec2 uGoneFade;
+  uniform vec2 uWholeFutureFade;
+  uniform float uWholeLaps;
+  uniform float uWhole;
   uniform float uRunNow;
   uniform float uLapShown;
+  uniform float uLapAhead;
+  uniform float uLapAheadOpacity;
   uniform vec2 uWay;
   uniform float uWayOpacity;
   uniform float uMix;
@@ -157,6 +170,22 @@ const fragmentShader = /* glsl */ `
   varying float vRev;
   varying float vRun;
   varying vec3 vPlace;
+
+  // How much of a stretch that goes around and around is drawn this many
+  // revolutions ahead of now (negative behind), up close: see PathFade.
+  float loops(float ahead) {
+    if (ahead > 0.0) return 1.0 - smoothstep(uFutureFade.x, uFutureFade.y, ahead);
+    return mix(1.0, uPastFade.z, smoothstep(uPastFade.x, uPastFade.y, -ahead)) *
+      (1.0 - smoothstep(uGoneFade.x, uGoneFade.y, -ahead));
+  }
+
+  // The same in the journey view (see JourneyFade), with the craft this many revolutions into the
+  // stretch: every lap flown lately at full strength, and the stretch's first lap.
+  float wholeLoops(float ahead, float into) {
+    if (ahead > 0.0) return 1.0 - smoothstep(uWholeFutureFade.x, uWholeFutureFade.y, ahead);
+    if (into < 1.0) return 1.0;
+    return 1.0 - smoothstep(uWholeLaps, uWholeLaps + WHOLE_EDGE, -ahead);
+  }
 
   // Which parts of the line can show anything at all is worked out from the
   // same values by segmentsDrawn (path-fade.ts), and the rest are not drawn:
@@ -176,9 +205,12 @@ const fragmentShader = /* glsl */ `
       if (a * a + b * b > 1.0) discard;
     }
 
-    float alpha = (vSample <= uNow ? 1.0 : uFutureOpacity) * uOpacity;
-    // The way in to the stay in orbit now is in, dim while the craft goes round (see wayDimming).
-    if (vSample < uWay.x) alpha *= mix(1.0, uWayOpacity, uWay.y);
+    // Flown at full strength, still to come dim.
+    float shown = vSample <= uNow ? 1.0 : uFutureOpacity;
+    float alpha = uOpacity;
+    // The way in to the stay in orbit now is in, dim while the craft goes round (see wayDimming);
+    // the journey view's figure of the whole flight keeps it (see setWhole).
+    if (vSample < uWay.x) alpha *= mix(1.0, uWayOpacity, uWay.y * (1.0 - uWhole));
     // Back near a body it left earlier, what the craft drew near it before goes, by its distance
     // from the body, so no line ends with a hard end (see returnStarts in path-fade.ts).
     if (vSample < uReturn.x) {
@@ -186,27 +218,36 @@ const fragmentShader = /* glsl */ `
       alpha *= mix(1.0, smoothstep(uReturnFade.x, uReturnFade.y, radii), uReturn.y);
     }
     // In a stretch that goes around and around, loops still to come fade
-    // out, and older ones dim and then go (see PathFade). Counted in
-    // revolutions from now, held to the stretch's ends.
+    // out, and older ones dim and then go (see PathFade): up close only the
+    // lap through the craft, in the journey view the laps flown lately.
+    // Counted in revolutions from now, held to the stretch's ends.
     if (vRun > -0.5) {
       vec2 bounds = uRunBounds[int(vRun + 0.5)];
       float ahead = vRev - clamp(uRevNow, bounds.x, bounds.y);
-      if (ahead > 0.0) {
-        alpha *= 1.0 - smoothstep(uFutureFade.x, uFutureFade.y, ahead);
-      } else {
-        alpha *= mix(1.0, uPastFade.z, smoothstep(uPastFade.x, uPastFade.y, -ahead));
-        alpha *= 1.0 - smoothstep(uGoneFade.x, uGoneFade.y, -ahead);
+      alpha *= mix(loops(ahead), wholeLoops(ahead, vRev - bounds.x), uWhole);
+      if (abs(vRun - uRunNow) < 0.5) {
+        // Up close, the lap ahead is brighter than the rest still to come, tapering into the way
+        // out near the stretch's end (see lapAheadShown in path-fade.ts).
+        if (vSample > uNow) {
+          float taper = 1.0 - smoothstep(bounds.y - LAP_AHEAD_TAPER, bounds.y, vRev);
+          shown = mix(shown, uLapAheadOpacity, uLapAhead * (1.0 - uWhole) * taper);
+        }
+        // Up close, the stretch now is in gives way to its fast-forward ring (see setLapShown).
+        alpha *= mix(uLapShown, 1.0, uWhole);
       }
-      // The stretch now is in gives way to its fast-forward ring (see setLapShown).
-      if (abs(vRun - uRunNow) < 0.5) alpha *= uLapShown;
     }
+    alpha *= shown;
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(diffuse, alpha);
     #include <colorspace_fragment>
   }
 `;
 
-/** The bright ring drawn for an orbit while many revolutions pass in a moment: even, with soft edges. */
+/**
+ * The ring drawn for an orbit while many revolutions pass in a moment: even,
+ * solid across RING_CORE of its width, about a path line's width at the
+ * width stage.ts gives it, with soft edges.
+ */
 const ringFragmentShader = /* glsl */ `
   #include <common>
   #include <logdepthbuf_pars_fragment>
@@ -223,7 +264,7 @@ const ringFragmentShader = /* glsl */ `
       float b = vUv.y > 0.0 ? vUv.y - 1.0 : vUv.y + 1.0;
       if (a * a + b * b > 1.0) discard;
     }
-    float alpha = uOpacity * (1.0 - smoothstep(0.35, 1.0, abs(vUv.x)));
+    float alpha = uOpacity * (1.0 - smoothstep(RING_CORE, 1.0, abs(vUv.x)));
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(diffuse, alpha);
     #include <colorspace_fragment>
@@ -233,6 +274,8 @@ const ringFragmentShader = /* glsl */ `
 /** Most stretches one line can leave out, and most stretches that fade loop by loop. */
 const MAX_HIDDEN = 4;
 const MAX_RUNS = MAX_ORBIT_STAYS;
+/** The share of a ring's width drawn solid; it softens from there to its edges. */
+const RING_CORE = 0.6;
 
 /**
  * Segments in each part of a line (see segmentsDrawn in path-fade.ts). A lap
@@ -250,6 +293,21 @@ const QUAD_UVS = [-1, 2, 1, 2, -1, 1, 1, 1, -1, -1, 1, -1, -1, -2, 1, -2];
 const QUAD_INDEX = [0, 2, 1, 2, 3, 1, 2, 4, 3, 4, 5, 3, 4, 6, 5, 6, 7, 5];
 
 /**
+ * How the journey view draws a stay in orbit (see setWhole), in
+ * revolutions from now as PathFade counts them: the part still to come
+ * fades out between `future[0]` and `future[1]` revolutions ahead; every lap
+ * flown in the last `laps` revolutions is drawn at full strength and older
+ * ones are not, except the stay's first lap, where the way in joins it.
+ * Nothing flown dims with age: the line draws each pixel once, oldest first
+ * (see the stencil test above), so a dimmed old lap lying a pixel from a
+ * newer one wins over it, and the band of laps round a body goes dark.
+ */
+export interface JourneyFade {
+  future: readonly [number, number];
+  laps: number;
+}
+
+/**
  * How a path is kept readable where it goes around and around (each stay
  * in orbit, see orbitStays in path-fade.ts). Distances are in revolutions of the
  * orbit being flown, counted from now: in each faded stretch the part still
@@ -258,12 +316,14 @@ const QUAD_INDEX = [0, 2, 1, 2, 3, 1, 2, 4, 3, 4, 5, 3, 4, 6, 5, 6, 7, 5];
  * and `past[1]` revolutions ago, and is gone between `gone[0]` and
  * `gone[1]` revolutions ago, so old loops never pile up. Outside the
  * stretches, nothing fades. When now is outside a stretch, it counts from
- * the stretch's nearer end.
+ * the stretch's nearer end. That is up close; `whole` is the journey
+ * view's (see JourneyFade).
  */
 export interface PathFade {
   future: readonly [number, number];
   past: readonly [number, number, number];
   gone: readonly [number, number];
+  whole: JourneyFade;
   /** Revolutions flown at each sample, from the path's start (never decreasing). */
   revolutions: Float64Array;
   /** The faded stretches, as sample index ranges [first, last] (at most MAX_ORBIT_STAYS). */
@@ -313,11 +373,23 @@ export interface PathLine {
   /**
    * Fade the stay in orbit the line is lit up to (0 hidden, 1 shown): while
    * a fast-forward ring stands for the orbit, it is the one ring drawn there
-   * (see the fast-forward block in stage.ts).
+   * (see the fast-forward block in stage.ts). Not in the journey view (see
+   * setWhole), where the laps of a stay lie under the ring within a pixel or
+   * two, as one band: there the trace stays as it was, the ring on it.
    */
   setLapShown(shown: number): void;
   /** How much the return fade shows (0 none, 1 all; see PathReturns): none in a view of the whole flight. */
   setReturnShown(shown: number): void;
+  /**
+   * How much the line is drawn as the journey view's figure of the whole
+   * flight (1) rather than as the views up close draw it (0): the path
+   * flown at full strength all along, the way in to an orbit not dimmed,
+   * and the laps of each stay in orbit flown lately (see JourneyFade) where
+   * up close only the lap through the craft shows, with the lap ahead
+   * brighter (see lapAheadShown in path-fade.ts). The return fade has its
+   * own setting.
+   */
+  setWhole(whole: number): void;
   setResolution(width: number, height: number): void;
   dispose(): void;
 }
@@ -394,8 +466,15 @@ export function createPathLine(
       uFutureFade: { value: new Vector2(fade?.future[0] ?? 0, fade?.future[1] ?? 1) },
       uPastFade: { value: new Vector3(fade?.past[0] ?? 0, fade?.past[1] ?? 1, fade?.past[2] ?? 1) },
       uGoneFade: { value: new Vector2(fade?.gone[0] ?? 1e6, fade?.gone[1] ?? 2e6) },
+      uWholeFutureFade: {
+        value: new Vector2(fade?.whole.future[0] ?? 0, fade?.whole.future[1] ?? 1),
+      },
+      uWholeLaps: { value: fade?.whole.laps ?? 1e6 },
+      uWhole: { value: 0 },
       uRunNow: { value: -1 },
       uLapShown: { value: 1 },
+      uLapAhead: { value: 0 },
+      uLapAheadOpacity: { value: PATH_LAP_AHEAD_OPACITY },
       uWay: { value: new Vector2(0, 0) },
       uWayOpacity: { value: PATH_WAY_OPACITY },
       uReturn: { value: new Vector2(-1, 0) },
@@ -404,7 +483,12 @@ export function createPathLine(
       uReturnRadius: { value: 1 },
       uReturnFade: { value: new Vector2(returns?.fade[0] ?? 0, returns?.fade[1] ?? 1) },
     },
-    defines: { MAX_HIDDEN, MAX_RUNS },
+    defines: {
+      MAX_HIDDEN,
+      MAX_RUNS,
+      LAP_AHEAD_TAPER: LAP_AHEAD_TAPER_REVOLUTIONS.toFixed(3),
+      WHOLE_EDGE: WHOLE_EDGE_REVOLUTIONS.toFixed(3),
+    },
     vertexShader,
     fragmentShader,
     transparent: true,
@@ -461,6 +545,10 @@ export function createPathLine(
     uGoneFade: { value: Vector2 };
     uRunNow: { value: number };
     uLapShown: { value: number };
+    uLapAhead: { value: number };
+    uWhole: { value: number };
+    uWholeFutureFade: { value: Vector2 };
+    uWholeLaps: { value: number };
     uWay: { value: Vector2 };
     uReturn: { value: Vector2 };
     uReturnReadable: { value: Vector3 };
@@ -502,6 +590,9 @@ export function createPathLine(
       past: uniforms.uPastFade.value,
       gone: uniforms.uGoneFade.value,
       lapShown: uniforms.uLapShown.value,
+      whole: uniforms.uWhole.value,
+      wholeFuture: uniforms.uWholeFutureFade.value,
+      wholeLaps: uniforms.uWholeLaps.value,
       opacity: uniforms.uOpacity.value,
       hidden: uniforms.uHidden.value,
     });
@@ -516,6 +607,7 @@ export function createPathLine(
     uniforms.uRunNow.value = stayAt(runs, index);
     const way = wayDimming(runs, revolutions, index);
     uniforms.uWay.value.set(way.before, way.dim);
+    uniforms.uLapAhead.value = lapAheadShown(runs, revolutions, index);
     returnTo(index);
     showParts();
   };
@@ -542,6 +634,11 @@ export function createPathLine(
       if (shown === returnShown) return;
       returnShown = shown;
       returnTo(lastIndex);
+    },
+    setWhole(whole) {
+      if (whole === uniforms.uWhole.value) return;
+      uniforms.uWhole.value = whole;
+      showParts();
     },
     setMix(mix) {
       uniforms.uMix.value = mix;
@@ -600,6 +697,7 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
       uMix: { value: 0 },
       uOpacity: { value: 0 },
     },
+    defines: { RING_CORE: RING_CORE.toFixed(2) },
     vertexShader,
     fragmentShader: ringFragmentShader,
     transparent: true,

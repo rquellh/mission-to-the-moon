@@ -10,6 +10,8 @@ import {
   DRAWN_MARGIN_SEGMENTS,
   type FadeInForce,
   HIDDEN_ALPHA,
+  LAP_AHEAD_IN_REVOLUTIONS,
+  lapAheadShown,
   MAX_ORBIT_STAYS,
   ORBIT_STAY_REVOLUTIONS,
   orbitStays,
@@ -139,6 +141,41 @@ describe('wayDimming', () => {
   });
 });
 
+describe('lapAheadShown', () => {
+  // A parking orbit round Earth (samples 0 to 14), the coast, and a stay at the Moon (19 to 318).
+  const flight = path([1.5, true], [0.4, false], [30, true], [0.4, false]);
+  const stays = orbitStays(flight.revolutions, flight.low);
+
+  it('leaves the line ahead dim on the coast between two stays, and after the last', () => {
+    expect(lapAheadShown(stays, flight.revolutions, 16.5)).toBe(0);
+    expect(lapAheadShown(stays, flight.revolutions, 321)).toBe(0);
+  });
+
+  it('brightens the lap ahead as the craft arrives in orbit, not at once', () => {
+    expect(lapAheadShown(stays, flight.revolutions, 19)).toBe(0);
+    const partway = lapAheadShown(stays, flight.revolutions, 19 + LAP_AHEAD_IN_REVOLUTIONS * 5);
+    expect(partway).toBeGreaterThan(0.2);
+    expect(partway).toBeLessThan(0.8);
+    expect(lapAheadShown(stays, flight.revolutions, 19 + LAP_AHEAD_IN_REVOLUTIONS * 10)).toBe(1);
+  });
+
+  it('keeps the lap ahead bright all through a stay, the first one too', () => {
+    expect(lapAheadShown(stays, flight.revolutions, 200)).toBe(1);
+    expect(lapAheadShown(stays, flight.revolutions, 318)).toBe(1);
+    expect(lapAheadShown(stays, flight.revolutions, 12)).toBe(1);
+  });
+
+  it('changes little from one step to the next as the craft arrives', () => {
+    // Steps of a thousandth of a lap.
+    let last = lapAheadShown(stays, flight.revolutions, 18);
+    for (let index = 18; index <= 21; index += 0.01) {
+      const now = lapAheadShown(stays, flight.revolutions, index);
+      expect(Math.abs(now - last)).toBeLessThan(0.05);
+      last = now;
+    }
+  });
+});
+
 describe('reading a path between its samples', () => {
   const times = [0, 10, 30];
 
@@ -241,6 +278,8 @@ describe('segmentsDrawn', () => {
     past: { x: 0.25, y: 0.75, z: 0 },
     gone: { x: 0.5, y: 1 },
   };
+  /** The journey view's figure of the whole flight: a lap ahead, and the last 3 laps behind (see JourneyFade). */
+  const JOURNEY = { wholeFuture: { x: 0.4, y: 1 }, wholeLaps: 3 };
   /** No hidden stretch: an unused slot lies before the path, as in the line's shader. */
   const UNUSED = { x: -2, y: -2 };
 
@@ -268,6 +307,8 @@ describe('segmentsDrawn', () => {
       stayNow: stayAt(stays, index),
       ...FADE,
       lapShown: 1,
+      whole: 0,
+      ...JOURNEY,
       opacity: 1,
       hidden: [UNUSED],
       ...changes,
@@ -383,6 +424,63 @@ describe('segmentsDrawn', () => {
       expect(drawn.filter(([first]) => first >= 81 && first <= 240)).toEqual(at);
     },
   );
+
+  it('in the journey view, draws the first lap of each stay and the laps flown lately', () => {
+    // At the Moon, 10 laps along: the whole parking orbit (its first lap, and its 2 laps all
+    // within the last 3.03 of its end), the way out, and at the Moon its first lap (5.0625 to
+    // 6.0625 laps, segments 81 to 96) and from 6.97 laps (segment 111) to a lap ahead (11 laps,
+    // segment 175), then the way home.
+    expect(segmentsDrawn(litTo(moonFlight, MOON_STAYS, 160, { whole: 1 }), 0)).toEqual([
+      [0, 96],
+      [111, 175],
+      [241, 299],
+    ]);
+  });
+
+  it('in the journey view, keeps the stay under its fast-forward ring', () => {
+    const underRing = litTo(moonFlight, MOON_STAYS, 160, { whole: 1, lapShown: 0 });
+
+    expect(segmentsDrawn(underRing, 0)).toEqual(segmentsDrawn({ ...underRing, lapShown: 1 }, 0));
+  });
+
+  /** What each view draws of the Moon flight 10 laps along (see the tests above). */
+  const UP_CLOSE = [
+    [20, 80],
+    [148, 167],
+    [241, 299],
+  ];
+  const JOURNEY_VIEW = [
+    [0, 96],
+    [111, 175],
+    [241, 299],
+  ];
+  it.each([
+    ['all of the way up close', 0, UP_CLOSE],
+    ['all but a little of the way up close', HIDDEN_ALPHA * 0.99, UP_CLOSE],
+    // The journey view's laps hold those up close.
+    ['a little of the way to the journey view', HIDDEN_ALPHA * 1.01, JOURNEY_VIEW],
+    ['half of the way', 0.5, JOURNEY_VIEW],
+    ['all but a little of the way', 1 - HIDDEN_ALPHA * 1.01, JOURNEY_VIEW],
+    ['all of the way to the journey view', 1, JOURNEY_VIEW],
+  ] as Array<[string, number, Array<[number, number]>]>)(
+    'between the views, draws what either can show: %s',
+    (_name, whole, drawn) => {
+      expect(segmentsDrawn(litTo(moonFlight, MOON_STAYS, 160, { whole }), 0)).toEqual(drawn);
+    },
+  );
+
+  it('between the views, leaves out the stay under its ring once neither can show it', () => {
+    // Half way, the stay under its ring shows at half strength, either way.
+    const half = litTo(moonFlight, MOON_STAYS, 160, { whole: 0.5, lapShown: 0 });
+    // Nearly all the way up close, the journey view's share is too faint to show.
+    const nearly = litTo(moonFlight, MOON_STAYS, 160, { whole: HIDDEN_ALPHA * 0.99, lapShown: 0 });
+
+    expect(segmentsDrawn(half, 0)).toEqual(JOURNEY_VIEW);
+    expect(segmentsDrawn(nearly, 0)).toEqual([
+      [20, 80],
+      [241, 299],
+    ]);
+  });
 
   it('leaves out a stretch another ship draws, but for the segments partly outside it', () => {
     // Segment 100 runs from sample 100, before the stretch starts at 100.5; segment 140 ends past 140.25.
