@@ -40,7 +40,6 @@
   --safe-right: max(var(--gutter), env(safe-area-inset-right));
   --safe-bottom: max(14px, env(safe-area-inset-bottom));
   --safe-left: max(var(--gutter), env(safe-area-inset-left));
-  --panel-width: clamp(320px, 30vw, 420px);
 
   color-scheme: dark;
 }
@@ -4142,10 +4141,6 @@ body.is-welcome .hud {
       'blurb blurb'
       'go go';
     padding: 14px;
-  }
-
-  .tile--next:not(:has(> .tile__patch)) {
-    grid-template-areas: 'shelf' 'title' 'dates' 'blurb' 'go';
   }
 
   .tile--next .tile__shelf {
