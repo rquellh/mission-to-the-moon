@@ -19,7 +19,6 @@ export { LANDING_MISSIONS } from './meta.ts';
 export const MEANT_TO_LAND = 'apollo-13';
 
 export interface Landing {
-  missionId: string;
   /** Degrees, north and east positive, as the flight plan gives them. */
   latitude: number;
   longitude: number;
@@ -34,6 +33,11 @@ const isSurface = (phase: Phase): phase is SurfacePhase =>
   phase.kind === 'surface' && phase.body === 'moon';
 const isDescent = (phase: Phase): phase is DescentPhase =>
   phase.kind === 'descent' && phase.body === 'moon';
+
+/** The notes that say something, each once, in the order they first come. */
+export const unique = (notes: Array<string | undefined>): string[] => [
+  ...new Set(notes.filter((n): n is string => Boolean(n))),
+];
 
 /**
  * The lander's landing place and moment, or null when the flight has no
@@ -51,15 +55,11 @@ export function landingOf(bundle: MissionBundle): Landing | null {
   const touchdown: ElapsedTime = surface
     ? surface.start.value
     : (descent as DescentPhase).end.value;
-  const notes = [site.latitude.discrepancy, site.longitude.discrepancy].filter(
-    (note): note is string => Boolean(note),
-  );
   return {
-    missionId: bundle.mission.id,
     latitude: site.latitude.value,
     longitude: site.longitude.value,
     placeCitations: [...site.latitude.citations, ...site.longitude.citations],
-    placeNotes: [...new Set(notes)],
+    placeNotes: unique([site.latitude.discrepancy, site.longitude.discrepancy]),
     event: eventAtOrBefore(bundle.mission.events, elapsedToSeconds(touchdown)),
   };
 }

@@ -1,4 +1,6 @@
-/* "Three rockets". Phone first: the rockets on top, the choices and card below. */
+/* "Three rockets". Phone first: the rockets on top, the choices and card below.
+   The layout classes (.rk, .rk__stage, .rk__side and so on) are built from the "rk" prefix
+   in ../shared/explore-page.ts, so the code never spells them out whole. */
 [data-extra='rockets'] .rk {
   display: grid;
   gap: 12px;

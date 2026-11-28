@@ -10,18 +10,7 @@
  * (1.8 meters) is an illustration.
  */
 import './rockets.css';
-import {
-  Box3,
-  CapsuleGeometry,
-  Group,
-  MathUtils,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  PlaneGeometry,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import { Box3, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { MissionBundle } from '../../content/missions/bundle.ts';
 import type { Citation, MissionSummary } from '../../content/types.ts';
 import {
@@ -33,8 +22,11 @@ import {
 } from '../../scene/kit.ts';
 import { sourcesBlock } from '../../ui/citations.ts';
 import { button, el } from '../../ui/dom.ts';
+import { onCanvasTap } from '../shared/canvas-tap.ts';
+import { explorePage, markChosen, noPicture } from '../shared/explore-page.ts';
 import type { Extra, ExtraContext, ExtraMount } from '../types.ts';
 import { meta } from './meta.ts';
+import { PERSON_HEIGHT, createPerson } from './person.ts';
 import {
   ROCKETS,
   heightMeters,
@@ -44,8 +36,6 @@ import {
   type Rocket,
 } from './rockets.ts';
 
-/** The person beside the rockets, meters: an illustration for scale, not a cited height. */
-const PERSON_HEIGHT = 1.8;
 /** Space between the rockets, meters (a drawing choice). */
 const GAP = 14;
 /** Room kept on screen above the tallest rocket for its label, and below the row, CSS pixels. */
@@ -77,40 +67,21 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
   const { signal } = context;
 
   /* The page. */
-  const root = el('div', 'rk');
-  const stage = el('div', 'rk__stage');
-  const canvas = el('canvas', 'rk__canvas');
-  canvas.setAttribute('role', 'img');
+  const { root, stage, canvas, labels, choices, status, card } = explorePage({
+    prefix: 'rk',
+    intro:
+      'These three rockets launched the crews on this site. They stand side by side at their true heights. The small figure at the far left is a person, for scale. Tap a rocket to learn about it.',
+    choicesLabel: 'Choose a rocket',
+    loadingText: 'Loading the rockets…',
+    // Said on screen, as the header comment explains.
+    note: `Simplified: each rocket is a simple model, stretched to its true height, so the heights compare truly but the shapes are only close. The person is ${PERSON_HEIGHT} meters (about 6 feet) tall, an example for scale.`,
+  });
   canvas.setAttribute(
     'aria-label',
     `Three rockets side by side at their true heights: ${ROCKETS.map((r) => `${r.name}, ${r.height.printed} feet`).join('; ')}; and a person, for scale.`,
   );
-  const labels = el('div', 'rk__labels');
-  labels.setAttribute('aria-hidden', 'true');
   const personLabel = el('div', 'rk__label rk__label--person', 'Person →');
   labels.append(personLabel);
-  stage.append(canvas, labels);
-
-  const side = el('div', 'rk__side');
-  const intro = el(
-    'p',
-    'extra-note rk__intro',
-    'These three rockets launched the crews on this site. They stand side by side at their true heights. The small figure at the far left is a person, for scale. Tap a rocket to learn about it.',
-  );
-  const choices = el('div', 'segmented rk__choices');
-  choices.setAttribute('role', 'group');
-  choices.setAttribute('aria-label', 'Choose a rocket');
-  const status = el('p', 'extra-note rk__status', 'Loading the rockets…');
-  const card = el('section', 'extra-panel rk__card');
-  card.hidden = true;
-  // Said on screen, as the header comment explains.
-  const note = el(
-    'p',
-    'extra-note rk__note',
-    `Simplified: each rocket is a simple model, stretched to its true height, so the heights compare truly but the shapes are only close. The person is ${PERSON_HEIGHT} meters (about 6 feet) tall, an example for scale.`,
-  );
-  side.append(intro, choices, status, card, note);
-  root.append(stage, side);
   host.append(root);
 
   const stands: Stand[] = ROCKETS.map((rocket) => {
@@ -133,27 +104,15 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     view = createMiniView(canvas);
   } catch {
     view = null;
-    stage.classList.add('rk__stage--none');
-    stage.replaceChildren(
-      el(
-        'p',
-        'extra-note',
-        'This browser cannot draw 3D pictures, so the rockets are not shown. Choose a rocket to read about it.',
-      ),
+    noPicture(
+      stage,
+      'rk',
+      'This browser cannot draw 3D pictures, so the rockets are not shown. Choose a rocket to read about it.',
     );
   }
 
-  // A person to compare with: a plain shape, built here (the kit has no people).
-  const personMaterial = new MeshStandardMaterial({ color: 0xd9d4ca, roughness: 0.8 });
-  const person = new Group();
-  const head = 0.13;
-  const bodyRadius = 0.2;
-  const bodyLength = PERSON_HEIGHT - 2 * head - 2 * bodyRadius - 0.02;
-  const body = new Mesh(new CapsuleGeometry(bodyRadius, bodyLength, 4, 10), personMaterial);
-  body.position.y = bodyRadius + bodyLength / 2;
-  const headMesh = new Mesh(new SphereGeometry(head, 16, 12), personMaterial);
-  headMesh.position.y = PERSON_HEIGHT - head;
-  person.add(body, headMesh);
+  // A person to compare with (person.ts), and a floor for all to stand on.
+  const person = createPerson();
   const ground = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x0d0f13 }));
   ground.rotation.x = -Math.PI / 2;
 
@@ -360,10 +319,7 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
 
   const choose = (stand: Stand, how: 'visitor' | 'first'): void => {
     chosen = stand;
-    for (const s of stands) {
-      s.choice.setAttribute('aria-pressed', String(s === stand));
-      s.label.classList.toggle('is-chosen', s === stand);
-    }
+    markChosen(stands, stand);
     showCard(stand);
     if (how === 'visitor')
       context.announce(`${stand.rocket.name}: ${stand.rocket.height.printed} feet tall.`);
@@ -372,39 +328,16 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     stand.choice.addEventListener('click', () => choose(stand, 'visitor'), { signal });
 
   // A tap (not a drag) on a rocket, or just above it on its label, chooses it.
-  let down: { x: number; y: number; time: number } | null = null;
-  canvas.addEventListener(
-    'pointerdown',
-    (e) => (down = { x: e.offsetX, y: e.offsetY, time: performance.now() }),
-    { signal },
-  );
-  canvas.addEventListener('pointercancel', () => (down = null), { signal });
-  canvas.addEventListener(
-    'pointerup',
-    (e) => {
-      const start = down;
-      down = null;
-      if (
-        !start ||
-        Math.hypot(e.offsetX - start.x, e.offsetY - start.y) > 8 ||
-        performance.now() - start.time > 600
-      )
-        return;
-      const slack = 12;
-      const hits = onScreen.filter(
-        (s) =>
-          e.offsetX >= s.left - slack &&
-          e.offsetX <= s.right + slack &&
-          e.offsetY >= s.top - 48 &&
-          e.offsetY <= s.bottom + slack,
-      );
-      const middle = (s: (typeof onScreen)[number]): number =>
-        Math.abs(e.offsetX - (s.left + s.right) / 2);
-      const hit = hits.sort((a, b) => middle(a) - middle(b))[0];
-      if (hit) choose(hit.stand, 'visitor');
-    },
-    { signal },
-  );
+  onCanvasTap(canvas, signal, (x, y) => {
+    const slack = 12;
+    const hits = onScreen.filter(
+      (s) =>
+        x >= s.left - slack && x <= s.right + slack && y >= s.top - 48 && y <= s.bottom + slack,
+    );
+    const middle = (s: (typeof onScreen)[number]): number => Math.abs(x - (s.left + s.right) / 2);
+    const hit = hits.sort((a, b) => middle(a) - middle(b))[0];
+    if (hit) choose(hit.stand, 'visitor');
+  });
 
   /* Loading: the three part lists, then the picture; the first card follows the mission behind the sheet. */
   void (async () => {

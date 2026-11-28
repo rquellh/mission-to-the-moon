@@ -38,22 +38,24 @@ interface Entry {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** Each patch shape's outline, as an SVG path on a 100-unit grid. */
+const SHAPES: Record<PatchShape, string> = {
+  circle: 'M50 4a46 46 0 1 1 0 92a46 46 0 1 1 0-92z',
+  oval: 'M50 14c26 0 47 16 47 36s-21 36-47 36S3 70 3 50s21-36 47-36z',
+  hexagon: 'M27 10h46l23 40-23 40H27L4 50z',
+  shield: 'M8 12h84v40c0 22-18 38-42 44C26 90 8 74 8 52z',
+  arch: 'M50 4c20 16 34 38 34 62a34 30 0 0 1-68 0c0-24 14-46 34-62z',
+  triangle: 'M50 6c3 0 5 2 7 5l37 70c4 8-1 13-9 13H15c-8 0-13-5-9-13L43 11c2-3 4-5 7-5z',
+};
+
 /** The quiet outline of a patch not collected yet, on a 100-unit grid. */
 function outline(shape: PatchShape): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  const shapes: Record<PatchShape, string> = {
-    circle: 'M50 4a46 46 0 1 1 0 92a46 46 0 1 1 0-92z',
-    oval: 'M50 14c26 0 47 16 47 36s-21 36-47 36S3 70 3 50s21-36 47-36z',
-    hexagon: 'M27 10h46l23 40-23 40H27L4 50z',
-    shield: 'M8 12h84v40c0 22-18 38-42 44C26 90 8 74 8 52z',
-    arch: 'M50 4c20 16 34 38 34 62a34 30 0 0 1-68 0c0-24 14-46 34-62z',
-    triangle: 'M50 6c3 0 5 2 7 5l37 70c4 8-1 13-9 13H15c-8 0-13-5-9-13L43 11c2-3 4-5 7-5z',
-  };
   const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', shapes[shape]);
+  path.setAttribute('d', SHAPES[shape]);
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '1.75');
@@ -101,17 +103,27 @@ export const extra: Extra = {
     );
     book.append(intro);
 
-    const paper = (page: PatchPage): HTMLElement => {
-      const box = el('span', 'patches__paper');
+    /**
+     * A patch's paper: its emblem, or a frame that says it has no crew patch.
+     * The grid's small paper sits in the patch's button, which names it, so
+     * its picture has no alt text, loads lazily, and is dropped if it fails
+     * to load; the large one, shown alone, is named by its alt text.
+     */
+    const paper = (page: PatchPage, large: boolean): HTMLElement => {
+      const box = large
+        ? el('div', 'patches__paper patches__paper--large')
+        : el('span', 'patches__paper');
       if (page.emblem) {
         const image = el('img', 'patches__image');
         image.src = context.asset(page.emblem.src);
-        image.alt = '';
+        image.alt = large ? page.emblem.alt : '';
         image.width = page.emblem.width;
         image.height = page.emblem.height;
-        image.loading = 'lazy';
+        if (!large) {
+          image.loading = 'lazy';
+          image.addEventListener('error', () => image.remove(), { signal });
+        }
         image.decoding = 'async';
-        image.addEventListener('error', () => image.remove(), { signal });
         box.append(image);
       } else {
         box.classList.add('patches__paper--none');
@@ -125,16 +137,15 @@ export const extra: Extra = {
       const slot = el('li', 'patches__slot patches__slot--filled');
       const open = button('patches__open');
       const memorial = summary.kind === 'memorial';
-      // A page with no patch already says so on its paper.
-      const note = memorial ? 'In memory of the crew' : undefined;
       open.setAttribute(
         'aria-label',
         page.emblem
           ? `${summary.name} patch${memorial ? ', in memory of the crew' : ''}`
           : `${summary.name}, no crew patch`,
       );
-      open.append(paper(page), el('span', 'patches__name', summary.name));
-      if (note) open.append(el('span', 'patches__hint', note));
+      open.append(paper(page, false), el('span', 'patches__name', summary.name));
+      // A page with no patch already says so on its paper.
+      if (memorial) open.append(el('span', 'patches__hint', 'In memory of the crew'));
       open.addEventListener('click', () => show(entry, open), { signal });
       slot.append(open);
       return slot;
@@ -203,25 +214,14 @@ export const extra: Extra = {
       title.tabIndex = -1;
 
       const figure = el('figure', 'patches__figure');
+      figure.append(paper(page, true));
       if (page.emblem) {
-        const frame = el('div', 'patches__paper patches__paper--large');
-        const image = el('img', 'patches__image');
-        image.src = context.asset(page.emblem.src);
-        image.alt = page.emblem.alt;
-        image.width = page.emblem.width;
-        image.height = page.emblem.height;
-        image.decoding = 'async';
-        frame.append(image);
         const credit = el('figcaption', 'patches__credit');
         credit.append(
           `Image: ${page.emblem.credit}. `,
           externalLink(page.emblem.sourceUrl, 'Original'),
         );
-        figure.append(frame, credit);
-      } else {
-        const frame = el('div', 'patches__paper patches__paper--large patches__paper--none');
-        frame.append(el('span', 'patches__none', 'No crew patch'));
-        figure.append(frame);
+        figure.append(credit);
       }
 
       const words = el('div', 'patches__words');
@@ -248,7 +248,6 @@ export const extra: Extra = {
     }
 
     function turnBack(): void {
-      if (detail.hidden) return;
       detail.hidden = true;
       detail.replaceChildren();
       book.hidden = false;
