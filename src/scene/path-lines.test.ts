@@ -6,15 +6,23 @@
  * segments, 10 parts), faded up close as in path-fade.test.ts: laps half a
  * lap ahead and three quarters of a lap behind are gone.
  */
-import type {
-  InstancedBufferGeometry,
-  InterleavedBufferAttribute,
-  Mesh,
-  ShaderMaterial,
+import {
+  Vector3,
+  type InstancedBufferGeometry,
+  type InterleavedBufferAttribute,
+  type Mesh,
+  type ShaderMaterial,
 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { WHOLE_EDGE_REVOLUTIONS } from './path-fade.ts';
-import { createPathLine, PART_SEGMENTS, type PathFade } from './path-lines.ts';
+import { HIDDEN_ALPHA, WHOLE_EDGE_REVOLUTIONS } from './path-fade.ts';
+import { legTurn, type OrbitLeg } from './path-legs.ts';
+import {
+  createPathLine,
+  PART_SEGMENTS,
+  type PathFade,
+  type PathLeg,
+  type PathLegs,
+} from './path-lines.ts';
 
 const SAMPLES = 641;
 const SECONDS_APART = 10;
@@ -41,9 +49,13 @@ const FADE: PathFade = {
   runs: [[0, SAMPLES - 1]],
 };
 
-function lineOf(hidden: Array<readonly [number, number]> = [], fade: PathFade | null = FADE) {
+function lineOf(
+  hidden: Array<readonly [number, number]> = [],
+  fade: PathFade | null = FADE,
+  turns: PathLegs | null = null,
+) {
   const polyline = orbitFlight();
-  const line = createPathLine(polyline, 0xf4b942, 1, hidden, fade);
+  const line = createPathLine(polyline, 0xf4b942, 1, hidden, fade, null, turns);
   const parts = line.mesh.children as Mesh[];
   /** Which parts are drawn, by number along the path. */
   const drawn = () => parts.flatMap((part, k) => (part.visible ? [k] : []));
@@ -134,7 +146,7 @@ describe('a line drawn in parts', () => {
     const journey = drawn();
     line.setWhole(0);
 
-    // The first lap is segments 0 to 15; from 9.97 laps back (segment 159) to a lap ahead (335).
+    // The first lap is segments 0 to 15; from 10.03 laps back (segment 159) to a lap ahead (335).
     expect(journey).toEqual([0, 2, 3, 4, 5]);
     expect(drawn()).toEqual([4, 5]);
   });
@@ -147,6 +159,25 @@ describe('a line drawn in parts', () => {
     line.setLapShown(0);
 
     expect(drawn()).toEqual([0, 2, 3, 4, 5]);
+  });
+
+  it("draws a stay's laps by its fade, and the legs to and from them whole", () => {
+    // The stay is all of the path, its laps samples 100 to 540: the legs are parts 0 and 1, and 8 and 9.
+    const { line, drawn } = lineOf([], { ...FADE, laps: [[100, 540]], holds: [[true, true]] });
+
+    line.setTime(320 * SECONDS_APART);
+
+    expect(drawn()).toEqual([0, 1, 4, 5, 8, 9]);
+  });
+
+  it("holds a stay's first lap whole for the way out, and its last for the way in", () => {
+    const { line, parts } = lineOf([], { ...FADE, laps: [[100, 540]], holds: [[false, true]] });
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    line.setTime(0);
+
+    expect(material.uniforms.uRunHold?.value[0]).toMatchObject({ x: 0, y: 1 });
+    expect(material.uniforms.uRunBounds?.value[0]).toMatchObject({ x: 100 / 16, y: 540 / 16 });
   });
 
   it('hides the whole line once it fades out, and shows it again', () => {
@@ -201,6 +232,7 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
       'uGoneFade',
       'uRunNow',
       'uLapShown',
+      'uRunHold',
       'uWhole',
       'uWholeFutureFade',
       'uWholeLaps',
@@ -221,6 +253,13 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
       'uReturnTrue',
       'uReturnRadius',
       'uReturnFade',
+      // The legs' turn near the Moon moves them, and fades nothing.
+      'uLegTurn',
+      'uLegAxis',
+      'uLegReadable',
+      'uLegTrue',
+      // A leg's merge into the orbit only dims it.
+      'uLegMerge',
     ];
 
     expect(Object.keys(material.uniforms).sort()).toEqual([...followed, ...dimOrPlace].sort());
@@ -232,19 +271,26 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
     'float shown = vSample <= uNow ? 1.0 : uFutureOpacity;',
     'shown = mix(shown, uLapAheadOpacity, uLapAhead * (1.0 - uWhole) * taper);',
     'float alpha = uOpacity;',
-    'float ahead = vRev - clamp(uRevNow, bounds.x, bounds.y);',
-    'alpha *= mix(loops(ahead), wholeLoops(ahead, vRev - bounds.x), uWhole);',
+    'vec2 hold = uRunHold[int(vRun + 0.5)];',
+    'float now = clamp(uRevNow, bounds.x, bounds.y);',
+    'float ahead = vRev - now;',
+    // The first and last laps held whole reach farther (see lapsAndLegs in path-legs.ts).
+    'float behind = uPastFade.z < HIDDEN_ALPHA ? min(uPastFade.y, uGoneFade.y) : uGoneFade.y;',
+    'float held = ahead > 0.0 ? max(0.0, ahead - hold.x * max(0.0, bounds.x + 1.0 - now - uFutureFade.y)) : min(0.0, ahead + hold.y * max(0.0, now + 1.0 - bounds.y - behind));',
+    'alpha *= mix(loops(held), wholeLoops(held, vRev - bounds.x, 1.0 - hold.y), uWhole);',
     // Up close.
     'if (ahead > 0.0) return 1.0 - smoothstep(uFutureFade.x, uFutureFade.y, ahead);',
     'return mix(1.0, uPastFade.z, smoothstep(uPastFade.x, uPastFade.y, -ahead)) * (1.0 - smoothstep(uGoneFade.x, uGoneFade.y, -ahead));',
     // The journey view.
     'if (ahead > 0.0) return 1.0 - smoothstep(uWholeFutureFade.x, uWholeFutureFade.y, ahead);',
-    'if (into < 1.0) return 1.0;',
+    'if (into < keepFirst) return 1.0;',
     'return 1.0 - smoothstep(uWholeLaps, uWholeLaps + WHOLE_EDGE, -ahead);',
     // The stay the line is lit up to, under its ring.
     'if (abs(vRun - uRunNow) < 0.5) {',
     'alpha *= mix(uLapShown, 1.0, uWhole);',
     'alpha *= shown;',
+    // Never more than 1, so it only dims.
+    'alpha *= vMerge;',
     'if (alpha < 0.01) discard;',
   ])('still fades with %s', (statement) => {
     expect(shader).toContain(statement);
@@ -252,5 +298,138 @@ describe("the line's shader, as segmentsDrawn reads it", () => {
 
   it('ends the journey view’s laps behind where segmentsDrawn takes them to end', () => {
     expect(Number(material.defines.WHOLE_EDGE)).toBe(WHOLE_EDGE_REVOLUTIONS);
+  });
+
+  it('takes laps behind to dim to nothing below the opacity segmentsDrawn does', () => {
+    expect(Number(material.defines.HIDDEN_ALPHA)).toBe(HIDDEN_ALPHA);
+  });
+});
+
+/*
+ * The way to a stay in orbit round the Moon and the way from it are drawn
+ * turned near the Moon (see path-legs.ts): here the first 100 samples are a
+ * way in, turned whole at sample 100 and easing out to none at sample 90,
+ * and samples 540 on a way out, the other way round.
+ */
+describe('legs turned', () => {
+  const into: OrbitLeg = { side: 'in', stay: 0, meets: 1000, length: 4400 };
+  const away: OrbitLeg = { side: 'out', stay: 0, meets: 5400, length: 4400 };
+  const moon = { readable: new Vector3(2, 0, 0), true: new Vector3(1, 0, 0) };
+  /** A leg to or from the stay, turned about the vertical through the Moon (see legTurn). */
+  const aboutTheMoon = (leg: OrbitLeg): PathLeg => ({
+    center: moon,
+    turnAt: (t, axis) => {
+      [axis[0], axis[1], axis[2]] = [0, 1, 0];
+      return legTurn(leg, t);
+    },
+    orbit: { side: leg.side, stay: leg.stay },
+  });
+  const legOf = Float32Array.from({ length: SAMPLES }, (_, i) =>
+    i >= 89 && i < 100 ? 0 : i >= 540 && i < 550 ? 1 : -1,
+  );
+  const weights = Float32Array.from({ length: SAMPLES }, (_, i) =>
+    i >= 90 && i <= 100 ? (i - 90) / 10 : i >= 540 && i <= 550 ? (550 - i) / 10 : 0,
+  );
+  const merges = Float32Array.from({ length: SAMPLES }, (_, i) =>
+    i >= 97 && i <= 100 ? (100 - i) / 4 : i >= 540 && i <= 543 ? (i - 540) / 4 : 1,
+  );
+  const turns: PathLegs = {
+    legs: [aboutTheMoon(into), aboutTheMoon(away)],
+    legOf,
+    weights,
+    merges,
+  };
+  const fade: PathFade = { ...FADE, laps: [[100, 539]], holds: [[true, true]] };
+
+  it("reads, for each segment, the leg its start is on and both ends' share of the turn and the merge", () => {
+    const { parts } = lineOf([], fade, turns);
+
+    // Part 1 holds segments 64 to 127; part 8, 512 to 575.
+    for (const k of [1, 8]) {
+      const geometry = (parts[k] as Mesh).geometry;
+      const first = k * PART_SEGMENTS;
+      const attribute = (name: string) => geometry.getAttribute(name) as InterleavedBufferAttribute;
+      for (const i of [89, 95, 99, 100, 539, 540, 545, 549, 550]) {
+        if (i < first || i >= first + PART_SEGMENTS) continue;
+        expect(attribute('legStart').getX(i - first)).toBe(legOf[i]);
+        expect(attribute('turnStart').getX(i - first)).toBeCloseTo(weights[i] as number, 6);
+        expect(attribute('turnEnd').getX(i - first)).toBeCloseTo(weights[i + 1] as number, 6);
+        expect(attribute('turnStart').getY(i - first)).toBeCloseTo(merges[i] as number, 6);
+        expect(attribute('turnEnd').getY(i - first)).toBeCloseTo(merges[i + 1] as number, 6);
+      }
+    }
+  });
+
+  it('turns each leg by its turn for the time set', () => {
+    const { line, parts } = lineOf([], fade, turns);
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    line.setTime(3000);
+
+    expect(material.uniforms.uLegTurn?.value.slice(0, 2)).toEqual([
+      legTurn(into, 3000),
+      legTurn(away, 3000),
+    ]);
+  });
+
+  it.each([
+    // Sample 100, where the way in meets the laps: the craft has just left it, and it shows whole.
+    ['the craft where the way in meets the orbit', 1000, [0, 1]],
+    ['a lap round', 1160, [1, 1]],
+    ['the craft where the way out leaves it', 5390, [1, 0]],
+  ])('merges the legs the craft is not on into the orbit: %s', (_name, t, shown) => {
+    const { line, parts } = lineOf([], fade, turns);
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    line.setTime(t);
+
+    expect(material.uniforms.uLegMerge?.value.slice(0, 2)).toEqual(shown);
+  });
+
+  it("keeps the legs turned for the time set while the line is lit to a stand-in's place", () => {
+    const { line, parts } = lineOf([], fade, turns);
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+    line.setTime(3000);
+    const turned = Array.from(material.uniforms.uLegTurn?.value as number[]);
+
+    line.setIndex(250);
+
+    expect(material.uniforms.uLegTurn?.value).toEqual(turned);
+  });
+
+  it("turns each leg about its body's center at the scale drawn", () => {
+    const { parts } = lineOf([], fade, turns);
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    expect(material.uniforms.uLegReadable?.value[1]).toMatchObject({ x: 2, y: 0, z: 0 });
+    expect(material.uniforms.uLegTrue?.value[1]).toMatchObject({ x: 1, y: 0, z: 0 });
+  });
+
+  it('turns a leg about the axis it gives for the time set, and does not merge one with no orbit', () => {
+    const tilted: PathLeg = {
+      center: { readable: new Vector3(), true: new Vector3() },
+      turnAt: (t, axis) => {
+        [axis[0], axis[1], axis[2]] = [0.6, 0.8, 0];
+        return t / 1000;
+      },
+    };
+    const { line, parts } = lineOf([], fade, { ...turns, legs: [...turns.legs, tilted] });
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    line.setTime(3000);
+
+    expect(material.uniforms.uLegTurn?.value[2]).toBe(3);
+    expect(material.uniforms.uLegAxis?.value[2]).toMatchObject({ x: 0.6, y: 0.8, z: 0 });
+    expect(material.uniforms.uLegMerge?.value[2]).toBe(0);
+  });
+
+  it('turns nothing of a line with no legs', () => {
+    const { line, parts } = lineOf();
+    const material = (parts[0] as Mesh).material as ShaderMaterial;
+
+    line.setTime(3000);
+
+    expect((parts[0] as Mesh).geometry.getAttribute('legStart')?.getX(0)).toBe(-1);
+    expect(material.uniforms.uLegTurn?.value.every((angle: number) => angle === 0)).toBe(true);
   });
 });

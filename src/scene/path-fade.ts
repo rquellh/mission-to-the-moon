@@ -17,7 +17,9 @@
  * as near-copies of the ring the craft was on, and up close, in the ship
  * view, they ran beside the craft and into it: the owner saw "odd yellow
  * lines that connect to the ship". So a stay in orbit shows only the lap
- * through the craft.
+ * through the craft. The way in arrived at the first lap and the way out
+ * leaves from the last, which that leaves undrawn, so at the Moon the two
+ * are drawn turned to meet the lap drawn now (see path-legs.ts).
  */
 
 import { smoothstepBetween } from '../sim/vec';
@@ -276,7 +278,12 @@ export const HIDDEN_ALPHA = 0.005;
  */
 export const DRAWN_MARGIN_SEGMENTS = 4;
 
-/** In the journey view, the laps flown before JourneyFade's `laps` go over this much of a lap: nearly at once (see path-lines.ts). */
+/**
+ * In the journey view, the laps flown before JourneyFade's `laps` go over
+ * this much of a lap (see path-lines.ts), so the oldest lap drawn ends
+ * softly. Not over much more: the line draws each pixel once, oldest
+ * first, so where the fading lap lies on newer ones it dims them too.
+ */
 export const WHOLE_EDGE_REVOLUTIONS = 0.03;
 
 /** A pair of values, as a shader's vec2 (three's Vector2 is one). */
@@ -295,10 +302,12 @@ export interface FadeInForce {
   readonly segments: number;
   /** Revolutions flown at each sample (revStart and revEnd). */
   readonly revolutions: ArrayLike<number>;
-  /** The stays in orbit, in order along the path, as sample ranges [first, last] (runStart). */
+  /** The stays in orbit, in order along the path, as the sample ranges drawn lap by lap, [first, last] (runStart; see lapsAndLegs in path-legs.ts). */
   readonly stays: ReadonlyArray<readonly [number, number]>;
   /** Each stay's revolutions at its first and last sample (uRunBounds). */
   readonly bounds: ArrayLike<Pair>;
+  /** Whether each stay holds its first lap whole (x) and its last (y), 1 or 0 (uRunHold; see lapsAndLegs in path-legs.ts). */
+  readonly holds: ArrayLike<Pair>;
   /** Revolutions flown where the line is lit up to (uRevNow). */
   readonly revolutionsNow: number;
   /** The stay the line is lit up to, or -1 (uRunNow). */
@@ -333,8 +342,14 @@ export interface FadeInForce {
  *   counts;
  * - in the journey view's figure of the whole flight (`whole`), laps more
  *   than `wholeFuture.y` ahead and more than `wholeLaps` and
- *   WHOLE_EDGE_REVOLUTIONS behind, but for the stay's first lap; while the
- *   line is between the two, what either can show is drawn;
+ *   WHOLE_EDGE_REVOLUTIONS behind, but for the stay's first lap where no
+ *   way in is turned to meet the lap drawn now (a stay holding its last lap
+ *   whole has one); while the line is between the two, what either can show
+ *   is drawn;
+ * - either way, a stay that holds its first lap whole reaches ahead at
+ *   least to that lap's end while now is less than `future.y` from it, and
+ *   one that holds its last lap reaches back at least to that lap's start
+ *   once now is less than the laps behind reach from it;
  * - the stay the line is lit up to while its fast-forward ring stands for
  *   it, faded below HIDDEN_ALPHA (see setLapShown), up close: the journey
  *   view keeps it under the ring;
@@ -399,6 +414,12 @@ function lapsDrawn(
   const bound = fade.bounds[k];
   if (!bound) return [[start, end]];
   const now = Math.min(Math.max(fade.revolutionsNow, bound.x), bound.y);
+  // Up close, laps behind go by `behind` back: dimmed to nothing, or gone.
+  const behind = fade.past.z < HIDDEN_ALPHA ? Math.min(fade.past.y, fade.gone.y) : fade.gone.y;
+  // How much farther ahead and back the stay's first and last laps, held whole, reach.
+  const hold = fade.holds[k];
+  const ahead = (hold?.x ?? 0) * Math.max(0, bound.x + 1 - now - fade.future.y);
+  const back = (hold?.y ?? 0) * Math.max(0, now + 1 - bound.y - behind);
   const out: Array<[number, number]> = [];
   /** The segments from the first whose end is more than `from` to the last whose start is less than `to`, in revolutions. */
   const reach = (from: number, to: number): void => {
@@ -407,14 +428,13 @@ function lapsDrawn(
     const range: [number, number] = [Math.max(start, first), Math.min(end, lastShown)];
     if (range[0] <= range[1]) out.push(range);
   };
-  if (most * (1 - fade.whole) >= HIDDEN_ALPHA) {
-    const behind = fade.past.z < HIDDEN_ALPHA ? Math.min(fade.past.y, fade.gone.y) : fade.gone.y;
-    reach(now - behind, now + fade.future.y);
-  }
+  if (most * (1 - fade.whole) >= HIDDEN_ALPHA)
+    reach(now - behind - back, now + fade.future.y + ahead);
   if (most * fade.whole >= HIDDEN_ALPHA) {
-    // The stay's first lap, where the way in joins it, then the laps flown lately.
-    reach(-Infinity, bound.x + 1);
-    reach(now - fade.wholeLaps - WHOLE_EDGE_REVOLUTIONS, now + fade.wholeFuture.y);
+    // The stay's first lap, where the way in joins it, unless that way is turned to meet the lap
+    // drawn now; then the laps flown lately.
+    reach(-Infinity, bound.x + 1 - (hold?.y ?? 0));
+    reach(now - fade.wholeLaps - WHOLE_EDGE_REVOLUTIONS - back, now + fade.wholeFuture.y + ahead);
   }
   return joined(out.sort((a, b) => a[0] - b[0]));
 }

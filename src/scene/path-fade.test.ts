@@ -303,6 +303,7 @@ describe('segmentsDrawn', () => {
         x: valueAtIndex(revolutions, first),
         y: valueAtIndex(revolutions, last),
       })),
+      holds: stays.map(() => ({ x: 0, y: 0 })),
       revolutionsNow: valueAtIndex(revolutions, index),
       stayNow: stayAt(stays, index),
       ...FADE,
@@ -435,6 +436,71 @@ describe('segmentsDrawn', () => {
       [111, 175],
       [241, 299],
     ]);
+  });
+
+  describe('with a stay at the Moon that holds its first lap and its last whole, for the legs', () => {
+    const HOLDS = [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+    ];
+    const held = (index: number, changes: Partial<FadeInForce> = {}) =>
+      segmentsDrawn(litTo(moonFlight, MOON_STAYS, index, { holds: HOLDS, ...changes }), 0);
+
+    it('draws all of the first lap with the craft on the way to it', () => {
+      // The first lap is 5.0625 to 6.0625 laps: segments 81 to 96.
+      expect(held(50)).toEqual([
+        [20, 96],
+        [241, 299],
+      ]);
+    });
+
+    it.each([
+      ['a quarter of a lap in', 85],
+      ['half a lap in, as the reach ahead passes its end', 89],
+    ])('keeps all of the first lap %s', (_name, index) => {
+      expect(held(index)).toEqual([
+        [20, 96],
+        [241, 299],
+      ]);
+    });
+
+    it('reaches on as usual once the craft is further in', () => {
+      // 6.25 laps along: from 5.5 back to 6.75 ahead, segments 88 to 107.
+      expect(held(100)).toEqual([
+        [20, 80],
+        [88, 107],
+        [241, 299],
+      ]);
+    });
+
+    it('draws all of the last lap as the craft leaves it, and after', () => {
+      // The last lap is 14 to 15 laps: from segment 224.
+      expect(held(240)).toEqual([
+        [20, 80],
+        [224, 299],
+      ]);
+      expect(held(290)).toEqual([
+        [20, 80],
+        [224, 299],
+      ]);
+    });
+
+    it('in the journey view, does not keep the first lap, which the way in no longer meets', () => {
+      expect(held(160, { whole: 1 })).toEqual([
+        [0, 80],
+        [111, 175],
+        [241, 299],
+      ]);
+    });
+
+    it('holds the same laps in the journey view', () => {
+      // On the way to the stay: its first lap held whole moves the journey view's lap ahead
+      // (fading out by a lap) half a lap on, to 6.5625 laps, segment 104.
+      expect(held(50, { whole: 1 })).toEqual([
+        [0, 104],
+        [241, 299],
+      ]);
+    });
   });
 
   it('in the journey view, keeps the stay under its fast-forward ring', () => {

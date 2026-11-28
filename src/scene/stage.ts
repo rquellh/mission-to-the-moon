@@ -118,8 +118,21 @@ import {
   valueAtIndex,
 } from './path-fade';
 import {
+  earthTurn,
+  lapsAndLegs,
+  legTurn,
+  MAX_LEGS,
+  splashWeights,
+  turnedPlace,
+  VERTICAL,
+  type LapsAndLegs,
+  type StayOrbit,
+} from './path-legs';
+import {
   createOrbitRing,
   createPathLine,
+  type PathLeg,
+  type PathLegs,
   type PathReturns,
   type OrbitRing,
   type PathFade,
@@ -209,6 +222,27 @@ const shipPose = (): ShipPose => ({
 
 const phaseStart = (phase: Phase): number => elapsedToSeconds(phase.start.value);
 const phaseEnd = (phase: Phase): number => elapsedToSeconds(phase.end.value);
+
+/** A capsule's splashdown: when its entry began, and when it came down on the sea (see splashOf). */
+interface Splash {
+  readonly entry: number;
+  readonly time: number;
+}
+
+/**
+ * Where a ship's path ends on the sea after its entry, as every Gemini's and
+ * Apollo 8's and 10's does (the other Apollo paths end at the splashdown):
+ * the capsule floats there, turning with Earth, until the path ends. Not a
+ * launch pad: a path begins with its liftoff.
+ */
+function splashOf(track: ShipTrack): Splash | null {
+  const last = track.phases[track.phases.length - 1];
+  const before = track.phases[track.phases.length - 2];
+  if (last?.kind !== 'surface' || last.body !== 'earth' || !before) return null;
+  if (before.kind !== 'entry' && !(before.kind === 'descent' && before.body === 'earth'))
+    return null;
+  return { entry: phaseStart(before), time: phaseStart(last) };
+}
 
 const MAX_PIXEL_RATIO = 2;
 const CAMERA_FAR = 2000;
@@ -357,7 +391,11 @@ const RETURN_VIEW_SECONDS = 0.6;
  * too), are not drawn. Revolutions are counted along the path itself, so
  * the fading follows the real period of the orbit flown, and as the clock
  * moves it moves with it: nothing appears or goes at once. Before a stay
- * its first lap shows; after it, its last.
+ * its first lap shows; after it, its last. At the Moon, where the way in
+ * and the way out are drawn turned to meet the lap drawn now (see legsOf and
+ * path-legs.ts), the stay's laps run from the burn into orbit to the burn
+ * for home, and its first lap and its last show whole there, since a leg
+ * may meet them anywhere round.
  */
 const ORBIT_FADE = {
   future: [0.35, 0.6],
@@ -970,6 +1008,24 @@ export class Stage implements Director {
   /** Each ship's line. */
   private readonly lineOf = new Map<ShipState, PathLine>();
   private eventMarkers: MarkerSet | null = null;
+  /** Earth's turn at a mission time, as the globe takes it (see earthTurn in path-legs.ts). */
+  private readonly earthAngles = {
+    axisAngle: (t: number) => this.path.earthAxisAngle(t),
+    spinAngle: (t: number) => this.path.earthSpinAngle(t),
+  };
+  /**
+   * The event markers on a leg drawn turned (see path-legs.ts), which turn
+   * with it: each one's index, its turn (an event on the sea after
+   * splashdown, Earth's own since the event), how much of it the marker
+   * takes, and its place on the path as flown, readable and true.
+   */
+  private turnedMarkers: Array<{
+    index: number;
+    leg: PathLeg;
+    weight: number;
+    readable: number[];
+    true: number[];
+  }> = [];
   private earthSites: MarkerSet | null = null;
   private moonSites: MarkerSet | null = null;
   private readonly moonAnchor = new Group();
@@ -1852,12 +1908,16 @@ export class Stage implements Director {
     if (!earth) return;
 
     // Paths. A ship docked to another rides on that ship's line meanwhile.
+    const turnsOf = new Map<ShipState, { turns: PathLegs; splash: Splash | null }>();
     this.ships.forEach((ship, i) => {
       const polyline = this.path.polyline(ship.id);
       if (!polyline) return;
       const hidden = ship.track.phases
         .filter((phase) => phase.kind === 'docked')
         .map((phase) => [phaseStart(phase), phaseEnd(phase)] as const);
+      // A capsule on the sea is drawn where it floats, and its line ends where it came down.
+      const splash = splashOf(ship.track);
+      if (splash) hidden.push([splash.time, ship.track.end]);
       const { revolutions, around, runs } = this.revolutionsOf(polyline);
       ship.revolutions = revolutions;
       ship.times = polyline.times;
@@ -1867,8 +1927,20 @@ export class Stage implements Director {
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
+      const split = this.legsOf(ship, polyline, runs);
+      const turns = this.turnsOf(split, polyline.times, splash);
+      turnsOf.set(ship, { turns, splash });
       const fade: PathFade | null =
-        runs.length > 0 ? { ...ORBIT_FADE, whole: JOURNEY_ORBIT_FADE, revolutions, runs } : null;
+        runs.length > 0
+          ? {
+              ...ORBIT_FADE,
+              whole: JOURNEY_ORBIT_FADE,
+              revolutions,
+              runs,
+              laps: split.laps,
+              holds: split.holds,
+            }
+          : null;
       const line = createPathLine(
         polyline,
         ship.color,
@@ -1876,6 +1948,7 @@ export class Stage implements Director {
         hidden,
         fade,
         this.returnsOf(polyline),
+        turns.legs.length > 0 ? turns : null,
       );
       this.lineOf.set(ship, line);
       line.setRenderOrder(1 + i);
@@ -1893,8 +1966,11 @@ export class Stage implements Director {
     });
 
     // Event markers, on the path of the ship the story follows at each event
-    // (or, before that ship flies, of a ship that already does).
+    // (or, before that ship flies, of a ship that already does). One on a leg
+    // drawn turned turns with it, and one on the sea after splashdown with
+    // Earth (see turnMarkers).
     const points: MarkerPoint[] = [];
+    this.turnedMarkers = [];
     this.eventSeconds.forEach((t, index) => {
       const followed = this.followedAt(t);
       for (const ship of [followed, ...this.ships.filter((other) => other !== followed)]) {
@@ -1905,6 +1981,9 @@ export class Stage implements Director {
           !this.path.position(ship.id, t, 1, real)
         )
           continue;
+        const turned = this.markerTurn(turnsOf.get(ship), ship.times, t);
+        if (turned)
+          this.turnedMarkers.push({ index: points.length, ...turned, readable, true: real });
         points.push({
           readable,
           true: real,
@@ -2006,6 +2085,130 @@ export class Stage implements Director {
     const ratio = this.renderer.getPixelRatio();
     for (const set of [this.eventMarkers, this.earthSites, this.moonSites])
       set?.setPixelRatio(ratio);
+  }
+
+  /**
+   * Which samples of a ship's path are its stays' laps and which the legs
+   * to and from them turned near the Moon (see path-legs.ts). A stay at the
+   * Moon has its laps from the start of its first orbit there to the end of
+   * its last (on Apollo, the burn into orbit ends at the first and the burn
+   * for home starts at the end of the last), with a leg in where the path
+   * comes to it from Earth and a leg out where it leaves for home. A lander's
+   * stay begins and ends on its mother ship's orbit (undocking, docking): it
+   * has no legs. Stays round Earth have none either: their ways in and out
+   * are climbs from the pad and falls to the sea.
+   */
+  private legsOf(
+    ship: ShipState,
+    polyline: {
+      readonly times: Float64Array;
+      readonly truePositions: Float32Array;
+      readonly readablePositions: Float32Array;
+    },
+    runs: ReadonlyArray<readonly [number, number]>,
+  ): LapsAndLegs {
+    const times = polyline.times;
+    const n = times.length;
+    const at = [0, 0, 0];
+    this.path.moonPosition(0, at);
+    const moonReadable = new Vector3().fromArray(at);
+    this.path.moonPosition(1, at);
+    const moonTrue = new Vector3().fromArray(at);
+    const p = new Vector3();
+    const distances = new Float32Array(n);
+    for (let i = 0; i < n; i += 1)
+      distances[i] =
+        p.fromArray(polyline.readablePositions, 3 * i).distanceTo(moonReadable) / MOON_RADIUS;
+    const lunarOrbits = ship.track.phases.filter(
+      (phase) => phase.kind === 'orbit' && phase.body === 'moon',
+    );
+    const orbits = runs.map(([first, last]): StayOrbit | null => {
+      const atMoon =
+        p.fromArray(polyline.truePositions, 3 * first).distanceTo(moonTrue) <
+        MOON_RADIUS * ORBIT_STAY_RADII;
+      if (!atMoon) return null;
+      const start = times[first] as number;
+      const end = times[last] as number;
+      const inStay = lunarOrbits.filter(
+        (phase) => phaseStart(phase) >= start && phaseEnd(phase) <= end,
+      );
+      if (inStay.length === 0) return null;
+      return {
+        from: Math.min(...inStay.map(phaseStart)),
+        to: Math.max(...inStay.map(phaseEnd)),
+        arrives: this.path.phaseAt(ship.id, start)?.kind === 'transfer',
+        leaves: this.path.phaseAt(ship.id, end)?.kind === 'transfer',
+      };
+    });
+    return lapsAndLegs(times, runs, orbits, distances);
+  }
+
+  /**
+   * A ship's legs drawn turned (see path-legs.ts): those to and from its
+   * stays at the Moon (`split`, turned about the vertical through the Moon's
+   * center), and, for a capsule that comes down on the sea (`splash`), its
+   * way down, turned with Earth since splashdown about Earth's center.
+   */
+  private turnsOf(split: LapsAndLegs, times: Float64Array, splash: Splash | null): PathLegs {
+    const at = [0, 0, 0];
+    this.path.moonPosition(0, at);
+    const moon = { readable: new Vector3().fromArray(at), true: new Vector3() };
+    this.path.moonPosition(1, at);
+    moon.true.fromArray(at);
+    const legs: PathLeg[] = split.legs.map((leg) => ({
+      center: moon,
+      turnAt: (t, axis) => {
+        [axis[0], axis[1], axis[2]] = VERTICAL;
+        return legTurn(leg, t);
+      },
+      orbit: { side: leg.side, stay: leg.stay },
+    }));
+    const turns = { legs, legOf: split.legOf, weights: split.weights, merges: split.merges };
+    if (!splash || legs.length >= MAX_LEGS) return turns;
+    const down = splashWeights(
+      times,
+      splash.entry,
+      splash.time,
+      legs.length,
+      split.legOf,
+      split.weights,
+    );
+    if (down < 0) return turns;
+    legs.push({
+      center: { readable: new Vector3(), true: new Vector3() },
+      turnAt: (t, axis) => earthTurn(this.earthAngles, splash.time, Math.max(t, splash.time), axis),
+    });
+    return turns;
+  }
+
+  /**
+   * How an event marker at mission time t on a ship's path turns with its
+   * line (see turnMarkers), or null when it does not: on a turned leg, with
+   * that leg, by its share; on the sea after splashdown, with Earth since t,
+   * so it rides with the capsule.
+   */
+  private markerTurn(
+    of: { turns: PathLegs; splash: Splash | null } | undefined,
+    times: Float64Array | null,
+    t: number,
+  ): { leg: PathLeg; weight: number } | null {
+    if (!of || !times) return null;
+    const { turns, splash } = of;
+    if (splash && t > splash.time) {
+      const center = { readable: new Vector3(), true: new Vector3() };
+      const turnAt = (now: number, axis: number[]): number =>
+        earthTurn(this.earthAngles, t, Math.max(now, splash.time), axis);
+      return { leg: { center, turnAt }, weight: 1 };
+    }
+    const index = sampleIndexAt(times, t);
+    const i = Math.max(0, Math.floor(index));
+    // On a leg's segment; or where the way in meets the laps, the end of the leg's last segment.
+    const onSegment = turns.legOf[i] ?? -1;
+    const onLeg =
+      onSegment >= 0 ? onSegment : index === i && i > 0 ? (turns.legOf[i - 1] ?? -1) : -1;
+    const leg = turns.legs[onLeg];
+    const weight = valueAtIndex(turns.weights, index);
+    return leg && weight > 0 ? { leg, weight } : null;
   }
 
   /** Where a path comes back near a body it left earlier, and what fades then (see PathReturns); null when it never does. */
@@ -2406,6 +2609,7 @@ export class Stage implements Director {
       this.earth?.setSunDirection(this.sunDirection);
       this.moon?.setSunDirection(this.sunDirection);
       for (let i = 0; i < this.lines.length; i += 1) (this.lines[i] as PathLine).setTime(t);
+      this.turnMarkers(t);
       this.fadeEndedPaths();
       const current = this.eventIndexAt(t);
       if (current !== this.currentEvent) {
@@ -2424,6 +2628,22 @@ export class Stage implements Director {
       this.shownMix = this.mix;
     }
     return true;
+  }
+
+  /** Turn the event markers on a leg turned near the Moon with it, for mission time t (see path-legs.ts). */
+  private turnMarkers(t: number): void {
+    const markers = this.eventMarkers;
+    if (!markers) return;
+    const axis = this.scratch;
+    const placeReadable = [0, 0, 0];
+    const placeTrue = [0, 0, 0];
+    for (const marker of this.turnedMarkers) {
+      const angle = marker.leg.turnAt(t, axis) * marker.weight;
+      const { readable, true: real } = marker.leg.center;
+      turnedPlace(marker.readable, readable.toArray(), angle, placeReadable, axis);
+      turnedPlace(marker.true, real.toArray(), angle, placeTrue, axis);
+      markers.setPlace(marker.index, placeReadable, placeTrue);
+    }
   }
 
   /**

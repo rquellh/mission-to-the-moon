@@ -22,6 +22,7 @@ import {
   PATH_WIDTH_PX,
 } from './config';
 import {
+  HIDDEN_ALPHA,
   LAP_AHEAD_TAPER_REVOLUTIONS,
   lapAheadShown,
   MAX_ORBIT_STAYS,
@@ -33,6 +34,7 @@ import {
   wayDimming,
   WHOLE_EDGE_REVOLUTIONS,
 } from './path-fade';
+import { legMergeShown, MAX_LEGS } from './path-legs';
 
 /**
  * A ship's path as a line of steady on-screen width. The vertex shader
@@ -48,6 +50,14 @@ import {
  * The line is drawn in parts of PART_SEGMENTS segments, one after another
  * in order along the path, and a part the fade leaves with nothing to show
  * is not drawn at all (see segmentsDrawn in path-fade.ts).
+ *
+ * The way to a stay in orbit round the Moon and the way from it are drawn
+ * turned near the Moon, so each meets the lap drawn now, and a capsule's way
+ * down to the sea turned with Earth since, so it ends at the capsule (see
+ * path-legs.ts): the vertex shader turns each segment of a leg about its
+ * axis through its body's center, by the leg's turn now (uLegTurn, uLegAxis)
+ * times how much of it each end takes, and a leg to or from an orbit that
+ * the craft is not on fades where it merges into it (uLegMerge).
  */
 
 const vertexShader = /* glsl */ `
@@ -57,6 +67,11 @@ const vertexShader = /* glsl */ `
   uniform float linewidth;
   uniform vec2 resolution;
   uniform float uMix;
+  uniform float uLegTurn[MAX_LEGS];
+  uniform vec3 uLegAxis[MAX_LEGS];
+  uniform vec3 uLegReadable[MAX_LEGS];
+  uniform vec3 uLegTrue[MAX_LEGS];
+  uniform float uLegMerge[MAX_LEGS];
 
   attribute vec3 instanceStart;
   attribute vec3 instanceEnd;
@@ -66,12 +81,24 @@ const vertexShader = /* glsl */ `
   attribute float revEnd;
   attribute float runStart;
   attribute float sampleStart;
+  attribute float legStart;
+  // At each end: how much of its leg's turn it takes, and how much of the leg shows where it merges.
+  attribute vec2 turnStart;
+  attribute vec2 turnEnd;
 
   varying vec2 vUv;
   varying float vSample;
   varying float vRev;
   varying float vRun;
   varying vec3 vPlace;
+  varying float vMerge;
+
+  // A place turned about the unit axis through center (see turnedPlace in path-legs.ts).
+  vec3 turned(vec3 place, vec3 center, vec3 axis, float angle) {
+    vec3 d = place - center;
+    float c = cos(angle);
+    return center + d * c + cross(axis, d) * sin(angle) + axis * dot(axis, d) * (1.0 - c);
+  }
 
   float trimSegmentAlpha(const in vec4 start, const in vec4 end) {
     float a = projectionMatrix[2][2];
@@ -84,6 +111,17 @@ const vertexShader = /* glsl */ `
     float aspect = resolution.x / resolution.y;
     vec3 placeStart = mix(instanceStart, trueStart, uMix);
     vec3 placeEnd = mix(instanceEnd, trueEnd, uMix);
+    // A segment of a leg turns with the leg its start is on, each end by its share of the turn
+    // (see path-legs.ts). Turning about the body's center at either scale and blending is turning
+    // the blend about the blended center.
+    vMerge = 1.0;
+    if (legStart > -0.5) {
+      int leg = int(legStart + 0.5);
+      vec3 center = mix(uLegReadable[leg], uLegTrue[leg], uMix);
+      placeStart = turned(placeStart, center, uLegAxis[leg], uLegTurn[leg] * turnStart.x);
+      placeEnd = turned(placeEnd, center, uLegAxis[leg], uLegTurn[leg] * turnEnd.x);
+      vMerge = mix(1.0, position.y < 0.5 ? turnStart.y : turnEnd.y, uLegMerge[leg]);
+    }
     vPlace = position.y < 0.5 ? placeStart : placeEnd;
     vec4 start = modelViewMatrix * vec4(placeStart, 1.0);
     vec4 end = modelViewMatrix * vec4(placeEnd, 1.0);
@@ -146,6 +184,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uHidden[MAX_HIDDEN];
   uniform float uRevNow;
   uniform vec2 uRunBounds[MAX_RUNS];
+  uniform vec2 uRunHold[MAX_RUNS];
   uniform vec2 uFutureFade;
   uniform vec3 uPastFade;
   uniform vec2 uGoneFade;
@@ -170,6 +209,7 @@ const fragmentShader = /* glsl */ `
   varying float vRev;
   varying float vRun;
   varying vec3 vPlace;
+  varying float vMerge;
 
   // How much of a stretch that goes around and around is drawn this many
   // revolutions ahead of now (negative behind), up close: see PathFade.
@@ -180,10 +220,11 @@ const fragmentShader = /* glsl */ `
   }
 
   // The same in the journey view (see JourneyFade), with the craft this many revolutions into the
-  // stretch: every lap flown lately at full strength, and the stretch's first lap.
-  float wholeLoops(float ahead, float into) {
+  // stretch: every lap flown lately at full strength, and the stretch's first lap where the way in
+  // joins it, unless that way is drawn turned to meet the lap drawn now (keepFirst 0).
+  float wholeLoops(float ahead, float into, float keepFirst) {
     if (ahead > 0.0) return 1.0 - smoothstep(uWholeFutureFade.x, uWholeFutureFade.y, ahead);
-    if (into < 1.0) return 1.0;
+    if (into < keepFirst) return 1.0;
     return 1.0 - smoothstep(uWholeLaps, uWholeLaps + WHOLE_EDGE, -ahead);
   }
 
@@ -223,8 +264,17 @@ const fragmentShader = /* glsl */ `
     // Counted in revolutions from now, held to the stretch's ends.
     if (vRun > -0.5) {
       vec2 bounds = uRunBounds[int(vRun + 0.5)];
-      float ahead = vRev - clamp(uRevNow, bounds.x, bounds.y);
-      alpha *= mix(loops(ahead), wholeLoops(ahead, vRev - bounds.x), uWhole);
+      vec2 hold = uRunHold[int(vRun + 0.5)];
+      float now = clamp(uRevNow, bounds.x, bounds.y);
+      float ahead = vRev - now;
+      // A stretch a leg meets holds its first lap whole while now is less than the fade's reach
+      // ahead into it, and its last lap once now is less than the reach behind from its end: the
+      // leg meets the orbit anywhere round it (see lapsAndLegs in path-legs.ts).
+      float behind = uPastFade.z < HIDDEN_ALPHA ? min(uPastFade.y, uGoneFade.y) : uGoneFade.y;
+      float held = ahead > 0.0
+        ? max(0.0, ahead - hold.x * max(0.0, bounds.x + 1.0 - now - uFutureFade.y))
+        : min(0.0, ahead + hold.y * max(0.0, now + 1.0 - bounds.y - behind));
+      alpha *= mix(loops(held), wholeLoops(held, vRev - bounds.x, 1.0 - hold.y), uWhole);
       if (abs(vRun - uRunNow) < 0.5) {
         // Up close, the lap ahead is brighter than the rest still to come, tapering into the way
         // out near the stretch's end (see lapAheadShown in path-fade.ts).
@@ -237,6 +287,8 @@ const fragmentShader = /* glsl */ `
       }
     }
     alpha *= shown;
+    // A leg fades where it merges into the orbit (see legMerge in path-legs.ts).
+    alpha *= vMerge;
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(diffuse, alpha);
     #include <colorspace_fragment>
@@ -328,6 +380,36 @@ export interface PathFade {
   revolutions: Float64Array;
   /** The faded stretches, as sample index ranges [first, last] (at most MAX_ORBIT_STAYS). */
   runs: readonly (readonly [number, number])[];
+  /**
+   * Of each stretch, the samples faded lap by lap, where a leg to or from
+   * it is drawn as a leg (see lapsAndLegs in path-legs.ts), and whether it
+   * holds its first lap and its last whole. Without them, all of each
+   * stretch, holding neither.
+   */
+  laps?: readonly (readonly [number, number])[];
+  holds?: readonly (readonly [boolean, boolean])[];
+}
+
+/** One leg of a path drawn turned (see PathLegs). */
+export interface PathLeg {
+  /** The body's center it turns about, at readable and true scale. */
+  center: { readable: Vector3; true: Vector3 };
+  /** Its turn with the clock at t: the angle in radians, about the unit axis it writes to `axis`. */
+  turnAt(t: number, axis: number[]): number;
+  /** A leg to or from a stay in orbit (see legMergeShown in path-legs.ts): it fades where it merges into the stay's laps. */
+  orbit?: { side: 'in' | 'out'; stay: number };
+}
+
+/**
+ * The legs of a path drawn turned (see path-legs.ts): each leg, and for each
+ * sample the leg it is on (-1 for none), how much of its turn it takes, and
+ * how much of it shows where it merges into an orbit.
+ */
+export interface PathLegs {
+  legs: readonly PathLeg[];
+  legOf: Float32Array;
+  weights: Float32Array;
+  merges: Float32Array;
 }
 
 /**
@@ -364,9 +446,13 @@ export interface PathLine {
    */
   setRenderOrder(order: number): void;
   setMix(mix: number): void;
-  /** Light the line up to mission time t. */
+  /** Light the line up to mission time t, and turn its legs for t (see PathLegs). */
   setTime(t: number): void;
-  /** Light the line up to a fractional sample index instead (a fast-forward stand-in's place, see stage.ts). */
+  /**
+   * Light the line up to a fractional sample index instead (a fast-forward
+   * stand-in's place, see stage.ts). Its legs stay turned for the time set
+   * last, so they meet the ring, which is the lap through the true place.
+   */
   setIndex(index: number): void;
   /** Fade the whole line (0 hidden, 1 shown): a ship's line goes once its path has ended. */
   setOpacity(opacity: number): void;
@@ -408,6 +494,7 @@ export function createPathLine(
   hidden: readonly (readonly [number, number])[] = [],
   fade: PathFade | null = null,
   returns: PathReturns | null = null,
+  turns: PathLegs | null = null,
 ): PathLine {
   // Each instance is one segment; its start and end read consecutive samples
   // straight from the model's arrays.
@@ -420,12 +507,33 @@ export function createPathLine(
   const revolutions = fade?.revolutions ?? new Float64Array(n);
   const runOf = new Float32Array(n).fill(-1);
   const bounds: Vector2[] = [];
+  const holds: Vector2[] = [];
+  // The stays, for which one the craft is in; of each, the samples faded lap by lap.
   const runs = (fade?.runs ?? []).slice(0, MAX_RUNS);
-  for (const [first, last] of runs) {
+  const laps = (fade?.laps ?? runs).slice(0, runs.length);
+  laps.forEach(([first, last], k) => {
     for (let i = Math.max(0, first); i <= Math.min(n - 1, last); i += 1) runOf[i] = bounds.length;
     bounds.push(new Vector2(valueAtIndex(revolutions, first), valueAtIndex(revolutions, last)));
-  }
+    const [start, end] = fade?.holds?.[k] ?? [false, false];
+    holds.push(new Vector2(start ? 1 : 0, end ? 1 : 0));
+  });
   while (bounds.length < MAX_RUNS) bounds.push(new Vector2(0, 0));
+  while (holds.length < MAX_RUNS) holds.push(new Vector2(0, 0));
+  // The legs turned, and how much of its leg's turn each sample takes.
+  const legs = (turns?.legs ?? []).slice(0, MAX_LEGS);
+  const axis = [0, 1, 0];
+  const legOf = turns?.legOf ?? new Float32Array(n).fill(-1);
+  const legsOf = new InstancedInterleavedBuffer(
+    legOf.map((leg) => (leg < legs.length ? leg : -1)),
+    1,
+    1,
+  );
+  const shares = new Float32Array(2 * n);
+  for (let i = 0; i < n; i += 1) {
+    shares[2 * i] = turns?.weights[i] ?? 0;
+    shares[2 * i + 1] = turns?.merges[i] ?? 1;
+  }
+  const legShares = new InstancedInterleavedBuffer(shares, 2, 1);
   // As the shader reads them, in 32-bit numbers.
   const revolutionsDrawn = Float32Array.from(revolutions);
   const revs = new InstancedInterleavedBuffer(revolutionsDrawn, 1, 1);
@@ -463,6 +571,7 @@ export function createPathLine(
       uHidden: { value: gaps },
       uRevNow: { value: 0 },
       uRunBounds: { value: bounds },
+      uRunHold: { value: holds },
       uFutureFade: { value: new Vector2(fade?.future[0] ?? 0, fade?.future[1] ?? 1) },
       uPastFade: { value: new Vector3(fade?.past[0] ?? 0, fade?.past[1] ?? 1, fade?.past[2] ?? 1) },
       uGoneFade: { value: new Vector2(fade?.gone[0] ?? 1e6, fade?.gone[1] ?? 2e6) },
@@ -482,12 +591,29 @@ export function createPathLine(
       uReturnTrue: { value: new Vector3() },
       uReturnRadius: { value: 1 },
       uReturnFade: { value: new Vector2(returns?.fade[0] ?? 0, returns?.fade[1] ?? 1) },
+      uLegTurn: { value: new Array<number>(MAX_LEGS).fill(0) },
+      uLegAxis: { value: Array.from({ length: MAX_LEGS }, () => new Vector3(0, 1, 0)) },
+      uLegReadable: {
+        value: Array.from(
+          { length: MAX_LEGS },
+          (_, k) => legs[k]?.center.readable.clone() ?? new Vector3(),
+        ),
+      },
+      uLegTrue: {
+        value: Array.from(
+          { length: MAX_LEGS },
+          (_, k) => legs[k]?.center.true.clone() ?? new Vector3(),
+        ),
+      },
+      uLegMerge: { value: new Array<number>(MAX_LEGS).fill(0) },
     },
     defines: {
       MAX_HIDDEN,
       MAX_RUNS,
+      MAX_LEGS,
       LAP_AHEAD_TAPER: LAP_AHEAD_TAPER_REVOLUTIONS.toFixed(3),
       WHOLE_EDGE: WHOLE_EDGE_REVOLUTIONS.toFixed(3),
+      HIDDEN_ALPHA: HIDDEN_ALPHA.toFixed(3),
     },
     vertexShader,
     fragmentShader,
@@ -522,6 +648,9 @@ export function createPathLine(
     geometry.setAttribute('revEnd', new InterleavedBufferAttribute(revs, 1, first + 1));
     geometry.setAttribute('runStart', new InterleavedBufferAttribute(runsOf, 1, first));
     geometry.setAttribute('sampleStart', new InterleavedBufferAttribute(sampleIndices, 1, first));
+    geometry.setAttribute('legStart', new InterleavedBufferAttribute(legsOf, 1, first));
+    geometry.setAttribute('turnStart', new InterleavedBufferAttribute(legShares, 2, 2 * first));
+    geometry.setAttribute('turnEnd', new InterleavedBufferAttribute(legShares, 2, 2 * first + 2));
     geometry.instanceCount = Math.min(PART_SEGMENTS, segments - first);
     const part = new Mesh(geometry, material);
     part.frustumCulled = false;
@@ -540,6 +669,10 @@ export function createPathLine(
     uOpacity: { value: number };
     uHidden: { value: Vector2[] };
     uRunBounds: { value: Vector2[] };
+    uRunHold: { value: Vector2[] };
+    uLegTurn: { value: number[] };
+    uLegAxis: { value: Vector3[] };
+    uLegMerge: { value: number[] };
     uFutureFade: { value: Vector2 };
     uPastFade: { value: Vector3 };
     uGoneFade: { value: Vector2 };
@@ -582,8 +715,9 @@ export function createPathLine(
     const drawn = segmentsDrawn({
       segments,
       revolutions: revolutionsDrawn,
-      stays: runs,
+      stays: laps,
       bounds: uniforms.uRunBounds.value,
+      holds: uniforms.uRunHold.value,
       revolutionsNow: uniforms.uRevNow.value,
       stayNow: uniforms.uRunNow.value,
       future: uniforms.uFutureFade.value,
@@ -605,9 +739,17 @@ export function createPathLine(
     uniforms.uNow.value = index;
     uniforms.uRevNow.value = valueAtIndex(revolutions, index);
     uniforms.uRunNow.value = stayAt(runs, index);
-    const way = wayDimming(runs, revolutions, index);
+    const way = wayDimming(laps, revolutions, index);
     uniforms.uWay.value.set(way.before, way.dim);
     uniforms.uLapAhead.value = lapAheadShown(runs, revolutions, index);
+    // A leg the craft is on, or has just left, shows whole where it meets the orbit.
+    const revolutionsNow = uniforms.uRevNow.value;
+    for (let k = 0; k < legs.length; k += 1) {
+      const orbit = (legs[k] as PathLeg).orbit;
+      const bound = orbit ? bounds[orbit.stay] : undefined;
+      uniforms.uLegMerge.value[k] =
+        orbit && bound ? legMergeShown(orbit.side, revolutionsNow, bound.x, bound.y) : 0;
+    }
     returnTo(index);
     showParts();
   };
@@ -644,6 +786,10 @@ export function createPathLine(
       uniforms.uMix.value = mix;
     },
     setTime(t) {
+      for (let k = 0; k < legs.length; k += 1) {
+        uniforms.uLegTurn.value[k] = (legs[k] as PathLeg).turnAt(t, axis);
+        (uniforms.uLegAxis.value[k] as Vector3).fromArray(axis);
+      }
       lightTo(sampleIndexAt(times, t));
     },
     setIndex: lightTo,
@@ -687,6 +833,12 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
   geometry.setAttribute('revEnd', new InterleavedBufferAttribute(zeros, 1, 0));
   geometry.setAttribute('runStart', new InterleavedBufferAttribute(zeros, 1, 0));
   geometry.setAttribute('sampleStart', new InterleavedBufferAttribute(zeros, 1, 0));
+  // On no leg: never turned.
+  const noLeg = new InstancedInterleavedBuffer(new Float32Array(capacity + 1).fill(-1), 1, 1);
+  geometry.setAttribute('legStart', new InterleavedBufferAttribute(noLeg, 1, 0));
+  const noShares = new InstancedInterleavedBuffer(new Float32Array(2 * (capacity + 1)), 2, 1);
+  geometry.setAttribute('turnStart', new InterleavedBufferAttribute(noShares, 2, 0));
+  geometry.setAttribute('turnEnd', new InterleavedBufferAttribute(noShares, 2, 2));
   geometry.instanceCount = 0;
 
   const material = new ShaderMaterial({
@@ -696,8 +848,13 @@ export function createOrbitRing(color: number, widthPx: number, capacity = 256):
       resolution: { value: new Vector2(1, 1) },
       uMix: { value: 0 },
       uOpacity: { value: 0 },
+      uLegTurn: { value: new Array<number>(MAX_LEGS).fill(0) },
+      uLegAxis: { value: Array.from({ length: MAX_LEGS }, () => new Vector3(0, 1, 0)) },
+      uLegReadable: { value: Array.from({ length: MAX_LEGS }, () => new Vector3()) },
+      uLegTrue: { value: Array.from({ length: MAX_LEGS }, () => new Vector3()) },
+      uLegMerge: { value: new Array<number>(MAX_LEGS).fill(0) },
     },
-    defines: { RING_CORE: RING_CORE.toFixed(2) },
+    defines: { RING_CORE: RING_CORE.toFixed(2), MAX_LEGS },
     vertexShader,
     fragmentShader: ringFragmentShader,
     transparent: true,
