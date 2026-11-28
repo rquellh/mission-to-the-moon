@@ -58,7 +58,7 @@ Sheets are at most 1980 px a side, so the image reader shows them at full size. 
 | `fflaps`    | The laps the followed craft has really flown in the fast forward now showing (`Stage.fastForwardLaps`; the interface shows the whole ones as "Fast forward · 12 orbits"), 0 when none shows.                       |
 | `shown`     | How much of the 3D view shows: the canvas's opacity as drawn, 0 to 1. Below 1 while the page fades the canvas in after loading, and while a change of view dissolves through it. `-` with no canvas.               |
 
-Only what is visible is read: a hidden button or card reads `-`, so the end of the tour does not look like its last stop.
+Only what is visible is read: a hidden button or card reads `-`, so the end of the tour does not look like its last stop. One craft is drawn though it does not exist yet: the crew's rocket waiting on its pad once the ship view is handed to it before its liftoff (Gemini 8, 10, 11 and 12) reads `gone` in `ships` and `glide` until the liftoff; the frames show it.
 
 The picture. A change of view that would fly a long way dissolves instead (SKILL.md, How the pieces fit, Views): the picture fades out while the camera holds, the camera cuts to the new view, and the picture fades in again, about a second in all. `shown` follows the fade; camera.tsv's `dissolve` says which half it is in. The cut comes as `out` turns to `in`, on a frame drawn at 0, so in camera-table.tsv it looks like a huge turn or jump in one frame; check.py leaves such frames out (see marks.tsv below). A recording made before these columns has neither, and check.py reads its picture as shown throughout.
 

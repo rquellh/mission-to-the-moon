@@ -1,6 +1,6 @@
 # Driving the site: record.mjs and cast.mjs steps
 
-Run everything from the repository root, with a dev server up (`npx vite --port 5199 --strictPort`, or set `BASE` to yours). Record one thing at a time: two recorders at once halve each other's frame rate.
+Run everything from the repository root, with a dev server up (`npx vite --port 5199 --strictPort`, or set `BASE` to yours). Each recorder's headless Chrome takes four to seven cores: on a 14-core machine two at once (a desktop and a phone lane) keep 15 to 23 frames a second, and more than that, or tests and other agents' recordings beside them, spoil the frames (SKILL.md, Things that have gone wrong before).
 
 ## record.mjs
 
