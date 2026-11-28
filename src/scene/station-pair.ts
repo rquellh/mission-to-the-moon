@@ -167,3 +167,24 @@ export function ridesPartner(arranged: number, standIn: boolean, partnerStandIn:
 export function dipsWithPartner(arranged: number): boolean {
   return arranged > 0;
 }
+
+/**
+ * Whether a target and the crew's craft are drawn as a pair round their
+ * dockings and undockings (see Stage.pairNow), given whether every one of
+ * those moments is `over` and how far the pair is `arranged` (0 to 1).
+ * While a docking or undocking lies ahead they are, as they always were:
+ * the target is drawn as a model however far it is, and comes in from its
+ * own place (an Apollo lander from its undocking to its redocking, through
+ * its time on the Moon). Once the two have let go after their last moment
+ * (`arranged` 0) they are not: the target was still drawn as a model and
+ * pushed out to its place beside the craft, along the line between the two
+ * as drawn. In a time-lapse both are stand-ins on rings drawn nearly on top
+ * of each other, so that line pointed anywhere: after Gemini 11 let its
+ * Agena go ahead, the Agena was thrown to one side of the capsule and the
+ * other, about 450 pixels apart, twice a second for five seconds. Let go,
+ * the target is drawn from its own place, as any craft not in a pair is: a
+ * model near the craft, a dot far off, unseen within the craft's outline.
+ */
+export function pairedRoundMoment(over: boolean, arranged: number): boolean {
+  return !over || arranged > 0;
+}

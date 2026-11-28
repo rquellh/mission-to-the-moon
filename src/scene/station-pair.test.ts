@@ -23,6 +23,7 @@ import {
   hiddenByOutline,
   OUTLINE_CLEAR_PX,
   outlineMeters,
+  pairedRoundMoment,
   pairFace,
   ridesPartner,
   turnedOnly,
@@ -234,5 +235,19 @@ describe('dipsWithPartner', () => {
 
   it('dips the two together while they are drawn as a pair', () => {
     expect(dipsWithPartner(0.01)).toBe(true);
+  });
+});
+
+describe('pairedRoundMoment', () => {
+  it('keeps a target a pair while a docking lies ahead, before the pair forms, as it comes in', () => {
+    expect(pairedRoundMoment(false, 0)).toBe(true);
+  });
+
+  it('keeps the two a pair while they let go after their last undocking', () => {
+    expect(pairedRoundMoment(true, 0.01)).toBe(true);
+  });
+
+  it('draws a target let go after its last moment from its own place (Gemini 11 letting the Agena go ahead)', () => {
+    expect(pairedRoundMoment(true, 0)).toBe(false);
   });
 });

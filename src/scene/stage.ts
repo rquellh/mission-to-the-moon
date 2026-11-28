@@ -132,6 +132,7 @@ import {
   dipsWithPartner,
   hiddenByOutline,
   outlineMeters,
+  pairedRoundMoment,
   pairFace,
   ridesPartner,
 } from './station-pair';
@@ -4940,6 +4941,9 @@ export class Stage implements Director {
               storyApart,
             );
         }
+        // Let go after their last moment, the two are no longer a pair (see pairedRoundMoment).
+        const over = pairing.moments.every((m) => m.time <= t);
+        if (!pairedRoundMoment(over, arranged)) continue;
         const closing = smoothstepBetween(0, PAIR_CLOSE_STORY_SECONDS, storyApart);
         consider(
           {
