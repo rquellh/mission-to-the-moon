@@ -27,6 +27,8 @@ import {
 } from '../sim/story-time.ts';
 import type { FlightPath, FlightPlan } from '../sim/types.ts';
 import {
+  AROUND_EARTH,
+  AROUND_MOON,
   closedLapStart,
   FAST_FORWARD_GLIDE_EASE_SECONDS,
   FAST_FORWARD_GLIDE_LAP_SECONDS,
@@ -41,6 +43,7 @@ import {
   heldLap,
   inFastForward,
   lapsOnItsOwn,
+  lapsRound,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
@@ -69,7 +72,12 @@ function pathAround(laps: number, radiusAt: (revolution: number) => number): Lap
     positions[3 * i] = radius * Math.cos(angle);
     positions[3 * i + 2] = radius * Math.sin(angle);
   }
-  return { revolutions, truePositions: positions, readablePositions: positions };
+  return {
+    revolutions,
+    around: new Uint8Array(n).fill(AROUND_EARTH),
+    truePositions: positions,
+    readablePositions: positions,
+  };
 }
 
 /** Each ring point's distance from the next one, the last one's from the first. */
@@ -191,6 +199,50 @@ describe('closedLapStart', () => {
 
     expect(closedLapStart(short, 0.4, ORIGIN)).toBeNaN();
   });
+
+  it('finds no lap counted round two bodies, however near its ends come', () => {
+    // Its ends meet, but a fifth of a lap of it is counted round the other body, as on a coast
+    // between Earth and the Moon whose count of revolutions comes back near where it began.
+    const orbit = pathAround(6, () => 1.1);
+    const around = new Uint8Array(orbit.revolutions.length).map((_, i) =>
+      i >= 2.9 * SAMPLES_PER_LAP && i <= 3.1 * SAMPLES_PER_LAP ? AROUND_MOON : AROUND_EARTH,
+    );
+    const twoBodies: LapPath = { ...orbit, around };
+
+    expect(closedLapStart(twoBodies, 3, ORIGIN)).toBeNaN();
+    // A lap round the one body, past that stretch, still closes.
+    expect(closedLapStart(twoBodies, 4.2, ORIGIN)).toBeCloseTo(3.7, 9);
+  });
+});
+
+describe('lapsRound', () => {
+  /** A path going round a center three times in the plane y = 0, at a distance, the same at both scales. */
+  const circle = (center: readonly number[], radius: number): Float32Array => {
+    const n = 3 * SAMPLES_PER_LAP + 1;
+    const positions = new Float32Array(3 * n);
+    for (let i = 0; i < n; i += 1) {
+      const angle = (i / SAMPLES_PER_LAP) * Math.PI * 2;
+      positions[3 * i] = (center[0] as number) + radius * Math.cos(angle);
+      positions[3 * i + 1] = center[1] as number;
+      positions[3 * i + 2] = (center[2] as number) + radius * Math.sin(angle);
+    }
+    return positions;
+  };
+  const moon = [60, 0, 0];
+
+  it.each([
+    ['Earth', ORIGIN, 1.1, AROUND_EARTH],
+    ['the Moon', moon, 0.3, AROUND_MOON],
+  ] as const)(
+    'counts the laps round %s, the body nearer, and says which',
+    (_name, center, radius, body) => {
+      const { revolutions, around } = lapsRound(circle(center, radius), moon);
+
+      expect(revolutions[0]).toBe(0);
+      expect(revolutions[revolutions.length - 1]).toBeCloseTo(3, 6);
+      expect(new Set(around)).toEqual(new Set([body]));
+    },
+  );
 });
 
 describe('heldLap', () => {

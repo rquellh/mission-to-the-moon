@@ -2,14 +2,16 @@
  * Fast forward's rules, apart from the scene so they can be tested: when a
  * craft laps its body too fast to be drawn at its true place
  * (inFastForward), and which craft are judged by their own laps
- * (lapsOnItsOwn); the ring drawn for it then, which must be a closed lap of
- * its body (closedLapStart, writeLap); the stand-in, its model gliding round
- * that ring at a calm pace of its own (glideRevolutions, ringPointAt,
- * ringHeadingAt); and the hand-back to its true place when fast forward ends
- * (handBackOpacity, stepHandBack). See the fast-forward block in stage.ts for
- * how the scene uses them.
+ * (lapsOnItsOwn); the laps a path flies round the nearer body (lapsRound);
+ * the ring drawn for it then, which must be a closed lap of its body, flown
+ * round that body all the way (closedLapStart, writeLap); the stand-in, its
+ * model gliding round that ring at a calm pace of its own (glideRevolutions,
+ * ringPointAt, ringHeadingAt); and the hand-back to its true place when fast
+ * forward ends (handBackOpacity, stepHandBack). See the fast-forward block in
+ * stage.ts for how the scene uses them.
  */
 
+import { EARTH_RADIUS, MOON_RADIUS } from '../content/physical-constants';
 import type { PhaseKind } from '../sim/types';
 import { clamp, smoothstep } from '../sim/vec';
 
@@ -57,11 +59,12 @@ export function lapsOnItsOwn(phase: PhaseKind | undefined, parts: number | undef
 }
 
 /**
- * One revolution of a path is a closed lap when its two ends are this close,
- * as a share of their distance from the body's center, at true scale. An
- * orbit, or two orbits a small burn apart (a rendezvous, a lander's descent
- * orbit), miss by a few hundredths; a burn that leaves orbit, an arrival, or
- * a climb from the surface by a third or more.
+ * One revolution of a path is a closed lap when it is flown round one body
+ * all the way and its two ends are this close, as a share of their distance
+ * from the body's center, at true scale. An orbit, or two orbits a small burn
+ * apart (a rendezvous, a lander's descent orbit), miss by a few hundredths; a
+ * burn that leaves orbit, an arrival, or a climb from the surface by a third
+ * or more.
  */
 export const LAP_CLOSED_SHARE = 0.08;
 
@@ -77,9 +80,68 @@ const LAP_OFFSETS = [0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875, 0, 1] as const
 export interface LapPath {
   /** Revolutions flown at each sample, from the path's start (never decreasing). */
   readonly revolutions: ArrayLike<number>;
+  /**
+   * The body each sample's revolution is counted round, from the sample
+   * before (see lapsRound): AROUND_MOON or AROUND_EARTH.
+   */
+  readonly around: ArrayLike<number>;
   /** Each sample's place at true scale and at readable scale, x, y, z each. */
   readonly truePositions: ArrayLike<number>;
   readonly readablePositions: ArrayLike<number>;
+}
+
+/** The bodies a path's revolutions are counted round (see LapPath.around). */
+export const AROUND_EARTH = 0;
+export const AROUND_MOON = 1;
+
+/** The revolutions a path flies round the nearer body at each sample, and which body (see lapsRound). */
+export interface LapCount {
+  readonly revolutions: Float64Array;
+  readonly around: Uint8Array;
+}
+
+/**
+ * The revolutions a path flies round the nearer body, from its places at
+ * true scale (x, y, z each) and the Moon's center at true scale (Earth's is
+ * the origin): at each sample, the angle swept about the center of the body
+ * nearer it (by height in that body's radii) since the sample before, added
+ * up; and which body that is at each sample. One count runs through the
+ * whole path, so a whole revolution of it is a lap of one body only where
+ * the body stays the same (see closedLapStart).
+ */
+export function lapsRound(truePositions: ArrayLike<number>, moon: ArrayLike<number>): LapCount {
+  const n = Math.floor(truePositions.length / 3);
+  const revolutions = new Float64Array(n);
+  const around = new Uint8Array(n);
+  const mx = moon[0] ?? 0;
+  const my = moon[1] ?? 0;
+  const mz = moon[2] ?? 0;
+  let total = 0;
+  for (let i = 0; i < n; i += 1) {
+    const x = truePositions[3 * i] ?? 0;
+    const y = truePositions[3 * i + 1] ?? 0;
+    const z = truePositions[3 * i + 2] ?? 0;
+    const moonHeight = (Math.hypot(x - mx, y - my, z - mz) - MOON_RADIUS) / MOON_RADIUS;
+    const earthHeight = (Math.hypot(x, y, z) - EARTH_RADIUS) / EARTH_RADIUS;
+    const nearMoon = moonHeight < earthHeight;
+    around[i] = nearMoon ? AROUND_MOON : AROUND_EARTH;
+    if (i === 0) continue;
+    const cx = nearMoon ? mx : 0;
+    const cy = nearMoon ? my : 0;
+    const cz = nearMoon ? mz : 0;
+    const ax = (truePositions[3 * i - 3] ?? 0) - cx;
+    const ay = (truePositions[3 * i - 2] ?? 0) - cy;
+    const az = (truePositions[3 * i - 1] ?? 0) - cz;
+    const bx = x - cx;
+    const by = y - cy;
+    const bz = z - cz;
+    const la = Math.hypot(ax, ay, az);
+    const lb = Math.hypot(bx, by, bz);
+    if (la > 1e-9 && lb > 1e-9)
+      total += Math.acos(clamp((ax * bx + ay * by + az * bz) / (la * lb), -1, 1)) / (Math.PI * 2);
+    revolutions[i] = total;
+  }
+  return { revolutions, around };
 }
 
 /** The fractional sample index at which a never-decreasing array reaches `value` (clamped to its ends). */
@@ -125,10 +187,35 @@ const _a = [0, 0, 0];
 const _b = [0, 0, 0];
 
 /**
+ * Whether one revolution of a path, from `start` revolutions to `start + 1`,
+ * is counted round one body all the way (see LapPath.around): every stretch
+ * between two samples it covers, each counted round the body at its later
+ * sample.
+ */
+function roundOneBody(path: LapPath, start: number): boolean {
+  const { revolutions, around } = path;
+  const last = revolutions.length - 1;
+  const from = Math.min(last, Math.floor(indexAtValue(revolutions, start)) + 1);
+  const to = Math.min(last, Math.ceil(indexAtValue(revolutions, start + 1)));
+  const body = around[from];
+  for (let i = from + 1; i <= to; i += 1) if (around[i] !== body) return false;
+  return true;
+}
+
+/**
  * How far one revolution of a path, from `start` revolutions to `start + 1`,
  * misses closing on itself: the distance between its two ends over their
  * mean distance from `center`, at true scale. Infinity when the path does
- * not cover that whole revolution.
+ * not cover that whole revolution, or when the revolution is not flown round
+ * one body all the way (see roundOneBody): then it is no lap of any body,
+ * however near its ends come. On Apollo 13's way home, 81 hours in, one
+ * whole revolution of its count ran from 4 hours (leaving Earth) to 141
+ * (nearly home): round Earth on the way out, round the Moon, and round Earth
+ * again. Both ends were near Earth, under 5 Earth radii apart and about 55
+ * from the Moon, so measured from the Moon, the body it was nearer, they
+ * missed by 3 to 8 hundredths. The coast home was taken for a closed lap,
+ * and with the clock racing the craft went into fast forward for half a
+ * second.
  */
 function lapGap(path: LapPath, start: number, center: ArrayLike<number>): number {
   const revolutions = path.revolutions;
@@ -136,6 +223,7 @@ function lapGap(path: LapPath, start: number, center: ArrayLike<number>): number
   if (n < 2) return Infinity;
   if ((revolutions[0] as number) > start + 1e-9 || (revolutions[n - 1] as number) < start + 1)
     return Infinity;
+  if (!roundOneBody(path, start)) return Infinity;
   pointAt(path, indexAtValue(revolutions, start), 1, _a);
   pointAt(path, indexAtValue(revolutions, start + 1), 1, _b);
   const ra = Math.hypot(
@@ -160,7 +248,9 @@ function lapGap(path: LapPath, start: number, center: ArrayLike<number>): number
  * The start (in revolutions) of a closed lap of the path that passes through
  * now (`now`, in revolutions), or NaN when no lap through now closes: the
  * craft is leaving orbit, arriving, or changing orbit by more than a little
- * within a lap either way. `center` is the body's center at true scale.
+ * within a lap either way, or it is not going round one body for a whole
+ * lap (a coast between Earth and the Moon, a swing past the Moon). `center`
+ * is the body's center at true scale.
  */
 export function closedLapStart(path: LapPath, now: number, center: ArrayLike<number>): number {
   for (const offset of LAP_OFFSETS) {

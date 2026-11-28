@@ -67,12 +67,14 @@ import {
   indexAtValue,
   inFastForward,
   lapsOnItsOwn,
+  lapsRound,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
   seedShare,
   stepHandBack,
   writeLap,
+  type LapCount,
   type LapPath,
 } from './fast-forward';
 import {
@@ -415,9 +417,10 @@ const PATH_END_FADE_STORY_SECONDS = 1.5;
  *   FAST_FORWARD_OFF_LAP_SECONDS (24); see fast-forward.ts. A slower lap
  *   stays a model the camera follows: either side of an event the story
  *   clock plays a low orbit at about one lap in 30 to 40 seconds.
- * - Only while its path around now is a closed lap of its body (see
- *   closedLapStart): a craft leaving orbit, arriving, or climbing from the
- *   surface is drawn however fast it goes, so a ring never has a chord or a
+ * - Only while its path around now is a closed lap of its body, flown round
+ *   that body all the way (see closedLapStart): a craft leaving orbit,
+ *   arriving, climbing from the surface, or coasting between Earth and the
+ *   Moon is drawn however fast it goes, so a ring never has a chord or a
  *   spoke across it.
  * - Never while it is docked to another craft (drawn as part of it) or
  *   standing on a surface, and never with the clock stopped: then the model
@@ -1833,11 +1836,12 @@ export class Stage implements Director {
       const hidden = ship.track.phases
         .filter((phase) => phase.kind === 'docked')
         .map((phase) => [phaseStart(phase), phaseEnd(phase)] as const);
-      const { revolutions, runs } = this.revolutionsOf(polyline);
+      const { revolutions, around, runs } = this.revolutionsOf(polyline);
       ship.revolutions = revolutions;
       ship.times = polyline.times;
       ship.lap = {
         revolutions,
+        around,
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
@@ -2013,44 +2017,25 @@ export class Stage implements Director {
 
   /**
    * Revolutions flown around the nearer body at each sample of a path (the
-   * angle swept about Earth's or the Moon's center, at true scale), and the
-   * stretches of it that fade loop by loop (see ORBIT_FADE): the whole path
-   * of a flight that stays in Earth orbit; for a Moon flight, each stay in
-   * orbit, low over Earth or the Moon (see orbitStays).
+   * angle swept about Earth's or the Moon's center, at true scale), which
+   * body that is (see lapsRound), and the stretches of it that fade loop by
+   * loop (see ORBIT_FADE): the whole path of a flight that stays in Earth
+   * orbit; for a Moon flight, each stay in orbit, low over Earth or the Moon
+   * (see orbitStays).
    */
   private revolutionsOf(polyline: {
     readonly times: Float64Array;
     readonly truePositions: Float32Array;
-  }): Pick<PathFade, 'revolutions' | 'runs'> {
+  }): Pick<PathFade, 'revolutions' | 'runs'> & LapCount {
     const n = polyline.times.length;
-    const revolutions = new Float64Array(n);
     const moon = [0, 0, 0];
     this.path.moonPosition(1, moon);
     const moonCenter = new Vector3().fromArray(moon);
     const p = new Vector3();
-    const a = new Vector3();
-    const b = new Vector3();
     const p2 = polyline.truePositions;
-    /** Near the Moon (by height in body radii), and low over it. */
-    const nearMoonAt = (i: number): boolean => {
-      p.fromArray(p2, 3 * i);
-      const moonHeight = (p.distanceTo(moonCenter) - MOON_RADIUS) / MOON_RADIUS;
-      const earthHeight = (p.length() - EARTH_RADIUS) / EARTH_RADIUS;
-      return moonHeight < earthHeight;
-    };
-    let total = 0;
-    for (let i = 1; i < n; i += 1) {
-      const center = nearMoonAt(i) ? moonCenter : this.origin;
-      a.fromArray(p2, 3 * (i - 1)).sub(center);
-      b.fromArray(p2, 3 * i).sub(center);
-      const la = a.length();
-      const lb = b.length();
-      if (la > 1e-9 && lb > 1e-9)
-        total += Math.acos(MathUtils.clamp(a.dot(b) / (la * lb), -1, 1)) / (Math.PI * 2);
-      revolutions[i] = total;
-    }
-    if (n < 2) return { revolutions, runs: [] };
-    if (this.orbitMission) return { revolutions, runs: [[0, n - 1]] };
+    const { revolutions, around } = lapsRound(p2, moon);
+    if (n < 2) return { revolutions, around, runs: [] };
+    if (this.orbitMission) return { revolutions, around, runs: [[0, n - 1]] };
     const low = Array.from({ length: n }, (_, i) => {
       p.fromArray(p2, 3 * i);
       return (
@@ -2058,7 +2043,7 @@ export class Stage implements Director {
         p.length() < EARTH_RADIUS * ORBIT_STAY_RADII
       );
     });
-    return { revolutions, runs: orbitStays(revolutions, low) };
+    return { revolutions, around, runs: orbitStays(revolutions, low) };
   }
 
   /**
