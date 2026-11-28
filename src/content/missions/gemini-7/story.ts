@@ -619,7 +619,9 @@ export const story: Mission = {
       id: 'rendezvous',
       title: 'Visitors',
       chapter: 'company',
-      elapsed: '263:58:00',
+      // When station keeping began (5:56:00 on Gemini 6A's clock), so the stop shows the two
+      // spacecraft side by side; the report's 263:58, when braking began, is told in the text.
+      elapsed: '264:03:22.77',
       text: {
         short:
           'Borman and Lovell spot a point of light: Gemini 6A, closing in. It brakes with its thrusters, and a few minutes later it is flying right beside them, the first meeting of two spacecraft with crews.',
@@ -660,7 +662,7 @@ export const story: Mission = {
         ),
       ],
       discrepancy:
-        "The two times mark different moments: the Gemini VII report's rendezvous at 263:58 is 5:50:37 on Gemini 6A's clock (our arithmetic), when the chronology says final braking began, and the chronology's station keeping began about 6 minutes later, at 5:56:00 on Gemini 6A's clock. NSSDCA gives the start of station keeping as 2:33 p.m. EST, at a distance of 110 meters.",
+        "The two times mark different moments: the Gemini VII report's rendezvous at 263:58 is 5:50:37 on Gemini 6A's clock (our arithmetic), when the chronology says final braking began, and the chronology's station keeping began about 6 minutes later, at 5:56:00 on Gemini 6A's clock, which is 264:03:22.77 on Gemini 7's (our sum). This moment is placed at the start of station keeping, when Gemini 6A was beside Gemini 7. NSSDCA gives the start of station keeping as 2:33 p.m. EST, at a distance of 110 meters.",
       photo: nasaPhoto(
         's65-63197',
         1581,
