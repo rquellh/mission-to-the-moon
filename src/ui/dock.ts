@@ -52,7 +52,8 @@ export function setUpDock({ has3D, onLayout }: DockOptions): Dock {
   const chapterPick = byId('chapter-select', HTMLSelectElement).closest('label');
   const wide = wideLayoutQuery();
 
-  // A door points right while closed and down while open; Controls point up, as the tools open above them on a phone.
+  // A door points right while closed and down while open; Controls point up, as the tools open
+  // above them (below, on a wide screen with "Tell me more" open).
   recordsDoor.append(
     icon('next', 'icon dock__door-closed'),
     icon('chevron-down', 'icon dock__door-open'),
@@ -85,19 +86,20 @@ export function setUpDock({ has3D, onLayout }: DockOptions): Dock {
     // The end of the flight takes the moment's place, with its own button where Play was.
     play.hidden = ending;
     // Beside Play, the chapter and the day show only while "Tell me more" has taken the
-    // story's place: otherwise the story's eyebrow says them, and the progress strip has the
-    // room. On a phone the clock takes their place while the tools are open; on a wide
-    // screen the clock is among the tools.
-    const clockBesidePlay = toolsOpen && !wide.matches;
+    // story's place: otherwise the story's eyebrow says them, and the progress line has the
+    // room. While the tools are open the clock takes their place, except on a wide screen
+    // with "Tell me more" open: the card is then one short row, and the clock is among the tools.
+    const clockByPlay = !wide.matches || !recordsOpen;
+    if (clockByPlay && clock.parentElement !== status) status.append(clock);
+    if (!clockByPlay && clock.parentElement === status) chapterPick?.before(clock);
+    const clockBesidePlay = toolsOpen && clockByPlay;
     where.hidden = !recordsOpen || clockBesidePlay;
     clock.hidden = !toolsOpen;
     status.hidden = ending || (where.hidden && !clockBesidePlay);
   };
 
-  // The clock sits among the tools on a wide screen, and in the card's status on a phone.
+  // The layout changes the records' Close button, and the clock's place (see render).
   const fitLayout = (): void => {
-    if (wide.matches) chapterPick?.before(clock);
-    else status.append(clock);
     closeButton.setAttribute('aria-label', wide.matches ? copy.close : copy.card.tellLess);
     render();
   };

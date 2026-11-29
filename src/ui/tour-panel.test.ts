@@ -460,8 +460,11 @@ describe('the tour panel', () => {
       expect(document.body).not.toHaveClass('is-touring');
       expect(within(theCard()).getByRole('button', { name: 'Play' })).toHaveFocus();
       await user.click(within(theCard()).getByRole('button', { name: 'Controls' }));
+      // The clock, beside Play (on a short flight the hidden line under the chapter says the time too).
+      const where = within(theCard()).getByRole('group', { name: 'Where the flight is' });
+      expect(where).toHaveTextContent('00:05:54 since liftoff');
+      expect(within(where).getByText('since liftoff')).toBeVisible();
       const timeline = screen.getByRole('region', { name: 'Timeline' });
-      expect(within(timeline).getByText('00:05:54')).toBeVisible();
       expect(within(timeline).getByRole('button', { name: 'Next event' })).toBeEnabled();
     });
   });

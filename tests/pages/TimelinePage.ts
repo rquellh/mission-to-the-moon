@@ -4,7 +4,8 @@ import type { Locator, Page } from '@playwright/test';
  * Play on the moment card, and the tools behind its Controls door
  * (`timeline`): the mission clock, the scrubber, the chapters (buttons on a
  * wide screen, a menu on a phone), and the speed. `play` has `aria-label`
- * Play or Pause. On a phone the clock sits beside Play while Controls are open.
+ * Play or Pause. The clock sits beside Play while Controls are open (among the
+ * tools on a wide screen while "Tell me more" is open).
  */
 export class TimelinePage {
   readonly page: Page;

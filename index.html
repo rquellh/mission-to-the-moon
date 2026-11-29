@@ -241,7 +241,8 @@
             data-testid="timeline-play"
           ></button>
           <!-- The chapter and the day while "Tell me more" is open (otherwise the story's eyebrow
-               says them), and on a phone the clock while Controls are open. -->
+               says them), and the clock while Controls are open (but not on a wide screen with
+               "Tell me more" open, where the clock stays among the tools). -->
           <div
             class="dock__status"
             id="dock-status"
@@ -292,7 +293,8 @@
               aria-label="Next event"
               data-testid="event-card-next"
             ></button>
-            <!-- On a phone, the clock moves to the card's status while Controls are open. -->
+            <!-- The clock moves to the card's status, beside Play, except on a wide screen while
+                 "Tell me more" is open. -->
             <p class="clock" id="clock">
               <span class="clock__met" id="clock-met" data-testid="clock-time">00:00:00</span>
               <span class="clock__since" id="clock-since" data-testid="clock-since"
