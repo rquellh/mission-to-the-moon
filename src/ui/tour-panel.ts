@@ -106,6 +106,8 @@ export function setUpTourPanel(tour: Tour, { director, onExplore }: TourPanelOpt
       // change, so keyboard focus stays on it. The panel announces nothing
       // itself: the interface says where the tour is going as it sets off,
       // and the stop as its card appears (see interface.ts).
+      // Skip is an outline, not the solid Next: see .tour__next--skip.
+      next.classList.toggle('tour__next--skip', phase === 'traveling');
       if (phase === 'traveling') {
         nextLabel.textContent = copy.tour.skip;
         next.setAttribute('aria-label', copy.tour.skipLabel);
