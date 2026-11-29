@@ -16,7 +16,7 @@
   <a href="DEVELOPING.md">Developing</a>
 </p>
 
-<p align="center"><a href="https://moon.ryanquellhorst.com/?mission=apollo-11&amp;t=102:45:40&amp;view=spacecraft"><img src="docs/images/apollo-11-landing.jpg" alt="Apollo 11 at the moment of landing: the lunar module Eagle sits on the Moon at the end of its descent path, the clock reads 102:45:40 since liftoff, and the card beside it carries the recording and the words of &quot;The Eagle has landed&quot;." width="888"></a></p>
+<p align="center"><a href="https://moon.ryanquellhorst.com/?mission=apollo-11&amp;t=102:45:40&amp;view=spacecraft"><img src="docs/images/apollo-11-landing.jpg" alt="Apollo 11 at the moment of landing: the lunar module Eagle sits on the Moon at the end of its descent path, and the card at the bottom of the screen tells the moment, &quot;The Eagle has landed&quot;, with buttons to listen to the recording, to be told more, and to open the controls." width="888"></a></p>
 
 ## About
 
@@ -46,9 +46,9 @@ flight you haven't flown. **More to explore** adds one pick from each shelf: tha
 something to try, and something to explore.
 
 <p align="center">
-  <img src="docs/images/apollo-11-liftoff.jpg" alt="Apollo 11 two minutes after liftoff, with the Saturn V climbing away from Florida." width="32%">
-  <img src="docs/images/apollo-11-journey.jpg" alt="Apollo 11 sixty hours in, with the whole path from Earth to the Moon and back in view." width="32%">
-  <img src="docs/images/gemini-8-docking.jpg" alt="Gemini 8 docked to its Agena target above Earth, the first docking in orbit." width="32%">
+  <img src="docs/images/apollo-11-welcome.jpg" alt="The first screen: &quot;Ride along on Apollo 11&quot;, with Take the tour and Explore on my own, beside Earth, the Moon, and the flight's path between them." width="32%">
+  <img src="docs/images/gemini-8-docking.jpg" alt="Gemini 8 docked to its Agena target above Earth, the first docking in orbit, with Tell me more open on a NASA photo of the docking." width="32%">
+  <img src="docs/images/apollo-11-journey.jpg" alt="Apollo 11 sixty hours in, with Controls open: the clock, the timeline and its chapters, and the camera choices, under the whole path from Earth to the Moon and back." width="32%">
 </p>
 
 ## The flights
@@ -98,9 +98,14 @@ or, opened from the list, to the flight where it really happened. Under it are a
 play and something to explore. On a phone the next step stays pinned at the bottom of the screen.
 
 <p align="center">
-  <img src="docs/images/try-docking.jpg" alt="Dock two spacecraft: a Gemini's nose in the foreground, lined up on the docking cone of its Agena target." width="32%">
+  <img src="docs/images/try-orbit.jpg" alt="Fly to orbit, partway through a climb: the rocket tipped halfway over above the thick air, with its fuel, height, sideways speed, and tilt shown beside it." width="32%">
+  <img src="docs/images/try-docking.jpg" alt="Dock two spacecraft, partway through an approach: a Gemini's nose in the foreground, lined up on the docking cone of its Agena target and closing slowly." width="32%">
+  <img src="docs/images/try-landing.jpg" alt="Land on the Moon, near the end of a descent: the lunar module just above a stretch of clear ground between boulders, with plenty of fuel left." width="32%">
+</p>
+<p align="center">
   <img src="docs/images/try-landing-sites.jpg" alt="Six landings on the Moon: the Moon with a ring at each Apollo landing site, and Apollo 11's place and time beside it." width="32%">
   <img src="docs/images/try-rockets.jpg" alt="Three rockets: the Titan II, Saturn IB and Saturn V side by side at their true heights, with a person for scale." width="32%">
+  <img src="docs/images/try-patches.jpg" alt="Mission patches: the book with the patches up to Apollo 11 collected in color, and empty outlines for Apollo 12 to 17, each with a button to fly that mission." width="32%">
 </p>
 
 ## What is real and what is drawn
