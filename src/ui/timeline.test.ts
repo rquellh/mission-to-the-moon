@@ -12,6 +12,10 @@ import { mountMission, screen, within, type User } from '../test/test-utils.ts';
 
 const theCard = (): HTMLElement => screen.getByRole('region', { name: 'What is happening' });
 
+/** Where the flight is, beside Play on the card: with Controls open, the mission clock. */
+const besidePlay = (): HTMLElement =>
+  within(theCard()).getByRole('group', { name: 'Where the flight is' });
+
 /** Open Controls from the card and find the tools, a region named Timeline. */
 async function openControls(user: User): Promise<HTMLElement> {
   await user.click(within(theCard()).getByRole('button', { name: 'Controls' }));
@@ -22,20 +26,20 @@ describe('play and Controls', () => {
   describe('play and pause', () => {
     it('runs the clock while playing and holds it while paused', async () => {
       const { user, frames } = await mountMission('apollo-11', { start: 'explore', wide: true });
-      const timeline = await openControls(user);
+      await openControls(user);
 
       await user.click(within(theCard()).getByRole('button', { name: 'Play' }));
       frames.advance(2);
 
       expect(within(theCard()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-      expect(within(timeline).queryByText('00:00:00')).not.toBeInTheDocument();
+      expect(within(besidePlay()).queryByText('00:00:00')).not.toBeInTheDocument();
 
       await user.click(within(theCard()).getByRole('button', { name: 'Pause' }));
-      const pausedAt = within(timeline).getByText(/^\d\d+:\d\d:\d\d$/).textContent ?? '';
+      const pausedAt = within(besidePlay()).getByText(/^\d\d+:\d\d:\d\d$/).textContent ?? '';
       frames.advance(2);
 
       expect(within(theCard()).getByRole('button', { name: 'Play' })).toBeInTheDocument();
-      expect(within(timeline).getByText(pausedAt)).toBeVisible();
+      expect(within(besidePlay()).getByText(pausedAt)).toBeVisible();
     });
   });
 
@@ -122,12 +126,15 @@ describe('play and Controls', () => {
   });
 
   describe('the clock', () => {
-    it('reads the mission time and the day of a long flight, by Play on a phone', async () => {
-      const { user } = await mountMission('apollo-11', { event: 'landing' });
+    it.each([
+      ['on a phone', false],
+      ['on a wide screen', true],
+    ])('reads the mission time and the day of a long flight, by Play %s', async (_layout, wide) => {
+      const { user } = await mountMission('apollo-11', { event: 'landing', wide });
 
       await openControls(user);
 
-      const where = within(theCard()).getByRole('group', { name: 'Where the flight is' });
+      const where = besidePlay();
       expect(within(where).getByText('102:45:39')).toBeVisible();
       expect(within(where).getByText('since liftoff')).toBeVisible();
       expect(within(where).getByText('Day 5')).toBeVisible();
@@ -135,24 +142,32 @@ describe('play and Controls', () => {
       expect(within(where).getByText('Day 5 of 9')).not.toBeVisible();
     });
 
-    it('reads it among the tools on a wide screen', async () => {
+    it('goes among the tools on a wide screen while "Tell me more" is open, and back by Play when it closes', async () => {
       const { user } = await mountMission('apollo-11', { event: 'landing', wide: true });
-
       const timeline = await openControls(user);
 
+      await user.click(within(theCard()).getByRole('button', { name: 'Tell me more' }));
+
       expect(within(timeline).getByText('102:45:39')).toBeVisible();
-      expect(within(timeline).getByText('since liftoff')).toBeVisible();
-      expect(within(timeline).getByText('Day 5')).toBeVisible();
+      expect(within(besidePlay()).queryByText('102:45:39')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+
+      expect(within(besidePlay()).getByText('102:45:39')).toBeVisible();
+      expect(within(timeline).queryByText('102:45:39')).not.toBeInTheDocument();
     });
 
     it('counts down before liftoff, and leaves out the day on a short flight', async () => {
       const { user } = await mountMission('gemini-8', { start: 'explore', wide: true });
 
-      const timeline = await openControls(user);
+      await openControls(user);
 
-      expect(within(timeline).getByText('−01:40:59')).toBeVisible();
-      expect(within(timeline).getByText('before liftoff')).toBeVisible();
-      expect(within(timeline).queryByText(/^Day \d/)).not.toBeInTheDocument();
+      // The line under the chapter, hidden while the clock has its place, counts down too,
+      // so the clock is read as a whole line.
+      const where = besidePlay();
+      expect(where).toHaveTextContent('−01:40:59 before liftoff');
+      expect(within(where).getByText('before liftoff')).toBeVisible();
+      expect(within(where).queryByText(/^Day \d/)).not.toBeInTheDocument();
     });
   });
 
@@ -168,7 +183,7 @@ describe('play and Controls', () => {
 
       await user.click(within(chapters).getByRole('button', { name: 'Landing' }));
 
-      expect(within(timeline).getByText('102:33:05')).toBeVisible();
+      expect(within(besidePlay()).getByText('102:33:05')).toBeVisible();
       expect(within(chapters).getByRole('button', { name: 'Landing' })).toHaveAttribute(
         'aria-current',
         'step',
@@ -207,10 +222,10 @@ describe('play and Controls', () => {
       await user.click(within(timeline).getByRole('slider', { name: 'Mission time' }));
 
       await user.keyboard('{PageUp}{PageUp}');
-      expect(within(timeline).getByText('00:11:49')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:11:49')).toBeVisible();
 
       await user.keyboard('{PageDown}');
-      expect(within(timeline).getByText('00:02:42')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:02:42')).toBeVisible();
     });
 
     it('jumps to the end and the start with End and Home, and says where it is', async () => {
@@ -220,14 +235,14 @@ describe('play and Controls', () => {
       await user.click(scrubber);
 
       await user.keyboard('{End}');
-      expect(within(timeline).getByText('195:18:35')).toBeVisible();
+      expect(within(besidePlay()).getByText('195:18:35')).toBeVisible();
       expect(scrubber).toHaveAttribute(
         'aria-valuetext',
         '195 hours 18 minutes after liftoff, day 9 of the flight. Splashdown',
       );
 
       await user.keyboard('{Home}');
-      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:00:00')).toBeVisible();
       expect(scrubber).toHaveAttribute(
         'aria-valuetext',
         'at liftoff, day 1 of the flight. Liftoff',
@@ -240,10 +255,10 @@ describe('play and Controls', () => {
       await user.click(within(timeline).getByRole('slider', { name: 'Mission time' }));
 
       await user.keyboard('{ArrowRight}');
-      expect(within(timeline).queryByText('00:00:00')).not.toBeInTheDocument();
+      expect(within(besidePlay()).queryByText('00:00:00')).not.toBeInTheDocument();
 
       await user.keyboard('{ArrowLeft}');
-      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:00:00')).toBeVisible();
     });
 
     it('nudges the time with the up and down arrows too, as any slider does', async () => {
@@ -252,10 +267,10 @@ describe('play and Controls', () => {
       await user.click(within(timeline).getByRole('slider', { name: 'Mission time' }));
 
       await user.keyboard('{ArrowUp}');
-      expect(within(timeline).queryByText('00:00:00')).not.toBeInTheDocument();
+      expect(within(besidePlay()).queryByText('00:00:00')).not.toBeInTheDocument();
 
       await user.keyboard('{ArrowDown}');
-      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:00:00')).toBeVisible();
     });
 
     it('leaves a key pressed with Alt, Control, or Command to the browser', async () => {
@@ -267,7 +282,7 @@ describe('play and Controls', () => {
       await user.keyboard('{Control>}{ArrowUp}{/Control}');
       await user.keyboard('{Meta>}{ArrowRight}{/Meta}');
 
-      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+      expect(within(besidePlay()).getByText('00:00:00')).toBeVisible();
     });
 
     it('holds the clock while the scrubber is held, and plays on when it is let go', async () => {
@@ -278,17 +293,17 @@ describe('play and Controls', () => {
       frames.advance(1);
 
       await user.pointer({ keys: '[MouseLeft>]', target: scrubber });
-      const heldAt = within(timeline).getByText(/^\d\d+:\d\d:\d\d$/).textContent ?? '';
+      const heldAt = within(besidePlay()).getByText(/^\d\d+:\d\d:\d\d$/).textContent ?? '';
       frames.advance(2);
 
       expect(within(theCard()).getByRole('button', { name: 'Play' })).toBeInTheDocument();
-      expect(within(timeline).getByText(heldAt)).toBeVisible();
+      expect(within(besidePlay()).getByText(heldAt)).toBeVisible();
 
       await user.pointer({ keys: '[/MouseLeft]', target: scrubber });
       frames.advance(2);
 
       expect(within(theCard()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
-      expect(within(timeline).queryByText(heldAt)).not.toBeInTheDocument();
+      expect(within(besidePlay()).queryByText(heldAt)).not.toBeInTheDocument();
     });
   });
 

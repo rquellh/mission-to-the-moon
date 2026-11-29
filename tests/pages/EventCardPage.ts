@@ -28,7 +28,7 @@ export class EventCardPage {
   // The doors
   readonly recordsToggle: Locator;
   readonly controlsToggle: Locator;
-  // Beside Play while "Tell me more" is open: the chapter and the day (or, on a phone, the clock with Controls open)
+  // Beside Play while "Tell me more" is open: the chapter and the day (or the clock with Controls open, see TimelinePage)
   readonly status: Locator;
   readonly statusChapter: Locator;
   readonly statusDay: Locator;

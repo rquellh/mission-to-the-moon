@@ -78,9 +78,10 @@ describe('the tour panel', () => {
       await user.click(within(panel).getByRole('button', { name: 'Next' }));
 
       expect(panel).toHaveTextContent('On the way to Stop 2 of 12');
-      expect(within(panel).getByRole('button', { name: 'Skip to this stop' })).toHaveTextContent(
-        'Skip',
-      );
+      const skip = within(panel).getByRole('button', { name: 'Skip to this stop' });
+      expect(skip).toHaveTextContent('Skip');
+      // Skip is an outline, so it does not look like the solid Next.
+      expect(skip).toHaveClass('tour__next--skip');
       // The card stays on the stop just left until the clock reaches the next one.
       expect(
         within(theCard()).getByRole('heading', { level: 3, name: 'Liftoff' }),
@@ -93,6 +94,9 @@ describe('the tour panel', () => {
       expect(panel).toHaveTextContent('Stop 2 of 12');
       expect(panel).not.toHaveTextContent('On the way to');
       expect(within(panel).getByRole('button', { name: 'Next' })).toBeEnabled();
+      expect(within(panel).getByRole('button', { name: 'Next' })).not.toHaveClass(
+        'tour__next--skip',
+      );
       expect(
         within(theCard()).getByRole('heading', { level: 3, name: 'First stage falls away' }),
       ).toBeInTheDocument();
@@ -456,8 +460,11 @@ describe('the tour panel', () => {
       expect(document.body).not.toHaveClass('is-touring');
       expect(within(theCard()).getByRole('button', { name: 'Play' })).toHaveFocus();
       await user.click(within(theCard()).getByRole('button', { name: 'Controls' }));
+      // The clock, beside Play (on a short flight the hidden line under the chapter says the time too).
+      const where = within(theCard()).getByRole('group', { name: 'Where the flight is' });
+      expect(where).toHaveTextContent('00:05:54 since liftoff');
+      expect(within(where).getByText('since liftoff')).toBeVisible();
       const timeline = screen.getByRole('region', { name: 'Timeline' });
-      expect(within(timeline).getByText('00:05:54')).toBeVisible();
       expect(within(timeline).getByRole('button', { name: 'Next event' })).toBeEnabled();
     });
   });

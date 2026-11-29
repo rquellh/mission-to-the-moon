@@ -203,13 +203,13 @@ await mountMission('gemini-8', { no3D: { note: copy.errors.noWebGL, offerReload:
 
 ### Mount on a Wide Screen
 
-The default screen is a phone's. `wide` switches the layout media query, for behavior that differs by layout: "Tell me more" closes with Close on a wide screen and with Show less on a phone, and the clock sits among the tools behind Controls on a wide screen but beside Play on a phone.
+The default screen is a phone's. `wide` switches the layout media query, for behavior that differs by layout: "Tell me more" closes with Close on a wide screen and with Show less on a phone, and with Controls open the clock sits beside Play, except on a wide screen while "Tell me more" is open, where it is among the tools.
 
 ```ts
 const { user } = await mountMission('apollo-11', { start: 'explore', wide: true });
 ```
 
-jsdom loads no stylesheet, so only the `hidden` attribute hides anything in an interface test. What the stylesheet alone hides (the card's story and its buttons stepping aside while "Tell me more" is open) is the browser tests' to check. Where the flight is, beside Play, is `hidden` itself: it shows the chapter and the day only while "Tell me more" is open (the story's eyebrow says them otherwise), and on a phone the clock while Controls are open.
+jsdom loads no stylesheet, so only the `hidden` attribute hides anything in an interface test. What the stylesheet alone hides (the card's story and its buttons stepping aside while "Tell me more" is open) is the browser tests' to check. Where the flight is, beside Play, is `hidden` itself: it shows the chapter and the day only while "Tell me more" is open (the story's eyebrow says them otherwise), and the clock while Controls are open (but not on a wide screen with "Tell me more" open).
 
 ### All the Options
 
