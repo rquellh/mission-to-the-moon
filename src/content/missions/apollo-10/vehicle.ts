@@ -21,7 +21,9 @@
  *   stage was sent into orbit around the Sun. Neither stood anywhere the
  *   scene draws, so nothing is left behind.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -48,10 +50,6 @@ function sequence(row: string, page: '3-3' | '3-4'): Citation {
     locator: `Table 3-I, "Sequence of Events" (page ${page}, PDF page ${page === '3-3' ? 14 : 15}), "${row}" row`,
     url: MISSION_REPORT,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const TURNED_AROUND: Citation = {

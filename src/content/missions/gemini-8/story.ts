@@ -61,7 +61,9 @@
  * The flight path itself (orbits, burns, splashdown point) is described in
  * src/sim/, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -161,16 +163,7 @@ function titans(pages: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/gemini-8/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/gemini-8/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('gemini-8');
 
 const NMC_HOUR_EARLY =
   "NSSDCA's Master Catalog page for Gemini 8, and NASA's Gemini VIII page, which repeats it,";

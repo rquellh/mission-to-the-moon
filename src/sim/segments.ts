@@ -290,6 +290,21 @@ interface OrbitDrift {
   mean: number;
 }
 
+/** What an AnchoredOrbit is made from (see AnchoredOrbit). */
+export interface AnchoredOrbitOptions {
+  body: BodyId;
+  /** Gravitational parameter the orbit is timed with. */
+  mu: number;
+  periapsisRadius: number;
+  apoapsisRadius: number;
+  t0: number;
+  t1: number;
+  reference: OrbitReference;
+  endDirection?: Readonly<Vec3> | undefined;
+  oblateness?: Oblateness | undefined;
+  schedule?: SizeSchedule | undefined;
+}
+
 /**
  * An orbit of published size (periapsis and apoapsis radii) whose position
  * is pinned to a reference point and, optionally, to a published direction
@@ -325,16 +340,18 @@ export class AnchoredOrbit implements Segment {
 
   constructor(
     sky: Sky,
-    body: BodyId,
-    mu: number,
-    periapsisRadius: number,
-    apoapsisRadius: number,
-    t0: number,
-    t1: number,
-    reference: OrbitReference,
-    endDirection?: Readonly<Vec3>,
-    oblateness?: Oblateness,
-    schedule?: SizeSchedule,
+    {
+      body,
+      mu,
+      periapsisRadius,
+      apoapsisRadius,
+      t0,
+      t1,
+      reference,
+      endDirection,
+      oblateness,
+      schedule,
+    }: AnchoredOrbitOptions,
   ) {
     this.sky = sky;
     this.body = body;

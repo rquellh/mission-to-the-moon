@@ -13,13 +13,17 @@ import type { Mission } from '../content/types.ts';
 import { extras } from '../extras/index.ts';
 import { meta as orbit } from '../extras/orbit/meta.ts';
 import type { Extra, ExtraMeta } from '../extras/types.ts';
+import { setScreen } from '../test/browser.ts';
 import {
+  later,
   mountMission,
   navigation,
   rememberVisits,
   screen,
   sound,
+  waitFor,
   within,
+  type Later,
   type User,
 } from '../test/test-utils.ts';
 
@@ -43,6 +47,86 @@ const tinyOrbit: Extra = {
 };
 
 const loadTinyOrbit = (): Promise<Extra> => Promise.resolve(tinyOrbit);
+
+/** A tiny extra with a way to each place a real one sends the visitor: a view, or the tour. */
+const tinyGuide: Extra = {
+  meta: orbit,
+  mount(host, context) {
+    const fromTheMoon = document.createElement('button');
+    fromTheMoon.type = 'button';
+    fromTheMoon.textContent = 'See Apollo 15 land, from the Moon';
+    fromTheMoon.addEventListener('click', () =>
+      context.openMission('apollo-15', { event: 'landing', view: 'moon' }),
+    );
+    const tour = document.createElement('button');
+    tour.type = 'button';
+    tour.textContent = 'Take the tour of Gemini 8';
+    tour.addEventListener('click', () => context.openMission('gemini-8', { start: 'tour' }));
+    host.append(fromTheMoon, tour);
+    return { dispose() {} };
+  },
+};
+
+/** A slow extra, the moment the test makes it ready, and what it noted each time it was taken down. */
+interface SlowExtra {
+  extra: Extra;
+  ready: Later<undefined>;
+  takenDown: string[];
+}
+
+/**
+ * A tiny extra that is slow to get ready: it says so at once, and is ready
+ * only when the test lets it. It notes each time it is taken down.
+ */
+function slowToGetReady(): SlowExtra {
+  const ready = later<undefined>();
+  const takenDown: string[] = [];
+  const extra: Extra = {
+    meta: orbit,
+    async mount(host) {
+      const line = document.createElement('p');
+      line.textContent = 'Fly to orbit is getting ready';
+      host.append(line);
+      await ready.promise;
+      return {
+        dispose() {
+          takenDown.push('Fly to orbit');
+        },
+      };
+    },
+  };
+  return { extra, ready, takenDown };
+}
+
+/** A tiny extra with a bug: it cannot take itself down. */
+const brokenOrbit: Extra = {
+  meta: orbit,
+  mount(host) {
+    const line = document.createElement('p');
+    line.textContent = 'Fly to orbit is running';
+    host.append(line);
+    return {
+      dispose() {
+        throw new Error('The engines would not stop');
+      },
+    };
+  },
+};
+
+/** A tiny extra that keeps its pictures still when the visitor asks for less motion, as the games do. */
+const calmOrbit: Extra = {
+  meta: orbit,
+  mount(host, context) {
+    const pictures = document.createElement('p');
+    const show = (reduced: boolean): void => {
+      pictures.textContent = reduced ? 'Still pictures' : 'Moving pictures';
+    };
+    show(context.reducedMotion());
+    context.onReducedMotionChange(show);
+    host.append(pictures);
+    return { dispose() {} };
+  },
+};
 
 /**
  * A tiny extra whose run is over as soon as it opens. It says how it was
@@ -229,6 +313,102 @@ describe('the extras sheet', () => {
       await user.click(await screen.findByRole('button', { name: 'Fly Gemini 8' }));
 
       expect(navigation.address).toBe('http://localhost:3000/?mission=gemini-8&event=docking');
+    });
+
+    it('opens another mission in the view the extra asks for, or on its tour', async () => {
+      const { user } = await mountMission('apollo-11', {
+        start: 'explore',
+        loadExtra: () => Promise.resolve(tinyGuide),
+      });
+      await user.click(screen.getByRole('button', { name: 'Play: Fly to orbit' }));
+
+      await user.click(
+        await screen.findByRole('button', { name: 'See Apollo 15 land, from the Moon' }),
+      );
+      expect(navigation.address).toBe(
+        'http://localhost:3000/?mission=apollo-15&event=landing&view=moon',
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Take the tour of Gemini 8' }));
+      expect(navigation.address).toBe('http://localhost:3000/?mission=gemini-8&start=tour');
+    });
+
+    it('closes and puts the page back even when the extra fails to take itself down', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { user } = await mountMission('apollo-11', {
+        start: 'explore',
+        loadExtra: () => Promise.resolve(brokenOrbit),
+      });
+      const tryIt = screen.getByRole('button', { name: 'Play: Fly to orbit' });
+      await user.click(tryIt);
+      const sheet = screen.getByRole('dialog', { name: 'Fly to orbit' });
+      await within(sheet).findByText('Fly to orbit is running');
+
+      await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+
+      expect(screen.queryByRole('dialog', { name: 'Fly to orbit' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Fly to orbit is running')).not.toBeInTheDocument();
+      expect(document.title).toBe('Apollo 11 · Mission to the Moon');
+      expect(tryIt).toHaveFocus();
+      expect(error).toHaveBeenCalledWith(new Error('The engines would not stop'));
+    });
+  });
+
+  describe('closed before it is ready', () => {
+    it('never shows an extra whose code arrives after the sheet was closed', async () => {
+      const answer = later<Extra>();
+      const { user } = await mountMission('apollo-11', {
+        start: 'explore',
+        loadExtra: () => answer.promise,
+      });
+      await user.click(screen.getByRole('button', { name: 'Play: Fly to orbit' }));
+      const sheet = screen.getByRole('dialog', { name: 'Fly to orbit' });
+      expect(within(sheet).getByRole('status')).toHaveTextContent('Loading Fly to orbit…');
+      await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+
+      answer.resolve(tinyOrbit);
+      await answer.promise;
+
+      expect(screen.queryByRole('dialog', { name: 'Fly to orbit' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Opened over apollo-11, at liftoff')).not.toBeInTheDocument();
+      expect(document.title).toBe('Apollo 11 · Mission to the Moon');
+    });
+
+    it('takes down an extra that was still getting ready when the sheet closed', async () => {
+      const slow = slowToGetReady();
+      const { user } = await mountMission('apollo-11', {
+        start: 'explore',
+        loadExtra: () => Promise.resolve(slow.extra),
+      });
+      await user.click(screen.getByRole('button', { name: 'Play: Fly to orbit' }));
+      const sheet = screen.getByRole('dialog', { name: 'Fly to orbit' });
+      await within(sheet).findByText('Fly to orbit is getting ready');
+      await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+      expect(slow.takenDown).toEqual([]);
+
+      slow.ready.resolve(undefined);
+
+      await waitFor(() => {
+        expect(slow.takenDown).toEqual(['Fly to orbit']);
+      });
+      expect(screen.queryByRole('dialog', { name: 'Fly to orbit' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Fly to orbit is getting ready')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('reduced motion', () => {
+    it('tells the extra when the visitor asks for less motion while it is open', async () => {
+      const { user } = await mountMission('apollo-11', {
+        start: 'explore',
+        loadExtra: () => Promise.resolve(calmOrbit),
+      });
+      await user.click(screen.getByRole('button', { name: 'Play: Fly to orbit' }));
+      const sheet = screen.getByRole('dialog', { name: 'Fly to orbit' });
+      expect(await within(sheet).findByText('Moving pictures')).toBeInTheDocument();
+
+      setScreen({ reducedMotion: true });
+
+      expect(within(sheet).getByText('Still pictures')).toBeInTheDocument();
     });
   });
 

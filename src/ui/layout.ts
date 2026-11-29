@@ -5,12 +5,8 @@ type Side = 'top' | 'bottom' | 'right';
 
 export interface CoveringPart {
   element: HTMLElement;
-  /**
-   * Which edge of the view it covers; may differ between the phone and wide
-   * layouts. Null means the part does not count right now, for example a
-   * dialog that sits over the view without moving the camera.
-   */
-  side: Side | ((wide: boolean) => Side | null);
+  /** Which edge of the view it covers; may differ between the phone and wide layouts. */
+  side: Side | ((wide: boolean) => Side);
 }
 
 function isShown(element: HTMLElement): boolean {
@@ -40,7 +36,6 @@ export function watchViewInsets(
       if (!isShown(part.element)) continue;
       const box = part.element.getBoundingClientRect();
       const side = typeof part.side === 'function' ? part.side(wide.matches) : part.side;
-      if (side === null) continue;
       if (side === 'top') insets.top = Math.max(insets.top, box.bottom);
       if (side === 'bottom') insets.bottom = Math.max(insets.bottom, height - box.top);
       if (side === 'right') insets.right = Math.max(insets.right, width - box.left);

@@ -1,6 +1,8 @@
 import { copy } from '../content/copy';
 import type { MissionSummary, Program } from '../content/types';
 import type { ExtraMeta } from '../extras/types';
+import { missionAddress } from './address.ts';
+import { onBackdropClick } from './dialogs.ts';
 import { button, byId, el, hiddenText } from './dom';
 import { formatYears, summaryDates, yearOf } from './format';
 
@@ -42,19 +44,6 @@ export interface Hub {
   open(returnTo: HTMLElement, at?: HubPlace): void;
   /** True while it is open (an extra opened from it sits over it). */
   readonly showing: boolean;
-}
-
-/**
- * The address of a mission, starting with the tour or exploring. Built from
- * the current address so it works under any path the site is served from.
- */
-export function missionAddress(id: string, start: 'tour' | 'explore'): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('mission', id);
-  url.searchParams.set('start', start);
-  return url.href;
 }
 
 /** Missions grouped by program, in the order the list gives them (by date). */
@@ -182,7 +171,7 @@ export function setUpHub(options: HubOptions): Hub {
     } else {
       const go = (start: 'tour' | 'explore'): void => {
         if (isCurrent) choose(start === 'tour' ? onTour : onExplore);
-        else window.location.assign(missionAddress(shown.id, start));
+        else window.location.assign(missionAddress(shown.id, { start }));
       };
       // One amber button in the list: the first way into the loaded mission.
       const primary = (first: boolean): string => (isCurrent && first ? ' button--primary' : '');
@@ -291,16 +280,7 @@ export function setUpHub(options: HubOptions): Hub {
   dialog.addEventListener('close', finish);
 
   // A click outside the box closes it.
-  dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
-    const box = dialog.getBoundingClientRect();
-    const outside =
-      event.clientX < box.left ||
-      event.clientX > box.right ||
-      event.clientY < box.top ||
-      event.clientY > box.bottom;
-    if (outside) close();
-  });
+  onBackdropClick(dialog, close);
   closeButton.addEventListener('click', close);
 
   // Coming back to this page from another mission's: put the visitor back where they were.

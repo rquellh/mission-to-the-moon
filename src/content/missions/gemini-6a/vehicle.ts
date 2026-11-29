@@ -42,7 +42,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -51,11 +53,6 @@ import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types
 
 const TRANSCRIPT = 'https://www.nasa.gov/wp-content/uploads/2026/01/gt06-tec.pdf';
 const GEMINI_VII_REPORT = 'https://www.ibiblio.org/apollo/Documents/Gemini7MissionReport.pdf';
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /** A line of the Gemini VI transcript: its time as printed, the speaker, and the words. */
 function transcript(time: string, words: string, page: number): Citation {

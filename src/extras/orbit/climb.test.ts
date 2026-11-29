@@ -24,7 +24,6 @@ function endsOf(bundle: MissionBundle) {
   const climb = climbFor(bundle);
   return (
     climb && {
-      rocket: climb.rocket,
       liftoff: climb.liftoff,
       end: climb.end,
       liftoffEvent: climb.liftoffEvent?.id,
@@ -72,7 +71,6 @@ describe('climbFor', () => {
       'at orbit insertion, after the last part let go',
       apollo11,
       {
-        rocket: 'Saturn V (SA-506)',
         liftoff: 0.63,
         end: 709.33,
         liftoffEvent: 'liftoff',
@@ -83,7 +81,6 @@ describe('climbFor', () => {
       'with the last part let go, when that was orbit insertion',
       gemini8,
       {
-        rocket: 'Titan II Gemini Launch Vehicle (GLV-8)',
         liftoff: 0,
         end: 365.66,
         liftoffEvent: 'liftoff',

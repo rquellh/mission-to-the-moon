@@ -245,6 +245,51 @@ describe('play and Controls', () => {
       await user.keyboard('{ArrowLeft}');
       expect(within(timeline).getByText('00:00:00')).toBeVisible();
     });
+
+    it('nudges the time with the up and down arrows too, as any slider does', async () => {
+      const { user } = await mountMission('apollo-11', { start: 'explore', wide: true });
+      const timeline = await openControls(user);
+      await user.click(within(timeline).getByRole('slider', { name: 'Mission time' }));
+
+      await user.keyboard('{ArrowUp}');
+      expect(within(timeline).queryByText('00:00:00')).not.toBeInTheDocument();
+
+      await user.keyboard('{ArrowDown}');
+      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+    });
+
+    it('leaves a key pressed with Alt, Control, or Command to the browser', async () => {
+      const { user } = await mountMission('apollo-11', { start: 'explore', wide: true });
+      const timeline = await openControls(user);
+      await user.click(within(timeline).getByRole('slider', { name: 'Mission time' }));
+
+      await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+      await user.keyboard('{Control>}{ArrowUp}{/Control}');
+      await user.keyboard('{Meta>}{ArrowRight}{/Meta}');
+
+      expect(within(timeline).getByText('00:00:00')).toBeVisible();
+    });
+
+    it('holds the clock while the scrubber is held, and plays on when it is let go', async () => {
+      const { user, frames } = await mountMission('apollo-11', { start: 'explore', wide: true });
+      const timeline = await openControls(user);
+      const scrubber = within(timeline).getByRole('slider', { name: 'Mission time' });
+      await user.click(within(theCard()).getByRole('button', { name: 'Play' }));
+      frames.advance(1);
+
+      await user.pointer({ keys: '[MouseLeft>]', target: scrubber });
+      const heldAt = within(timeline).getByText(/^\d\d+:\d\d:\d\d$/).textContent ?? '';
+      frames.advance(2);
+
+      expect(within(theCard()).getByRole('button', { name: 'Play' })).toBeInTheDocument();
+      expect(within(timeline).getByText(heldAt)).toBeVisible();
+
+      await user.pointer({ keys: '[/MouseLeft]', target: scrubber });
+      frames.advance(2);
+
+      expect(within(theCard()).getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+      expect(within(timeline).queryByText(heldAt)).not.toBeInTheDocument();
+    });
   });
 
   describe('speed', () => {

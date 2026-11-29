@@ -18,7 +18,10 @@ import { COLORS, createMiniView, createMoon, type Globe, type MiniView } from '.
 import { sourcesBlock } from '../../ui/citations.ts';
 import { button, el, hiddenText } from '../../ui/dom.ts';
 import { missionDates, summaryDates } from '../../ui/format.ts';
+import { onCanvasTap } from '../shared/canvas-tap.ts';
+import { explorePage, markChosen, noPicture } from '../shared/explore-page.ts';
 import type { Extra, ExtraContext, ExtraMount } from '../types.ts';
+import { labelSpot, type Box } from './labels.ts';
 import {
   LANDING_MISSIONS,
   MEANT_TO_LAND,
@@ -26,6 +29,7 @@ import {
   formatLatitude,
   formatLongitude,
   landingOf,
+  unique,
   utcInWords,
   type Landing,
 } from './landings.ts';
@@ -53,13 +57,6 @@ interface OnScreen {
   y: number;
 }
 
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 /** How long the Moon takes to turn a chosen place toward the viewer, seconds (at once under reduced motion). */
 const TURN_SECONDS = 0.9;
 /** A tap this close to a ring (CSS pixels) chooses it. */
@@ -67,48 +64,24 @@ const TAP_RADIUS = 30;
 /** Rings this near the Moon's edge (the cosine of the angle from the viewer) are too slanted to label. */
 const EDGE = 0.12;
 
-const overlaps = (a: Box, b: Box): boolean =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-const unique = (notes: Array<string | undefined>): string[] => [
-  ...new Set(notes.filter((n): n is string => Boolean(n))),
-];
-
 function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams): ExtraMount {
   const { signal } = context;
   const summaryOf = (id: string): MissionSummary | undefined =>
     context.summaries.find((s) => s.id === id);
 
   /* The page. */
-  const root = el('div', 'ls');
-  const stage = el('div', 'ls__stage');
-  const canvas = el('canvas', 'ls__canvas');
-  canvas.setAttribute('role', 'img');
-  const labels = el('div', 'ls__labels');
-  labels.setAttribute('aria-hidden', 'true');
-  stage.append(canvas, labels);
-
-  const side = el('div', 'ls__side');
-  const intro = el(
-    'p',
-    'extra-note ls__intro',
-    'Each ring is a place where an Apollo lunar module landed. Drag to turn the Moon. Tap a ring or an Apollo flight number.',
-  );
-  const choices = el('div', 'segmented ls__choices');
-  choices.setAttribute('role', 'group');
-  choices.setAttribute('aria-label', 'Choose a landing');
-  const status = el('p', 'extra-note ls__status', 'Loading the landings…');
-  const card = el('section', 'extra-panel ls__card');
-  card.hidden = true;
-  // Said on screen, as the header comment explains.
-  const note = el(
-    'p',
-    'extra-note ls__note',
-    'Simplified: the Moon is drawn as a smooth ball covered with a photo map, lit from where you look, and each ring is far bigger than the landing site it marks.',
-  );
+  const { root, stage, canvas, labels, side, choices, status, card } = explorePage({
+    prefix: 'ls',
+    intro:
+      'Each ring is a place where an Apollo lunar module landed. Drag to turn the Moon. Tap a ring or an Apollo flight number.',
+    choicesLabel: 'Choose a landing',
+    loadingText: 'Loading the landings…',
+    // Said on screen, as the header comment explains.
+    note: 'Simplified: the Moon is drawn as a smooth ball covered with a photo map, lit from where you look, and each ring is far bigger than the landing site it marks.',
+  });
   const meant = el('div', 'ls__meant');
   meant.hidden = true;
-  side.append(intro, choices, status, card, note, meant);
-  root.append(stage, side);
+  side.append(meant);
   host.append(root);
 
   const sites: Site[] = LANDING_MISSIONS.map((id) => {
@@ -151,13 +124,10 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     view?.dispose();
     moon = null;
     view = null;
-    stage.classList.add('ls__stage--none');
-    stage.replaceChildren(
-      el(
-        'p',
-        'extra-note',
-        'This browser cannot draw 3D pictures, so the Moon is not shown. Choose a flight to read where it landed.',
-      ),
+    noPicture(
+      stage,
+      'ls',
+      'This browser cannot draw 3D pictures, so the Moon is not shown. Choose a flight to read where it landed.',
     );
   }
 
@@ -209,28 +179,9 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     for (const { site, x, y } of shown) {
       site.label.hidden = false;
       site.labelSize ??= { width: site.label.offsetWidth, height: site.label.offsetHeight };
-      const { width: w, height: h } = site.labelSize;
-      const gap = 9;
-      const tries: [number, number][] = [
-        [x + gap, y - h / 2],
-        [x - gap - w, y - h / 2],
-        [x - w / 2, y - gap - h],
-        [x - w / 2, y + gap],
-        [x + gap * 0.7, y - gap * 0.7 - h],
-        [x - gap * 0.7 - w, y - gap * 0.7 - h],
-        [x + gap * 0.7, y + gap * 0.7],
-        [x - gap * 0.7 - w, y + gap * 0.7],
-      ];
-      const boxOf = ([left, top]: [number, number]): Box => ({
-        left,
-        top,
-        right: left + w,
-        bottom: top + h,
-      });
-      const spot = tries.find((t) => !taken.some((box) => overlaps(box, boxOf(t)))) ??
-        tries[0] ?? [x, y];
-      taken.push(boxOf(spot));
-      site.label.style.transform = `translate(${Math.round(spot[0])}px, ${Math.round(spot[1])}px)`;
+      const spot = labelSpot(taken, { x, y }, site.labelSize);
+      taken.push(spot);
+      site.label.style.transform = `translate(${Math.round(spot.left)}px, ${Math.round(spot.top)}px)`;
     }
     onScreen = shown;
   };
@@ -332,8 +283,7 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     if (!site.landing) return;
     const previous = chosen;
     chosen = site;
-    for (const s of sites) s.choice.setAttribute('aria-pressed', String(s === site));
-    for (const s of sites) s.label.classList.toggle('is-chosen', s === site);
+    markChosen(sites, site);
     if (previous && previous !== site) setMarker(previous, false);
     if (previous !== site) setMarker(site, true);
     if (view && moon && how !== 'first') {
@@ -358,37 +308,18 @@ function mount(host: HTMLElement, context: ExtraContext, params: URLSearchParams
     site.choice.addEventListener('click', () => choose(site, 'visitor'), { signal });
 
   // A tap (not a drag) near a ring chooses it.
-  let down: { x: number; y: number; time: number } | null = null;
-  canvas.addEventListener(
-    'pointerdown',
-    (e) => (down = { x: e.offsetX, y: e.offsetY, time: performance.now() }),
-    { signal },
-  );
-  canvas.addEventListener(
-    'pointerup',
-    (e) => {
-      const start = down;
-      down = null;
-      if (
-        !start ||
-        Math.hypot(e.offsetX - start.x, e.offsetY - start.y) > 8 ||
-        performance.now() - start.time > 600
-      )
-        return;
-      let best: Site | null = null;
-      let bestDistance = TAP_RADIUS;
-      for (const { site, x, y } of onScreen) {
-        const distance = Math.hypot(e.offsetX - x, e.offsetY - y);
-        if (distance < bestDistance) {
-          best = site;
-          bestDistance = distance;
-        }
+  onCanvasTap(canvas, signal, (tapX, tapY) => {
+    let best: Site | null = null;
+    let bestDistance = TAP_RADIUS;
+    for (const { site, x, y } of onScreen) {
+      const distance = Math.hypot(tapX - x, tapY - y);
+      if (distance < bestDistance) {
+        best = site;
+        bestDistance = distance;
       }
-      if (best) choose(best, 'visitor');
-    },
-    { signal },
-  );
-  canvas.addEventListener('pointercancel', () => (down = null), { signal });
+    }
+    if (best) choose(best, 'visitor');
+  });
 
   /* Loading: one mission after another, each ring shown as it arrives. */
   // Only an address that names a landing picks it (the mission behind the sheet may just be the default).

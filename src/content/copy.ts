@@ -189,12 +189,8 @@ export const copy = {
 
   /** Play, and the tools behind "Controls" for moving through the flight. */
   timeline: {
-    regionLabel: 'Timeline',
     play: 'Play',
     pause: 'Pause',
-    scrubber: 'Mission time',
-    speed: 'Speed',
-    chapter: 'Jump to a chapter',
     sinceLiftoff: 'since liftoff',
     beforeLiftoff: 'before liftoff',
     /** Beside the clock on flights longer than two days. Day 1 is the first 24 hours. */
@@ -216,7 +212,6 @@ export const copy = {
 
   /** The moment card at the bottom of the screen, and its two doors. */
   card: {
-    regionLabel: 'What is happening',
     previous: 'Previous event',
     next: 'Next event',
     afterLiftoff: 'after liftoff',
@@ -272,7 +267,6 @@ export const copy = {
   },
 
   tour: {
-    label: 'Guided tour',
     stopOf: (index: number, total: number) => `Stop ${index} of ${total}`,
     /** Before the counter while the tour travels: "On the way to Stop 5 of 12". */
     onTheWayTo: 'On the way to',
@@ -350,7 +344,6 @@ export const copy = {
     accomplishments: 'What they did',
     whereNow: (count: number) =>
       count === 1 ? 'Where the spacecraft is now' : 'Where the spacecraft are now',
-    sources: 'Sources',
   },
 
   /**

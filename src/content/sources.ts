@@ -153,7 +153,7 @@ export const SOURCES = {
 export type SourceId = keyof typeof SOURCES;
 
 /** The registered sources grouped by who cites them: the shared ones, each mission's own, and each extra's own. */
-export interface SourceGroups {
+interface SourceGroups {
   readonly shared: Readonly<Record<string, Source>>;
   readonly missions: Readonly<Record<string, Readonly<Record<string, Source>>>>;
   /** Each extra’s own sources, under the extra’s id (a folder under src/extras). */

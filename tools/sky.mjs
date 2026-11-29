@@ -40,6 +40,7 @@ const TABLES = [
   {
     key: 'moonEclipticLongitude',
     constant: 'MOON_FROM_EARTH',
+    helper: 'moonFromEarth',
     target: "Moon (301) from Earth's center",
     command: '301',
     center: '500@399',
@@ -49,6 +50,7 @@ const TABLES = [
   {
     key: 'subLunarLongitude',
     constant: 'EARTH_FROM_MOON',
+    helper: 'earthFromMoon',
     target: "Earth (399) from the Moon's center",
     command: '399',
     center: '500@301',
@@ -58,6 +60,7 @@ const TABLES = [
   {
     key: 'sunEclipticLongitude',
     constant: 'SUN_FROM_EARTH',
+    helper: 'sunFromEarth',
     target: "Sun (10) from Earth's center",
     command: '10',
     center: '500@399',
@@ -224,30 +227,20 @@ async function main() {
   lines.push('// checker rejects the plan until you do.');
   lines.push('');
   const timesPart = '&TLIST_TYPE' + query(times).split('&TLIST_TYPE')[1];
+  // The table addresses and the citation's wording are shared, in
+  // src/content/horizons.ts; a flight keeps only its own times.
+  lines.push('// With the imports at the top of flight.ts:');
+  lines.push("import { at, cite } from '../../cite.ts';");
+  lines.push(
+    "import { earthFromMoon, horizons, moonFromEarth, sunFromEarth } from '../../horizons.ts';",
+  );
+  lines.push('');
   lines.push(
     '/** The Horizons query for each sky table, at the times below (printed by tools/sky.mjs). */',
   );
   lines.push(`const HORIZONS_TIMES = ${JSON.stringify(timesPart)};`);
-  lines.push(
-    'const HORIZONS_QUERY = (command: string, center: string, quantities: string): string =>',
-  );
-  lines.push(
-    '  `' +
-      API +
-      '?format=text&COMMAND=%27${command}%27&CENTER=%27${center}%27&QUANTITIES=%27${quantities}%27&OBJ_DATA=%27NO%27&CSV_FORMAT=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27OBSERVER%27&ANG_FORMAT=%27DEG%27&TIME_TYPE=%27UT%27${HORIZONS_TIMES}`;',
-  );
-  lines.push('');
-  lines.push(
-    'const horizons = (target: string, quantity: string, time: string, url: string): Citation => ({',
-  );
-  lines.push('  source: "jpl-horizons",');
-  lines.push('  locator: `Observer table, ${target}, ${quantity}, ${time} UT`,');
-  lines.push('  url,');
-  lines.push('});');
   for (const table of TABLES)
-    lines.push(
-      `const ${table.constant} = HORIZONS_QUERY(${JSON.stringify(table.command)}, ${JSON.stringify(table.center)}, ${JSON.stringify(table.quantities)});`,
-    );
+    lines.push(`const ${table.constant} = ${table.helper}(HORIZONS_TIMES);`);
   lines.push('');
   lines.push('  sky: [');
   times.forEach((t, i) => {
@@ -265,4 +258,4 @@ async function main() {
   console.log(lines.join('\n'));
 }
 
-main();
+await main();

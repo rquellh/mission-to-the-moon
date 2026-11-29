@@ -201,7 +201,7 @@ describe('the orbit game', () => {
         expect(run.end.kind).toBe('orbit');
         expect(run.seconds).toBeGreaterThanOrEqual(20);
         expect(run.seconds).toBeLessThanOrEqual(26);
-        const fuelLeft = run.end.kind === 'orbit' ? run.end.fuelLeft : NaN;
+        const fuelLeft = run.end.kind === 'orbit' ? run.end.fuelLeft : Number.NaN;
         expect(fuelLeft).toBeGreaterThanOrEqual(0.15);
         expect(fuelLeft).toBeLessThanOrEqual(0.35);
         expect(run.flight.inOrbit).toBe(true);

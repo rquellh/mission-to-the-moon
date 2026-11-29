@@ -35,6 +35,8 @@ npm run test:e2e  # the browser tests
 
 The lint rules come from Cloudflare's preset (`@cloudflare/oxlint-config`), which includes the anti-slop rules and checks types as it goes. `oxlint.config.ts` lists the rules that are off here, and why. Every rule that is on is an error, so a clean run prints nothing.
 
+The same file sets size limits: 1,000 lines in a file (2,000 for a mission's story or flight plan), 150 lines in a function outside the tests, 6 parameters, a complexity of 30, and 5 levels of nesting. It also stops two files from importing each other. The files that were past a limit when the limits were added are listed there, each held at the size it was. A file on that list can shrink but not grow, so new code goes in a new file or a new function, and its number comes down as the file is split up.
+
 The format settings are in `oxfmt.config.ts`. They are the ones Cloudflare's oxlint-config repo uses for its own code: single quotes, sorted imports, and a sorted `package.json`. Everything else is oxfmt's default. `npm run format:check` changes nothing and fails on a file that is not in this format, and `npm run format` fixes it.
 
 The site uses relative paths, so `dist/` works from any subpath. Each mission, and the 3D code, is built as its own file and fetched only when needed.
@@ -58,6 +60,7 @@ There are three layers, each owning different things, so nothing is tested twice
 ```sh
 npm test                  # content, flight, and interface tests, once (Vitest)
 npm run test:watch        # the same, re-run as files change
+npm run test:coverage     # the same, once, with a report of the lines the tests reach
 npm run test:e2e          # browser tests against the dev server (Playwright)
 npm run test:e2e:preview  # build, then browser tests against the built site
 npm run test:e2e:ui       # Playwright's window for stepping through a test
@@ -67,6 +70,8 @@ npm run test:e2e:codegen  # Playwright's recorder, opened on the dev server at h
 ```
 
 The browser tests drive the Google Chrome already installed on the machine, so there is no browser to download. They start the site themselves.
+
+`npm run test:coverage` prints a summary and writes the full report to `coverage/index.html`. It counts the Vitest tests only. The 3D scene (`src/scene/`) and `src/main.ts` score low there on purpose: the browser tests own them, and their runs are not counted. A low number anywhere else is a gap.
 
 Three skills in `.claude/skills/` say how tests are planned and written here: `test-planning` (which layer owns what), `vitest-testing`, and `e2e-testing`. Plan first, then write.
 

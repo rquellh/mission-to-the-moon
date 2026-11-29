@@ -2,6 +2,9 @@ import { LoadingManager, RepeatWrapping, SRGBColorSpace, TextureLoader, type Tex
 
 export type TextureTier = '2k' | '4k';
 
+/** The site's textures: the two globes' maps and the star map. */
+type TextureName = 'earth' | 'moon' | 'stars';
+
 export interface StageTextures {
   readonly earth: Texture;
   readonly moon: Texture;
@@ -48,7 +51,7 @@ export function chooseTextureTier(maxTextureSize: number): TextureTier {
  * and fills in when its image arrives (`onLoad`); `onError` hears a failure.
  */
 export function loadTexture(
-  name: 'earth' | 'moon' | 'stars',
+  name: TextureName,
   tier: TextureTier,
   maxAnisotropy: number,
   onLoad: () => void = () => undefined,
@@ -60,9 +63,19 @@ export function loadTexture(
     undefined,
     onError,
   );
+  return prepareTexture(texture, name, maxAnisotropy);
+}
+
+/**
+ * Prepare one of the site's textures as the main scene draws it: in sRGB,
+ * the globes' maps filtered with an anisotropy of at most 8, and the star map
+ * mirrored. The star map is drawn as seen from inside the celestial sphere
+ * (right ascension increases to the left), so it is mirrored horizontally to
+ * read correctly on the inside of a sphere. See src/scene/stars.ts.
+ */
+function prepareTexture(texture: Texture, name: TextureName, maxAnisotropy: number): Texture {
   texture.colorSpace = SRGBColorSpace;
   if (name === 'stars') {
-    // Mirrored as in loadStageTextures, for drawing on the inside of a sphere.
     texture.wrapS = RepeatWrapping;
     texture.repeat.x = -1;
   } else {
@@ -88,27 +101,16 @@ export function loadStageTextures(
     const base = `${import.meta.env.BASE_URL}textures/`;
     const failures: string[] = [];
 
-    const load = (name: string): Texture =>
-      loader.load(`${base}${name}-${tier}.jpg`, undefined, undefined, () => {
+    const load = (name: TextureName): Texture => {
+      const texture = loader.load(`${base}${name}-${tier}.jpg`, undefined, undefined, () => {
         failures.push(name);
       });
+      return prepareTexture(texture, name, maxAnisotropy);
+    };
 
     const earth = load('earth');
     const moon = load('moon');
     const stars = load('stars');
-
-    for (const texture of [earth, moon, stars]) {
-      texture.colorSpace = SRGBColorSpace;
-    }
-    const anisotropy = Math.min(maxAnisotropy, 8);
-    earth.anisotropy = anisotropy;
-    moon.anisotropy = anisotropy;
-
-    // The star map is drawn as seen from inside the celestial sphere (right
-    // ascension increases to the left). Mirror it horizontally so it reads
-    // correctly on the inside of a sphere. See src/scene/stars.ts.
-    stars.wrapS = RepeatWrapping;
-    stars.repeat.x = -1;
 
     manager.onLoad = () => {
       if (failures.length > 0) {

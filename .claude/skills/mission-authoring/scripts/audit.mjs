@@ -158,6 +158,12 @@ function gloss(before, after) {
   return '';
 }
 
+/** Orders strings as `sort()` with no compare function does: by UTF-16 code units. */
+function byCodeUnits(x, y) {
+  if (x < y) return -1;
+  return x > y ? 1 : 0;
+}
+
 /** True when a vehicle change draws the ship just as the one before it did. */
 function sameShape(a, b) {
   const motion = (change) =>
@@ -165,7 +171,7 @@ function sameShape(a, b) {
   return (
     a.layout === b.layout &&
     a.facing === b.facing &&
-    [...a.parts].sort().join() === [...b.parts].sort().join() &&
+    [...a.parts].sort(byCodeUnits).join() === [...b.parts].sort(byCodeUnits).join() &&
     motion(a) === motion(b)
   );
 }
@@ -1023,7 +1029,7 @@ main(process.argv.slice(2)).then(
   (code) => {
     process.exitCode = code;
   },
-  (error) => {
+  (/** @type {unknown} */ error) => {
     console.error(
       `audit.mjs: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
     );

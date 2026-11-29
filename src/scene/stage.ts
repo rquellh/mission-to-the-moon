@@ -22,15 +22,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Director, Player, ViewInsets } from '../app/contract';
 import { homeView, nearestView } from '../app/views';
 import { EARTH_MEAN_RADIUS_KM, EARTH_RADIUS, MOON_RADIUS } from '../content/physical-constants';
-import { elapsedToSeconds, type ElapsedTime, type EventView, type Mission } from '../content/types';
+import { elapsedToSeconds, type EventView, type Mission } from '../content/types';
 import type { LeftBehind, VehicleChange } from '../content/vehicle-types';
 import {
   approachesAtEvents,
   closesToDocked,
   partsFromDocked,
-  type BodyId,
   type FlightPath,
-  type Phase,
+  type ShipRole,
   type ShipTrack,
 } from '../sim';
 import { smoothstepBetween } from '../sim/vec';
@@ -68,14 +67,12 @@ import {
   indexAtValue,
   inFastForward,
   lapsOnItsOwn,
-  lapsRound,
   lastPassage,
   ringHeadingAt,
   ringPointAt,
   seedShare,
   stepHandBack,
   writeLap,
-  type LapCount,
   type LapPath,
 } from './fast-forward';
 import {
@@ -111,39 +108,30 @@ import { calmFits, leaveForStop } from './leave-time-lapse';
 import { createMarkers, type MarkerPoint, type MarkerSet } from './markers';
 import { createMoon, type Moon } from './moon';
 import {
-  JOURNEY_ORBIT_FADE,
-  lowOver,
-  ORBIT_FADE,
-  orbitStays,
-  returnFade,
-  returnStarts,
-  returnZone,
-  sampleIndexAt,
-  valueAtIndex,
-} from './path-fade';
-import {
-  earthTurn,
-  lapsAndLegs,
-  legTurn,
-  MAX_LEGS,
-  splashWeights,
-  stayOrbits,
-  turnedPlace,
-  VERTICAL,
-  type LapsAndLegs,
-} from './path-legs';
+  legsOf,
+  markerTurn,
+  phaseEnd,
+  phaseStart,
+  returnsOf,
+  revolutionsOf,
+  splashOf,
+  turnsOf,
+  type Splash,
+} from './path-build.ts';
+import { JOURNEY_ORBIT_FADE, ORBIT_FADE, sampleIndexAt, valueAtIndex } from './path-fade';
+import { turnedPlace } from './path-legs';
 import {
   createOrbitRing,
   createPathLine,
   type PathLeg,
   type PathLegs,
-  type PathReturns,
   type OrbitRing,
   type PathFade,
   type PathLine,
 } from './path-lines';
 import type { SceneBox, SceneReport } from './report';
 import { closeUpAtCut, closeUpAtRest, stepCloseUp, turnForWalk, walkAtStop } from './spacewalk';
+import { arrowTexture, drawDotTexture, labelSprite } from './sprites.ts';
 import { createStarfield, type Starfield } from './stars';
 import {
   appearsBeside,
@@ -193,22 +181,6 @@ export class WebGLUnavailableError extends Error {
   }
 }
 
-/** What a ship is to the story. */
-type ShipRole = 'main' | 'lander' | 'target';
-
-/**
- * A ship's role: main is the crew's spacecraft for the whole flight; a
- * lander carries crew away and back (Apollo's lunar module); a target is
- * a vehicle the main ship meets (an Agena, or another Gemini). Read from
- * the flight plan; a plan that leaves it out makes the first ship the main
- * one and any other a target.
- */
-function roleOf(track: ShipTrack, index: number): ShipRole {
-  const role = (track as { readonly role?: unknown }).role;
-  if (role === 'main' || role === 'lander' || role === 'target') return role;
-  return index === 0 ? 'main' : 'target';
-}
-
 /** A camera pose to fill in, with up along +Y. */
 const orientedPose = (): OrientedPose => ({
   position: new Vector3(),
@@ -224,29 +196,20 @@ const shipPose = (): ShipPose => ({
   up: new Vector3(0, 1, 0),
 });
 
-const phaseStart = (phase: Phase): number => elapsedToSeconds(phase.start.value);
-const phaseEnd = (phase: Phase): number => elapsedToSeconds(phase.end.value);
+/** A ship pose to fill in for a ship that exists, heading along +X with up along +Y. */
+const existingShipPose = (): ShipPose => ({ ...shipPose(), exists: true });
 
-/** A capsule's splashdown: when its entry began, and when it came down on the sea (see splashOf). */
-interface Splash {
-  readonly entry: number;
-  readonly time: number;
-}
+/** How far along +X the Moon's center is drawn at scale mix `mix` (0 readable, 1 true). */
+const moonX = (mix: number): number =>
+  MOON_DISTANCE.readable + (MOON_DISTANCE.true - MOON_DISTANCE.readable) * mix;
 
-/**
- * Where a ship's path ends on the sea after its entry, as every Gemini's and
- * Apollo 8's and 10's does (the other Apollo paths end at the splashdown):
- * the capsule floats there, turning with Earth, until the path ends. Not a
- * launch pad: a path begins with its liftoff.
- */
-function splashOf(track: ShipTrack): Splash | null {
-  const last = track.phases[track.phases.length - 1];
-  const before = track.phases[track.phases.length - 2];
-  if (last?.kind !== 'surface' || last.body !== 'earth' || !before) return null;
-  if (before.kind !== 'entry' && !(before.kind === 'descent' && before.body === 'earth'))
-    return null;
-  return { entry: phaseStart(before), time: phaseStart(last) };
-}
+/** A white site marker (a liftoff, landing or splashdown) at `place`, the same at either scale. */
+const sitePoint = (place: Vector3): MarkerPoint => ({
+  readable: place.toArray(),
+  true: place.toArray(),
+  color: 0xffffff,
+  eventIndex: -1,
+});
 
 const MAX_PIXEL_RATIO = 2;
 const CAMERA_FAR = 2000;
@@ -372,14 +335,10 @@ const CHASE_OFFSET = new Vector3(-0.72, 0.34, 0.6).normalize();
 const SUBJECT_SCALE = 1.35;
 const ORBIT_SUBJECT_SCALE = 5;
 /**
- * Back near a body it left earlier, what a craft drew near it before goes
- * from the picture within RETURN_GONE_RADII[0] of the body's radii of its
- * center and shows whole beyond RETURN_GONE_RADII[1] (see returnStarts in
- * path-fade.ts), so the way out does not cross the way in up close, and no
- * line stops with a hard end. Not in the journey view, whose whole-flight
- * figure keeps every line; the change between views takes RETURN_VIEW_SECONDS.
+ * How long, in seconds, the lines take to change between the journey view,
+ * which keeps every line whole, and the other views, which fade what a craft
+ * drew near a body before it came back (see RETURN_GONE_RADII in path-build.ts).
  */
-const RETURN_GONE_RADII = [3, 8] as const;
 const RETURN_VIEW_SECONDS = 0.6;
 /*
  * In the ship view, another ship that is not paired with the followed one
@@ -946,7 +905,7 @@ interface LandingSite {
  * Create it with `Stage.create`, then `await stage.load(...)`, then `start()`.
  */
 export class Stage implements Director {
-  readonly textureTier: TextureTier;
+  private readonly textureTier: TextureTier;
 
   private readonly path: FlightPath;
   private readonly player: Player;
@@ -978,7 +937,8 @@ export class Stage implements Director {
    * The event markers on a leg drawn turned (see path-legs.ts), which turn
    * with it: each one's index, its turn (an event on the sea after
    * splashdown, Earth's own since the event), how much of it the marker
-   * takes, and its place on the path as flown, readable and true.
+   * takes, its place on the path as flown, readable and true, and the turn's
+   * center, readable and true (which does not change).
    */
   private turnedMarkers: Array<{
     index: number;
@@ -986,6 +946,8 @@ export class Stage implements Director {
     weight: number;
     readable: number[];
     true: number[];
+    centerReadable: number[];
+    centerTrue: number[];
   }> = [];
   private earthSites: MarkerSet | null = null;
   private moonSites: MarkerSet | null = null;
@@ -1049,12 +1011,7 @@ export class Stage implements Director {
   /** How far the camera move under way has got, 0 to 1, eased. */
   private tweenProgress = 0;
   /** Where a ship's model is drawn this frame (a target may be moved apart from the main ship). */
-  private readonly drawnPose: ShipPose = {
-    exists: false,
-    position: new Vector3(),
-    forward: new Vector3(1, 0, 0),
-    up: new Vector3(0, 1, 0),
-  };
+  private readonly drawnPose: ShipPose = shipPose();
   /** Where each ship's model was drawn this frame, for its dot (see updateFleet). */
   private readonly modelPlaces: Vector3[];
   /** A pair's anchor and mover riding along with the other's stand-in (see pairPose). */
@@ -1084,12 +1041,7 @@ export class Stage implements Director {
   private chaseAt: number | null = null;
   private chaseOverride: ShipState | null = null;
   /** The chased ship as it will be at chaseAt (see chaseSubject). */
-  private readonly chaseAtPose: ShipPose = {
-    exists: true,
-    position: new Vector3(),
-    forward: new Vector3(1, 0, 0),
-    up: new Vector3(0, 1, 0),
-  };
+  private readonly chaseAtPose: ShipPose = existingShipPose();
   /** Every ship at a mission time a view is framed for (see posesAt), and the Sun's direction then. */
   private readonly framePoses: FramePose[];
   private readonly frameSun = new Vector3(1, 0, 0);
@@ -1346,12 +1298,7 @@ export class Stage implements Director {
   /** How far toward the spacewalk's view the camera was last turned (see turnForWalk in spacewalk.ts), and room to work a turn out. */
   private walkApplied = 0;
   private readonly walkTurn = new Quaternion();
-  private readonly walkPose: ShipPose = {
-    exists: false,
-    position: new Vector3(),
-    forward: new Vector3(1, 0, 0),
-    up: new Vector3(0, 1, 0),
-  };
+  private readonly walkPose: ShipPose = shipPose();
   private readonly q1 = new Quaternion();
   private readonly q2 = new Quaternion();
   private readonly q3 = new Quaternion();
@@ -1363,19 +1310,9 @@ export class Stage implements Director {
   /** The chase's heading as it had it, across a new up (see chaseFrameFor). */
   private readonly heldHeading = new Vector3();
   /** A ship as it will be at a later moment, for chaseAtTime. */
-  private readonly dryPose: ShipPose = {
-    exists: true,
-    position: new Vector3(),
-    forward: new Vector3(1, 0, 0),
-    up: new Vector3(0, 1, 0),
-  };
+  private readonly dryPose: ShipPose = existingShipPose();
   /** The chased ship as it will be when a move ends (see destinationAhead). */
-  private readonly futurePose: ShipPose = {
-    exists: true,
-    position: new Vector3(),
-    forward: new Vector3(1, 0, 0),
-    up: new Vector3(0, 1, 0),
-  };
+  private readonly futurePose: ShipPose = existingShipPose();
   private readonly m1 = new Matrix4();
   private readonly cameraForward = new Vector3();
   private readonly origin = new Vector3();
@@ -1419,8 +1356,8 @@ export class Stage implements Director {
     this.path.moonPosition(1, this.moonAtTrueScale);
     this.player = options.player;
     this.eventSeconds = options.mission.events.map((event) => elapsedToSeconds(event.elapsed));
-    this.ships = this.path.ships.map((track, index): ShipState => {
-      const role = roleOf(track, index);
+    this.ships = this.path.ships.map((track): ShipState => {
+      const role = track.role;
       return {
         id: track.id,
         role,
@@ -1450,10 +1387,7 @@ export class Stage implements Director {
         ringCenter: new Vector3(),
         ringAnchor: Number.NaN,
         seen: Number.NaN,
-        exists: false,
-        position: new Vector3(),
-        forward: new Vector3(1, 0, 0),
-        up: new Vector3(0, 1, 0),
+        ...shipPose(),
       };
     });
     const main = this.ships.find((ship) => ship.role === 'main') ?? this.ships[0];
@@ -1475,7 +1409,6 @@ export class Stage implements Director {
     );
     this.journeyCenter.true.copy(this.boundsCenter(this.journeyPoints.true, MOON_DISTANCE.true));
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.setClearColor(0x000000, 1);
     this.textureTier = chooseTextureTier(this.renderer.capabilities.maxTextureSize);
 
@@ -1869,7 +1802,7 @@ export class Stage implements Director {
     if (!earth) return;
 
     // Paths. A ship docked to another rides on that ship's line meanwhile.
-    const turnsOf = new Map<ShipState, { turns: PathLegs; splash: Splash | null }>();
+    const turnsByShip = new Map<ShipState, { turns: PathLegs; splash: Splash | null }>();
     this.ships.forEach((ship, i) => {
       const polyline = this.path.polyline(ship.id);
       if (!polyline) return;
@@ -1879,7 +1812,11 @@ export class Stage implements Director {
       // A capsule on the sea is drawn where it floats, and its line ends where it came down.
       const splash = splashOf(ship.track);
       if (splash) hidden.push([splash.time, ship.track.end]);
-      const { revolutions, around, runs, bodies } = this.revolutionsOf(polyline);
+      const { revolutions, around, runs, bodies } = revolutionsOf(
+        this.path,
+        this.orbitMission,
+        polyline,
+      );
       ship.revolutions = revolutions;
       ship.times = polyline.times;
       ship.lap = {
@@ -1888,9 +1825,9 @@ export class Stage implements Director {
         truePositions: polyline.truePositions,
         readablePositions: polyline.readablePositions,
       };
-      const split = this.legsOf(ship, polyline, runs, bodies);
-      const turns = this.turnsOf(split, polyline.times, splash);
-      turnsOf.set(ship, { turns, splash });
+      const split = legsOf(this.path, ship.track, polyline, runs, bodies);
+      const turns = turnsOf(this.path, this.earthAngles, split, polyline.times, splash);
+      turnsByShip.set(ship, { turns, splash });
       const fade: PathFade | null =
         runs.length > 0
           ? {
@@ -1908,7 +1845,7 @@ export class Stage implements Director {
         i + 1,
         hidden,
         fade,
-        this.returnsOf(polyline),
+        returnsOf(this.path, polyline),
         turns.legs.length > 0 ? turns : null,
       );
       this.lineOf.set(ship, line);
@@ -1942,9 +1879,16 @@ export class Stage implements Director {
           !this.path.position(ship.id, t, 1, real)
         )
           continue;
-        const turned = this.markerTurn(turnsOf.get(ship), ship.times, t);
+        const turned = markerTurn(this.earthAngles, turnsByShip.get(ship), ship.times, t);
         if (turned)
-          this.turnedMarkers.push({ index: points.length, ...turned, readable, true: real });
+          this.turnedMarkers.push({
+            index: points.length,
+            ...turned,
+            readable,
+            true: real,
+            centerReadable: turned.leg.center.readable.toArray(),
+            centerTrue: turned.leg.center.true.toArray(),
+          });
         points.push({
           readable,
           true: real,
@@ -1966,31 +1910,15 @@ export class Stage implements Director {
         if (phase.kind === 'ascent' && phase.body === 'earth') {
           const local = this.earthSite(ship.id, phaseStart(phase), 1);
           if (!local) continue;
-          earthPoints.push({
-            readable: local.toArray(),
-            true: local.toArray(),
-            color: 0xffffff,
-            eventIndex: -1,
-          });
+          earthPoints.push(sitePoint(local));
           ship.launch ??= { time: phaseStart(phase), local };
         } else if (phase.kind === 'entry' || (phase.kind === 'descent' && phase.body === 'earth')) {
           const local = this.earthSite(ship.id, phaseEnd(phase), -1);
-          if (local)
-            earthPoints.push({
-              readable: local.toArray(),
-              true: local.toArray(),
-              color: 0xffffff,
-              eventIndex: -1,
-            });
+          if (local) earthPoints.push(sitePoint(local));
         } else if (phase.kind === 'descent') {
           const site = this.moonSite(ship.id, phaseEnd(phase));
           if (!site) continue;
-          moonPoints.push({
-            readable: site.offset.toArray(),
-            true: site.offset.toArray(),
-            color: 0xffffff,
-            eventIndex: -1,
-          });
+          moonPoints.push(sitePoint(site.offset));
           if (!this.landings.has(ship.id)) this.landings.set(ship.id, site);
         }
       }
@@ -2027,7 +1955,7 @@ export class Stage implements Director {
     for (const part of this.fleet.leftBehind) this.shipScene.add(part.root);
     this.pointer = new Sprite(
       new SpriteMaterial({
-        map: this.arrowTexture(),
+        map: arrowTexture(),
         transparent: true,
         depthTest: false,
         depthWrite: false,
@@ -2037,7 +1965,7 @@ export class Stage implements Director {
     this.pointer.visible = false;
     this.pointer.renderOrder = 12;
     this.shipScene.add(this.pointer);
-    this.labels = this.options.leftBehind.map((item) => this.labelSprite(item.label));
+    this.labels = this.options.leftBehind.map((item) => labelSprite(item.label));
     this.labelWanted = this.labels.map(() => false);
     for (const label of this.labels) this.shipScene.add(label);
     this.pairings = this.findPairings(this.fleet);
@@ -2046,173 +1974,6 @@ export class Stage implements Director {
     const ratio = this.renderer.getPixelRatio();
     for (const set of [this.eventMarkers, this.earthSites, this.moonSites])
       set?.setPixelRatio(ratio);
-  }
-
-  /**
-   * Which samples of a ship's path are its stays' laps and which the legs
-   * to and from them (see stayOrbits and lapsAndLegs in path-legs.ts). A
-   * stay at the Moon has its laps from the start of its first orbit there to
-   * the end of its last (on Apollo, the burn into orbit ends at the first and
-   * the burn for home starts at the end of the last), with a leg in where the
-   * path comes to it from Earth and a leg out where it leaves for home, both
-   * turned near the Moon. A lander's stay begins and ends on its mother
-   * ship's orbit (undocking, docking): it has no legs. A parking orbit round
-   * Earth left for the Moon has its laps up to the burn that leaves it, and
-   * the way out from there drawn where it was flown; its way in is the climb
-   * from the pad. Other stays round Earth are drawn as one stretch.
-   */
-  private legsOf(
-    ship: ShipState,
-    polyline: {
-      readonly times: Float64Array;
-      readonly truePositions: Float32Array;
-      readonly readablePositions: Float32Array;
-    },
-    runs: ReadonlyArray<readonly [number, number]>,
-    bodies: ReadonlyArray<BodyId>,
-  ): LapsAndLegs {
-    const times = polyline.times;
-    const n = times.length;
-    const at = [0, 0, 0];
-    this.path.moonPosition(0, at);
-    const moonReadable = new Vector3().fromArray(at);
-    const p = new Vector3();
-    const distances = new Float32Array(n);
-    for (let i = 0; i < n; i += 1)
-      distances[i] =
-        p.fromArray(polyline.readablePositions, 3 * i).distanceTo(moonReadable) / MOON_RADIUS;
-    const orbits = ship.track.phases.flatMap((phase) =>
-      phase.kind === 'orbit'
-        ? [{ body: phase.body, start: phaseStart(phase), end: phaseEnd(phase) }]
-        : [],
-    );
-    const transferAt = (t: number): boolean => this.path.phaseAt(ship.id, t)?.kind === 'transfer';
-    return lapsAndLegs(times, runs, stayOrbits(times, runs, bodies, orbits, transferAt), distances);
-  }
-
-  /**
-   * A ship's legs drawn turned (see path-legs.ts): those to and from its
-   * stays at the Moon (`split`, turned about the vertical through the Moon's
-   * center), and, for a capsule that comes down on the sea (`splash`), its
-   * way down, turned with Earth since splashdown about Earth's center.
-   */
-  private turnsOf(split: LapsAndLegs, times: Float64Array, splash: Splash | null): PathLegs {
-    const at = [0, 0, 0];
-    this.path.moonPosition(0, at);
-    const moon = { readable: new Vector3().fromArray(at), true: new Vector3() };
-    this.path.moonPosition(1, at);
-    moon.true.fromArray(at);
-    const legs: PathLeg[] = split.legs.map((leg) => ({
-      center: moon,
-      turnAt: (t, axis) => {
-        [axis[0], axis[1], axis[2]] = VERTICAL;
-        return legTurn(leg, t);
-      },
-      orbit: { side: leg.side, stay: leg.stay },
-    }));
-    const turns = { legs, legOf: split.legOf, weights: split.weights, merges: split.merges };
-    if (!splash || legs.length >= MAX_LEGS) return turns;
-    const down = splashWeights(
-      times,
-      splash.entry,
-      splash.time,
-      legs.length,
-      split.legOf,
-      split.weights,
-    );
-    if (down < 0) return turns;
-    legs.push({
-      center: { readable: new Vector3(), true: new Vector3() },
-      turnAt: (t, axis) => earthTurn(this.earthAngles, splash.time, Math.max(t, splash.time), axis),
-    });
-    return turns;
-  }
-
-  /**
-   * How an event marker at mission time t on a ship's path turns with its
-   * line (see turnMarkers), or null when it does not: on a turned leg, with
-   * that leg, by its share; on the sea after splashdown, with Earth since t,
-   * so it rides with the capsule.
-   */
-  private markerTurn(
-    of: { turns: PathLegs; splash: Splash | null } | undefined,
-    times: Float64Array | null,
-    t: number,
-  ): { leg: PathLeg; weight: number } | null {
-    if (!of || !times) return null;
-    const { turns, splash } = of;
-    if (splash && t > splash.time) {
-      const center = { readable: new Vector3(), true: new Vector3() };
-      const turnAt = (now: number, axis: number[]): number =>
-        earthTurn(this.earthAngles, t, Math.max(now, splash.time), axis);
-      return { leg: { center, turnAt }, weight: 1 };
-    }
-    const index = sampleIndexAt(times, t);
-    const i = Math.max(0, Math.floor(index));
-    // On a leg's segment; or where the way in meets the laps, the end of the leg's last segment.
-    const onSegment = turns.legOf[i] ?? -1;
-    const onLeg =
-      onSegment >= 0 ? onSegment : index === i && i > 0 ? (turns.legOf[i - 1] ?? -1) : -1;
-    const leg = turns.legs[onLeg];
-    const weight = valueAtIndex(turns.weights, index);
-    return leg && weight > 0 ? { leg, weight } : null;
-  }
-
-  /** Where a path comes back near a body it left earlier, and what fades then (see PathReturns); null when it never does. */
-  private returnsOf(polyline: {
-    readonly times: Float64Array;
-    readonly truePositions: Float32Array;
-  }): PathReturns | null {
-    const n = polyline.times.length;
-    const at = [0, 0, 0];
-    this.path.moonPosition(1, at);
-    const moonTrue = new Vector3().fromArray(at);
-    this.path.moonPosition(0, at);
-    const moonReadable = new Vector3().fromArray(at);
-    const bodies = new Uint8Array(n);
-    const fades = new Float32Array(n);
-    const p = new Vector3();
-    for (let i = 0; i < n; i += 1) {
-      p.fromArray(polyline.truePositions, 3 * i);
-      const moon = p.distanceTo(moonTrue) / MOON_RADIUS;
-      const zone = returnZone(moon);
-      bodies[i] = zone;
-      fades[i] = returnFade(zone, moon);
-    }
-    const starts = returnStarts(bodies);
-    if (!starts.some((start) => start >= 0)) return null;
-    const earth = { readable: new Vector3(), true: new Vector3(), radius: EARTH_RADIUS };
-    const moon = { readable: moonReadable, true: moonTrue, radius: MOON_RADIUS };
-    return { starts, bodies, fades, centers: [earth, earth, moon], fade: RETURN_GONE_RADII };
-  }
-
-  /**
-   * Revolutions flown around the nearer body at each sample of a path (the
-   * angle swept about Earth's or the Moon's center, at true scale), which
-   * body that is (see lapsRound), and the stretches of it that fade loop by
-   * loop (see ORBIT_FADE): the whole path of a flight that stays in Earth
-   * orbit; for a Moon flight, each stay in orbit, low over Earth or the Moon
-   * (see orbitStays).
-   */
-  private revolutionsOf(polyline: {
-    readonly times: Float64Array;
-    readonly truePositions: Float32Array;
-  }): Pick<PathFade, 'revolutions' | 'runs'> & LapCount & { bodies: BodyId[] } {
-    const n = polyline.times.length;
-    const moon = [0, 0, 0];
-    this.path.moonPosition(1, moon);
-    const p2 = polyline.truePositions;
-    const { revolutions, around } = lapsRound(p2, moon);
-    if (n < 2) return { revolutions, around, runs: [], bodies: [] };
-    if (this.orbitMission) return { revolutions, around, runs: [[0, n - 1]], bodies: ['earth'] };
-    const over = lowOver(p2, moon);
-    const runs = orbitStays(
-      revolutions,
-      over.map((body) => body !== null),
-    );
-    // Each stay's body, by its first sample.
-    const bodies = runs.map(([first]): BodyId => (over[first] === 'moon' ? 'moon' : 'earth'));
-    return { revolutions, around, runs, bodies };
   }
 
   /**
@@ -2368,8 +2129,7 @@ export class Stage implements Director {
       let alongside: number | undefined;
       for (const phase of this.main.track.phases) {
         if (phase.kind !== 'rendezvous' || phase.target !== target.id) continue;
-        const at = (phase as { readonly alongside?: { readonly value: ElapsedTime } }).alongside;
-        if (at) alongside = elapsedToSeconds(at.value);
+        if (phase.alongside) alongside = elapsedToSeconds(phase.alongside.value);
       }
       if (moments.length > 0) pairings.push({ target, targetModel: model, moments, alongside });
     });
@@ -2584,9 +2344,8 @@ export class Stage implements Director {
     const placeTrue = [0, 0, 0];
     for (const marker of this.turnedMarkers) {
       const angle = marker.leg.turnAt(t, axis) * marker.weight;
-      const { readable, true: real } = marker.leg.center;
-      turnedPlace(marker.readable, readable.toArray(), angle, placeReadable, axis);
-      turnedPlace(marker.true, real.toArray(), angle, placeTrue, axis);
+      turnedPlace(marker.readable, marker.centerReadable, angle, placeReadable, axis);
+      turnedPlace(marker.true, marker.centerTrue, angle, placeTrue, axis);
       markers.setPlace(marker.index, placeReadable, placeTrue);
     }
   }
@@ -2728,11 +2487,7 @@ export class Stage implements Director {
       case 'earth':
         return out.set(0, 0, 0);
       case 'moon':
-        return out.set(
-          MOON_DISTANCE.readable + (MOON_DISTANCE.true - MOON_DISTANCE.readable) * mix,
-          0,
-          0,
-        );
+        return out.set(moonX(mix), 0, 0);
       case 'spacecraft':
         return out.copy(this.chased().position);
       case 'journey':
@@ -2742,13 +2497,21 @@ export class Stage implements Director {
 
   /** Bodies for framing and occlusion. */
   private moonSphere(mix: number): SphereLike {
+    return { center: new Vector3(moonX(mix), 0, 0), radius: MOON_RADIUS };
+  }
+
+  /** The body the Earth or Moon view frames at scale mix `mix`: its center, and the radius it is framed by. */
+  private viewBody(mix: number): SphereLike {
+    return this.viewNow === 'earth'
+      ? { center: this.origin, radius: EARTH_FRAME_RADIUS }
+      : this.moonSphere(mix);
+  }
+
+  /** The clear area less a margin of `px` CSS pixels on every side, never under a fifth of the picture. */
+  private clearLess(px: number): ClearArea {
     return {
-      center: new Vector3(
-        MOON_DISTANCE.readable + (MOON_DISTANCE.true - MOON_DISTANCE.readable) * mix,
-        0,
-        0,
-      ),
-      radius: MOON_RADIUS,
+      width: Math.max(0.2, this.clear.width - (2 * px) / this.cssWidth),
+      height: Math.max(0.2, this.clear.height - (2 * px) / this.cssHeight),
     };
   }
 
@@ -2764,9 +2527,7 @@ export class Stage implements Director {
         return this.journeyOffset(out, mix);
       case 'earth':
       case 'moon': {
-        const isEarth = this.viewNow === 'earth';
-        const center = isEarth ? this.origin : this.moonSphere(mix).center;
-        const radius = isEarth ? EARTH_FRAME_RADIUS : MOON_RADIUS;
+        const { center, radius } = this.viewBody(mix);
         const subject = this.posesAt(at, mix);
         const direction = this.bodyDirection(center, radius, subject, this.frameDirection);
         this.framedAt = at;
@@ -2819,10 +2580,7 @@ export class Stage implements Director {
       ...this.pathSpheres(mix),
     ];
     // Leave room at the edges for a spacecraft model drawn at the end of the path.
-    const clear: ClearArea = {
-      width: Math.max(0.2, this.clear.width - (2 * JOURNEY_EDGE_PX) / this.cssWidth),
-      height: Math.max(0.2, this.clear.height - (2 * JOURNEY_EDGE_PX) / this.cssHeight),
-    };
+    const clear = this.clearLess(JOURNEY_EDGE_PX);
     // From the +Z side, raised toward ecliptic north: +X (the Moon) is to the right.
     const elevation = MathUtils.degToRad(JOURNEY_ELEVATION_DEG);
     const direction = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
@@ -2858,10 +2616,7 @@ export class Stage implements Director {
     if (center === this.origin && this.orbitMission) {
       // A flight that stays in Earth orbit: Earth and every orbit, with room at the edges for a model.
       spheres.push(...this.pathSpheres(mix));
-      const clear: ClearArea = {
-        width: Math.max(0.2, this.clear.width - (2 * SHIP_EDGE_PX) / this.cssWidth),
-        height: Math.max(0.2, this.clear.height - (2 * SHIP_EDGE_PX) / this.cssHeight),
-      };
+      const clear = this.clearLess(SHIP_EDGE_PX);
       return fitDistance(this.camera, center, direction, spheres, 1.06, clear, this.worldUp);
     }
     if (subject && subject.position.distanceTo(center) < radius * (1 + NEAR_BODY_RADII)) {
@@ -3135,7 +2890,7 @@ export class Stage implements Director {
   private chaseAutoDistance(ship: ShipPose): number {
     const toEarth = ship.position.length() - EARTH_RADIUS;
     const toMoon = ship.position.distanceTo(this.moonCenter) - MOON_RADIUS;
-    const nearMoon = toMoon / MOON_RADIUS < toEarth / EARTH_RADIUS;
+    const nearMoon = this.nearMoon(ship.position);
     const radius = nearMoon ? MOON_RADIUS : EARTH_RADIUS;
     const height = Math.max(0, nearMoon ? toMoon : toEarth);
     return MathUtils.clamp(0.75 * radius + 0.5 * height, 0.15, 3.5);
@@ -3185,9 +2940,7 @@ export class Stage implements Director {
         : this.settledPose(this.tweenTo, this.viewNow === 'journey' ? toMix : this.mix);
     if (this.fixedEnd) this.chaseRestPose(this.tweenTo);
     else destination();
-    this.cameraTween?.cancel();
-    this.cameraTween = null;
-    this.cameraMove = false;
+    this.dropCameraTween();
     this.fastMove = false;
     this.keepSight = false;
     this.calmMove = false;
@@ -3732,9 +3485,7 @@ export class Stage implements Director {
    * fades out again from where it is.
    */
   private startDissolve(at: number, chase = false, handOver: number | null = null): void {
-    this.cameraTween?.cancel();
-    this.cameraTween = null;
-    this.cameraMove = false;
+    this.dropCameraTween();
     const shown = this.dissolveLevel();
     if (this.dissolve?.phase === 'out') {
       this.dissolve.at = at;
@@ -3819,9 +3570,7 @@ export class Stage implements Director {
 
   /** Put the camera where the current view rests now, with no move. */
   private jumpToSettled(): void {
-    this.cameraTween?.cancel();
-    this.cameraTween = null;
-    this.cameraMove = false;
+    this.dropCameraTween();
     this.settledPose(this.tweenPose);
     this.setCameraUp(this.tweenPose.up);
     this.applyPose(this.tweenPose);
@@ -3865,9 +3614,7 @@ export class Stage implements Director {
     }
     if (this.viewNow !== 'earth' && this.viewNow !== 'moon') return;
     if (offset.lengthSq() < 1e-18) return;
-    const isEarth = this.viewNow === 'earth';
-    const center = isEarth ? this.origin : this.moonSphere(mix).center;
-    const radius = isEarth ? EARTH_FRAME_RADIUS : MOON_RADIUS;
+    const { center, radius } = this.viewBody(mix);
     const direction = this.frameDirection.copy(offset).normalize();
     const subject = this.posesAt(this.framedAt, mix);
     offset
@@ -3933,9 +3680,7 @@ export class Stage implements Director {
   private readonly handleControlStart = (): void => {
     // The person took over: stop any camera flight where it is.
     if (this.cameraTween && !this.cameraTween.done) {
-      this.cameraTween.cancel();
-      this.cameraTween = null;
-      this.cameraMove = false;
+      this.dropCameraTween();
       this.keepSight = false;
       if (this.inFastView()) this.readFastView();
       else if (this.viewNow === 'spacecraft') this.readChase();
@@ -4054,81 +3799,6 @@ export class Stage implements Director {
     material.rotation = Math.atan2(-dy, dx) - Math.PI / 2;
     material.color.setHex(ship.color);
     pointer.visible = true;
-  }
-
-  /** An arrow pointing up, drawn once (tinted by the pointer's color). */
-  private arrowTexture(): CanvasTexture {
-    const size = 32;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const g = canvas.getContext('2d');
-    if (g) {
-      g.lineJoin = 'round';
-      g.lineWidth = 3;
-      g.strokeStyle = 'rgba(5, 8, 13, 0.95)';
-      g.fillStyle = '#ffffff';
-      g.beginPath();
-      g.moveTo(size / 2, 3);
-      g.lineTo(size - 5, size - 6);
-      g.lineTo(size / 2, size - 12);
-      g.lineTo(5, size - 6);
-      g.closePath();
-      g.stroke();
-      g.fill();
-    }
-    return new CanvasTexture(canvas);
-  }
-
-  /** A small label in plain words (a part left behind's), drawn once; it hangs from its top (see updateLabels). */
-  private labelSprite(text: string): Sprite {
-    const ratio = 2;
-    const font = `${12 * ratio}px system-ui, -apple-system, sans-serif`;
-    const canvas = document.createElement('canvas');
-    const g = canvas.getContext('2d');
-    // Up to two lines of at most about 190 CSS pixels.
-    const lines: string[] = [];
-    if (g) {
-      g.font = font;
-      let line = '';
-      for (const word of text.split(/\s+/)) {
-        const next = line ? `${line} ${word}` : word;
-        if (g.measureText(next).width > 190 * ratio && line) {
-          lines.push(line);
-          line = word;
-        } else line = next;
-      }
-      if (line) lines.push(line);
-      if (lines.length > 2) lines.splice(2, lines.length - 2, `${lines[1]}…`);
-      const width = Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width))) + 8 * ratio;
-      canvas.width = width;
-      canvas.height = lines.length * 16 * ratio + 4 * ratio;
-      g.font = font;
-      g.textAlign = 'center';
-      g.textBaseline = 'top';
-      g.shadowColor = 'rgba(0, 0, 0, 0.9)';
-      g.shadowBlur = 3 * ratio;
-      g.fillStyle = '#e8ecf1';
-      lines.forEach((l, k) => g.fillText(l, width / 2, 2 * ratio + k * 16 * ratio));
-    }
-    const sprite = new Sprite(
-      new SpriteMaterial({
-        map: new CanvasTexture(canvas),
-        transparent: true,
-        opacity: 0,
-        depthTest: false,
-        depthWrite: false,
-        sizeAttenuation: false,
-      }),
-    );
-    sprite.center.set(0.5, 1);
-    sprite.userData['aspect'] = canvas.width / Math.max(1, canvas.height);
-    sprite.userData['pixels'] = canvas.height / ratio;
-    sprite.visible = false;
-    // It is drawn away from the point it hangs from, so that point's being off screen says nothing.
-    sprite.frustumCulled = false;
-    sprite.renderOrder = 11;
-    return sprite;
   }
 
   /** True when the line from the camera to `point` passes through Earth or the Moon. */
@@ -4299,6 +3969,13 @@ export class Stage implements Director {
     return moved || changed;
   }
 
+  /** Stop the camera move under way, if any, where it is, and forget it. */
+  private dropCameraTween(): void {
+    this.cameraTween?.cancel();
+    this.cameraTween = null;
+    this.cameraMove = false;
+  }
+
   /** Clear what the camera move just ended or dropped had set (the caller clears cameraTween). */
   private endMove(): void {
     this.cameraMove = false;
@@ -4454,8 +4131,7 @@ export class Stage implements Director {
     this.setOffForStop(stop, ms);
     if (!this.losesCraft(stop, ms)) return true;
     // Not flown: the steady view holds for a dissolve to the chase (see CUT_LOST_MS).
-    (this.cameraTween as Tween | null)?.cancel();
-    this.cameraTween = null;
+    this.dropCameraTween();
     this.endMove();
     this.chaseAt = chaseAt;
     this.chaseOverride = chaseOverride;
@@ -5026,17 +4702,17 @@ export class Stage implements Director {
 
   /** Their real distance apart at mission time t, in meters, or NaN when one does not exist. */
   private metersApart(a: ShipState, b: ShipState, t: number): number {
-    if (!this.path.position(a.id, t, 1, this.scratch)) return Number.NaN;
-    this.v3.fromArray(this.scratch);
-    if (!this.path.position(b.id, t, 1, this.scratch)) return Number.NaN;
-    return this.v3.distanceTo(this.v2.fromArray(this.scratch)) * METERS_PER_UNIT;
+    return this.apartAt(a, b, t, 1) * METERS_PER_UNIT;
   }
 
-  /** How far apart two ships were at mission time `time`, in scene units at the scale drawn now; NaN when one did not exist. */
-  private apartAt(a: ShipState, b: ShipState, time: number): number {
-    if (!this.path.position(a.id, time, this.mix, this.scratch)) return Number.NaN;
+  /**
+   * How far apart two ships were at mission time `time`, in scene units at
+   * scale mix `mix` (the scale drawn now unless given); NaN when one did not exist.
+   */
+  private apartAt(a: ShipState, b: ShipState, time: number, mix = this.mix): number {
+    if (!this.path.position(a.id, time, mix, this.scratch)) return Number.NaN;
     this.apartHere.fromArray(this.scratch);
-    if (!this.path.position(b.id, time, this.mix, this.scratch)) return Number.NaN;
+    if (!this.path.position(b.id, time, mix, this.scratch)) return Number.NaN;
     return this.apartHere.distanceTo(this.apartThere.fromArray(this.scratch));
   }
 
@@ -5322,25 +4998,10 @@ export class Stage implements Director {
     out.up.set(0, 0, 1).applyQuaternion(this.q2);
   }
 
-  /** A round dot with a dark rim, drawn once (tinted by each marker's color). */
+  /** A round dot with a dark rim, drawn once and shared (tinted by each marker's color; see drawDotTexture). */
   private dotTexture(): CanvasTexture {
     if (this.dotMap) return this.dotMap;
-    const size = 32;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const g = canvas.getContext('2d');
-    if (g) {
-      g.fillStyle = 'rgba(5, 8, 13, 0.95)';
-      g.beginPath();
-      g.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#ffffff';
-      g.beginPath();
-      g.arc(size / 2, size / 2, size * 0.32, 0, Math.PI * 2);
-      g.fill();
-    }
-    this.dotMap = new CanvasTexture(canvas);
+    this.dotMap = drawDotTexture();
     return this.dotMap;
   }
 
@@ -6321,7 +5982,9 @@ export class Stage implements Director {
   private updateTrail(ship: ShipState, t: number): void {
     const line = this.lineOf.get(ship);
     if (!line) return;
-    const revolutions = this.revolutionsAt(ship, t);
+    // Looked up only for a stand-in in fast forward, the one case that uses it.
+    const revolutions =
+      ship.standIn && ship.fast && ship.revolutions ? this.revolutionsAt(ship, t) : Number.NaN;
     if (!ship.standIn || !ship.fast || !ship.revolutions || !Number.isFinite(revolutions)) {
       if (ship.trailLagged) line.setTime(t);
       ship.trailLagged = false;

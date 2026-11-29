@@ -37,7 +37,9 @@
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -134,16 +136,7 @@ function caption(nasaId: string, passage: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-9/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/apollo-9/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('apollo-9');
 
 /** How a lunar module's two stages work, from NSSDCA's description of the design (on its Apollo 11 lunar module page). */
 const LM_DESIGN: Citation = {

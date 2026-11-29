@@ -7,8 +7,7 @@
  * does: 0 on the first frame, and never more than a tenth of a second, so a
  * tab coming back from the background does not jump the game ahead.
  *
- * The docking and landing games still carry their own copies of this loop
- * (in their index.ts) until they are moved over to this one.
+ * All three flown games (orbit, landing and docking) use this one loop.
  *
  * This folder is not an extra: it has no meta.ts and no index.ts, so the
  * registry in ../index.ts does not list it.

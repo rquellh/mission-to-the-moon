@@ -16,7 +16,7 @@ const KEY_FACTS = [1, 2, 3].map(
 );
 const PROJECT_GEMINI = 'https://ntrs.nasa.gov/api/citations/19670001419/downloads/19670001419.pdf';
 /** Meters in a foot (the international foot, exact). Conversions with it are ours, and say so. */
-export const METERS_PER_FOOT = 0.3048;
+const METERS_PER_FOOT = 0.3048;
 
 export interface Rocket {
   id: 'titan-ii' | 'saturn-ib' | 'saturn-v';

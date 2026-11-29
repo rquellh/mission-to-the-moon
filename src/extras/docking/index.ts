@@ -17,16 +17,21 @@
  */
 import './docking.css';
 import type { MissionBundle } from '../../content/missions/bundle.ts';
-import type { Citation, ElapsedTime, Fact, Mission, MissionEvent } from '../../content/types.ts';
+import type { Citation, Fact, Mission, MissionEvent } from '../../content/types.ts';
 import type { VehiclePart } from '../../content/vehicle-types.ts';
 import { sourcesBlock } from '../../ui/citations.ts';
 import { button, el, setText } from '../../ui/dom.ts';
-import { formatDate, monthOf } from '../../ui/format.ts';
+import { whenLine } from '../shared/elapsed.ts';
+import { fireLights } from '../shared/fire-light.ts';
+import { createFrameLoop } from '../shared/frame-loop.ts';
+import { onGameKeys } from '../shared/keys.ts';
 import { createLevelPicker } from '../shared/level-picker.ts';
 import type { Level } from '../shared/levels.ts';
+import { nextStep, type NextStepWords } from '../shared/next-step.ts';
 import { gameRecord } from '../shared/record.ts';
 import { createRunEnd, type Goal } from '../shared/run-end.ts';
-import type { Extra, ExtraContext, ExtraMount, UpNextOptions } from '../types.ts';
+import { arrowIcon, svg } from '../shared/svg.ts';
+import type { Extra, ExtraContext, ExtraMount } from '../types.ts';
 import {
   LEVEL_RULES,
   RULES,
@@ -94,18 +99,6 @@ function whyItMattered(mission: Mission): { text: string; fact: Fact } | undefin
   if (!fact) return undefined;
   const first = fact.text.more?.split(/(?<=[.?])\s+(?=[A-Z])/)[0]?.trim();
   return { text: first || fact.text.short, fact };
-}
-
-/** "6 hours 33 minutes 16 seconds", keeping the precision the story prints ("37.1 seconds"); no part that is zero. */
-function elapsedInWords(elapsed: ElapsedTime): string {
-  const [h = '0', m = '0', s = '0'] = elapsed.replace('-', '').split(':');
-  const unit = (count: string, one: string): string =>
-    `${count} ${Number(count) === 1 ? one : `${one}s`}`;
-  const parts: string[] = [];
-  if (Number(h)) parts.push(unit(String(Number(h)), 'hour'));
-  if (Number(m)) parts.push(unit(String(Number(m)), 'minute'));
-  if (Number(s)) parts.push(unit(s.replace(/^0(?=\d)/, ''), 'second'));
-  return parts.join(' ');
 }
 
 /* ------------------------------------------------------------------ */
@@ -181,26 +174,25 @@ const TEXT = {
     },
   },
   realHeading: (mission: Mission, event: MissionEvent): string => `${mission.name}: ${event.title}`,
-  when: (mission: Mission, event: MissionEvent): string =>
-    mission.launch
-      ? `${mission.name} lifted off on ${formatDate(new Date(mission.launch.value.utc))}. This came ${elapsedInWords(event.elapsed)} later.`
-      : `This came ${elapsedInWords(event.elapsed)} after liftoff.`,
   // What's next, from a flight: back to it, at the docking when that is where it was left.
   pickUp: (flight: string, atTheDocking: boolean): string =>
     atTheDocking ? `Pick up ${flight} after the docking` : `Pick up ${flight}`,
-  waiting: 'Your flight is waiting where you left it.',
-  back: (flight: string): string => `Back to ${flight}`,
   // What's next, from the list: the flight where the docking really happened.
   seeReal: 'See the real docking',
-  flightAndMonth: (name: string, month: string): string => (month ? `${name}, ${month}` : name),
   // "The first docking" names the moment; any other title reads as "the docking".
   opensAt: (event: MissionEvent): string =>
     `Opens at ${/^The /.test(event.title) ? event.title.charAt(0).toLowerCase() + event.title.slice(1) : 'the docking'}.`,
-  fly: (name: string): string => `Fly ${name}`,
   // The simplification, said once in plain words.
   simplified:
     'A practice toy, not a simulator. Real spacecraft in orbit do not move in straight lines like this, and the real docking took hours of catching up first. The distances and speeds here are not the real ones.',
 } as const;
+
+/** The words of what's next that are this game's own. */
+const NEXT_WORDS: NextStepWords = {
+  pickUp: TEXT.pickUp,
+  seeReal: TEXT.seeReal,
+  opensAt: TEXT.opensAt,
+};
 
 const KEYS: ReadonlyMap<string, Thrust> = new Map([
   ['ArrowUp', 'up'],
@@ -230,8 +222,6 @@ const BUMP_MESSAGE_SECONDS = 4;
 /** How long the nose takes to slide the last bit into the cone before the latches catch, in seconds. */
 const LATCH_SECONDS = 0.8;
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 /**
  * How far from the middle of the sight a distance off center is drawn: on
  * a square-root scale, so the lined-up ring is big enough to aim at, and
@@ -247,38 +237,6 @@ function sightPoint(x: number, y: number): [number, number] {
   if (distance < 1e-6) return [0, 0];
   const r = sightRadius(distance);
   return [(x / distance) * r, (-y / distance) * r];
-}
-
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
-  return node;
-}
-
-/** An arrow on the 24-unit icon grid, pointing up, turned for the other ways. */
-function arrowIcon(thrust: 'up' | 'down' | 'left' | 'right'): SVGSVGElement {
-  const turn = { up: 0, right: 90, down: 180, left: 270 }[thrust];
-  const icon = svg('svg', {
-    viewBox: '0 0 24 24',
-    'aria-hidden': 'true',
-    focusable: 'false',
-    class: 'docking__arrow',
-  });
-  icon.append(
-    svg('path', {
-      d: 'M12 19V5.5M6 11.5l6-6 6 6',
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': 1.75,
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-      transform: `rotate(${turn} 12 12)`,
-    }),
-  );
-  return icon;
 }
 
 /** What the closing speed read-out says. */
@@ -364,6 +322,8 @@ function flightReadouts(level: Level): Readouts {
   let pips: HTMLSpanElement[] = [];
   // The closing speed and level last shown, so the pips are only lit again when one changes.
   let shown = '';
+  // Where the nose was and how it drifted when the sight was last drawn, so it is only drawn again when one changes.
+  let drawn = '';
 
   const setLevel = (chosen: Level): void => {
     const { linedUp, gentlePushes } = LEVEL_RULES[chosen];
@@ -374,6 +334,7 @@ function flightReadouts(level: Level): Readouts {
     );
     pipRow.replaceChildren(...pips);
     shown = '';
+    drawn = '';
   };
   setLevel(level);
 
@@ -381,15 +342,19 @@ function flightReadouts(level: Level): Readouts {
     element,
     setLevel,
     show(flight) {
-      const [sx, sy] = sightPoint(flight.x, flight.y);
-      dot.setAttribute('cx', sx.toFixed(2));
-      dot.setAttribute('cy', sy.toFixed(2));
-      // The drift line points where the nose will be in a few seconds.
-      const [dx, dy] = sightPoint(flight.x + speedX(flight) * 5, flight.y + speedY(flight) * 5);
-      drift.setAttribute('x1', sx.toFixed(2));
-      drift.setAttribute('y1', sy.toFixed(2));
-      drift.setAttribute('x2', dx.toFixed(2));
-      drift.setAttribute('y2', dy.toFixed(2));
+      const sightNow = `${flight.x} ${flight.y} ${speedX(flight)} ${speedY(flight)}`;
+      if (drawn !== sightNow) {
+        drawn = sightNow;
+        const [sx, sy] = sightPoint(flight.x, flight.y);
+        dot.setAttribute('cx', sx.toFixed(2));
+        dot.setAttribute('cy', sy.toFixed(2));
+        // The drift line points where the nose will be in a few seconds.
+        const [dx, dy] = sightPoint(flight.x + speedX(flight) * 5, flight.y + speedY(flight) * 5);
+        drift.setAttribute('x1', sx.toFixed(2));
+        drift.setAttribute('y1', sy.toFixed(2));
+        drift.setAttribute('x2', dx.toFixed(2));
+        drift.setAttribute('y2', dy.toFixed(2));
+      }
       aimPanel.classList.toggle('is-good', isLinedUp(flight));
       setText(aimValue, aimWord(flight));
       const now = `${flight.level} ${flight.pushesClosing}`;
@@ -515,7 +480,7 @@ async function mount(
       control.append(el('span', undefined, TEXT.thrust[thrust]), key);
     } else {
       control.setAttribute('aria-label', TEXT.thrust[thrust]);
-      control.append(arrowIcon(thrust));
+      control.append(arrowIcon(thrust, 'docking__arrow'));
     }
     control.addEventListener('click', () => fire(thrust), { signal });
     thrustButtons.set(thrust, control);
@@ -540,7 +505,7 @@ async function mount(
     after.append(
       heading,
       el('p', 'extra-text', event.text.short),
-      el('p', 'extra-text', TEXT.when(mission, event)),
+      el('p', 'extra-text', whenLine(mission, event, { days: false })),
       sourcesBlock(citations, event.discrepancy, mission.launch?.discrepancy),
     );
   }
@@ -555,54 +520,14 @@ async function mount(
     signal,
   });
 
-  /** What's next: back to the flight waiting behind the sheet, or the flight where the docking really happened. */
-  const nextStep = (): UpNextOptions => {
-    if (context.origin === 'flight') {
-      const flight =
-        context.summaries.find((summary) => summary.id === context.missionId)?.name ??
-        context.missionId;
-      // "After the docking" only when the flight was left at the docking shown here.
-      const atTheDocking =
-        real !== null &&
-        real.mission.id === context.missionId &&
-        params.get('event') === real.event.id;
-      return {
-        title: TEXT.pickUp(flight, atTheDocking),
-        line: TEXT.waiting,
-        primary: { label: TEXT.back(flight), run: () => context.close() },
-      };
-    }
-    if (real) {
-      const { mission, event } = real;
-      return {
-        title: TEXT.seeReal,
-        line: TEXT.flightAndMonth(mission.name, monthOf(mission.launch?.value.utc ?? '')),
-        sentence: TEXT.opensAt(event),
-        mission: mission.id,
-        primary: {
-          label: TEXT.fly(mission.name),
-          run: () => context.openMission(mission.id, { event: event.id }),
-        },
-      };
-    }
-    // The story of the first docking did not load: its flight can still be flown.
-    const first = context.summaries.find((summary) => summary.id === FIRST_DOCKING);
-    const name = first?.name ?? FIRST_DOCKING;
-    return {
-      title: TEXT.seeReal,
-      line: TEXT.flightAndMonth(name, monthOf(first?.date ?? '')),
-      mission: FIRST_DOCKING,
-      primary: {
-        label: TEXT.fly(name),
-        run: () => context.openMission(FIRST_DOCKING, { start: 'explore' }),
-      },
-    };
-  };
   // Built afresh at each docking, at the end, so it always starts folded on a phone. Its button
   // is plain, as Play again is the amber one, and Play again is not repeated in it.
   let upNext: HTMLElement | null = null;
   const showUpNext = (): void => {
-    const block = context.upNext({ ...nextStep(), plainPrimary: true });
+    const block = context.upNext({
+      ...nextStep(context, params, real, FIRST_DOCKING, NEXT_WORDS),
+      plainPrimary: true,
+    });
     if (upNext) upNext.replaceWith(block);
     else after.append(block);
     upNext = block;
@@ -648,7 +573,8 @@ async function mount(
   let bumpMessage = '';
   let bumpLeft = 0;
   let wasLinedUp = isLinedUp(flight);
-  const timers = new Set<number>();
+  // The brief light on a pushed button; its timers stop when the sheet closes.
+  const light = fireLights(signal);
 
   const coachWord = (f: Flight): string => {
     if (bumpLeft > 0) return bumpMessage;
@@ -668,15 +594,14 @@ async function mount(
 
   const showPhase = (): void => {
     intro.hidden = phase !== 'intro';
-    flying.hidden = phase !== 'flying' && phase !== 'latching';
+    flying.hidden = phase !== 'flying';
     after.hidden = phase !== 'docked';
     root.dataset['phase'] = phase;
     canvas.setAttribute('aria-label', phase === 'docked' ? TEXT.canvasDocked : TEXT.canvas);
   };
 
   /* One loop runs while anything moves: the flight, a puff, the camera. */
-  let stopLoop: (() => void) | null = null;
-  const onFrame = (seconds: number): void => {
+  function onFrame(seconds: number): void {
     if (phase === 'flying') {
       const contact = advance(flight, seconds);
       if (bumpLeft > 0) bumpLeft -= seconds;
@@ -700,34 +625,9 @@ async function mount(
       showReadouts();
     }
     const moving = scene?.tick(seconds, still) ?? false;
-    if (phase === 'docked' && !moving) endLoop();
-    if (phase === 'intro') endLoop();
-  };
-  const startLoop = (): void => {
-    if (stopLoop) return;
-    if (scene) {
-      stopLoop = scene.view.addFrameCallback((seconds) => {
-        onFrame(seconds);
-        return true;
-      });
-      return;
-    }
-    // No 3D view: the same loop on plain animation frames.
-    let frame = 0;
-    let last: number | null = null;
-    const tick = (now: number): void => {
-      const seconds = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
-      last = now;
-      frame = requestAnimationFrame(tick);
-      onFrame(seconds);
-    };
-    frame = requestAnimationFrame(tick);
-    stopLoop = () => cancelAnimationFrame(frame);
-  };
-  function endLoop(): void {
-    stopLoop?.();
-    stopLoop = null;
+    if (phase === 'docked' && !moving) loop.stop();
   }
+  const loop = createFrameLoop(onFrame, scene?.view ?? null);
 
   /** A push from a button or a key, with a brief light on its button. */
   function fire(thrust: Thrust): void {
@@ -736,18 +636,11 @@ async function mount(
     push(flight, thrust);
     scene?.puff(thrust, still);
     const control = thrustButtons.get(thrust);
-    if (control) {
-      control.classList.add('is-firing');
-      const timer = window.setTimeout(() => {
-        control.classList.remove('is-firing');
-        timers.delete(timer);
-      }, 180);
-      timers.add(timer);
-    }
+    if (control) light(control);
     const now = speedWord(flight);
     if (now !== before) context.announce(now);
     showReadouts();
-    startLoop();
+    loop.start();
   }
 
   /** The nose reached the cone: the latches catch, or it bumps and backs away. */
@@ -792,7 +685,7 @@ async function mount(
     showPhase();
     context.announce(`${TEXT.docked} ${spoken}`);
     dockedLine.focus();
-    startLoop();
+    loop.start();
   }
 
   /** The start screen, after choosing a level: the Gemini where a run on it starts, and its read-outs ready. */
@@ -820,31 +713,16 @@ async function mount(
     scene?.fly(flight, 0, still);
     if (focus) thrustButtons.get('forward')?.focus();
     context.announce(TEXT.started);
-    startLoop();
+    loop.start();
   };
 
   startButton.addEventListener('click', () => begin(picker.level, true), { signal });
   startOver.addEventListener('click', () => begin(flight.level, false), { signal });
 
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (phase !== 'flying' || event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || target.closest('input, textarea, select'))
-      )
-        return;
-      const thrust = KEYS.get(event.key);
-      if (!thrust) return;
-      // The arrows would otherwise scroll the sheet.
-      event.preventDefault();
-      // Holding a key down is not needed: one press, one push.
-      if (event.repeat) return;
-      fire(thrust);
-    },
-    { signal },
+  // One press, one push: holding a key down is not needed.
+  onGameKeys(
+    [...KEYS].map(([key, thrust]) => ({ key, press: () => fire(thrust) })),
+    { signal, active: () => phase === 'flying' },
   );
 
   // The opening picture: both craft, the Gemini a short way back and off to one side (further off on Hard).
@@ -854,9 +732,7 @@ async function mount(
 
   return {
     dispose() {
-      endLoop();
-      for (const timer of timers) window.clearTimeout(timer);
-      timers.clear();
+      loop.stop();
       scene?.dispose();
       scene = null;
     },

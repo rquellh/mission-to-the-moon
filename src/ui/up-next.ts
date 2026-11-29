@@ -4,8 +4,8 @@ import { emblemFor } from '../content/emblems';
 import type { ExtraMeta, ExtraOrigin, UpNextOptions, UpNextQuietAction } from '../extras/types';
 import { readVisits } from './device-store';
 import { button, el, wideLayoutQuery } from './dom';
-import { patch } from './ending';
 import { icon } from './icons';
+import { extraTileButton, patch, shelfTile } from './tiles.ts';
 
 /** What the sheet knows that the extra does not, for building "Up next". */
 export interface UpNextHost {
@@ -104,30 +104,20 @@ export function buildUpNext(host: UpNextHost, options: UpNextOptions): HTMLEleme
   picks.id = idOf('picks');
   picks.setAttribute('data-testid', 'up-next-more');
   const pick = (shelf: 'hands-on' | 'explore', name: string, meta: ExtraMeta): HTMLDivElement => {
-    const box = el('div', 'tile tile--extra up-next__pick');
-    box.setAttribute('role', 'group');
-    box.setAttribute('data-testid', `up-next-pick-${shelf}`);
-    const label = el('p', 'tile__shelf', name);
-    label.id = idOf(`shelf-${shelf}`);
-    box.setAttribute('aria-labelledby', label.id);
-    // A game says Play; an extra to look through says Open.
-    const game = meta.kind === 'hands-on';
-    const open = button('button tile__open');
-    open.setAttribute(
-      'aria-label',
-      game ? copy.upNext.playExtra(meta.title) : copy.upNext.openExtra(meta.title),
+    const box = shelfTile(
+      name,
+      idOf(`shelf-${shelf}`),
+      `up-next-pick-${shelf}`,
+      'tile--extra up-next__pick',
     );
-    open.setAttribute('data-testid', `up-next-pick-${shelf}-open`);
-    open.append(
-      el('span', 'tile__open-label', game ? copy.upNext.play : copy.upNext.open),
-      icon('next', 'icon tile__chevron'),
-    );
+    // It opens in this extra's place, in the same sheet.
+    const open = extraTileButton(meta, copy.upNext, `up-next-pick-${shelf}-open`, false);
     open.addEventListener(
       'click',
       () => host.openExtra(meta.id, new URLSearchParams({ mission: flight })),
       { signal },
     );
-    box.append(label, el('h4', 'tile__title', meta.title), open);
+    box.append(el('h4', 'tile__title', meta.title), open);
     return box;
   };
   const toTry = otherHandsOn(host.extraId, host.extras);

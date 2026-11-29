@@ -114,7 +114,7 @@ export class OrbitPage {
         await expect(this.fuel).toHaveText('Plenty');
       } else {
         await expect
-          .poll(() => this.fuelFill.evaluate((fill) => parseFloat(fill.style.width)), WATCH)
+          .poll(() => this.fuelFill.evaluate((fill) => Number.parseFloat(fill.style.width)), WATCH)
           .toBeLessThanOrEqual(press.fuelLeft * 100 - 0.05);
         await this.page.keyboard.press('ArrowRight');
       }

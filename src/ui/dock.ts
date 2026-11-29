@@ -15,8 +15,6 @@ export interface DockOptions {
 export interface Dock {
   /** Open "Tell me more", as its door does, with keyboard focus on its heading. */
   openRecords(): void;
-  /** True while "Tell me more" is open. */
-  readonly recordsOpen: boolean;
   /** Follow the guided tour. While it runs, Controls are closed and out of reach. */
   setTour(tour: DockTour): void;
   /**
@@ -139,9 +137,6 @@ export function setUpDock({ has3D, onLayout }: DockOptions): Dock {
 
   return {
     openRecords,
-    get recordsOpen() {
-      return recordsOpen;
-    },
     setTour(next) {
       if (next === tour) return;
       tour = next;

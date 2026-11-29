@@ -67,6 +67,12 @@ function firstOf(part: Mesh, name: string): number {
   return (part.geometry.getAttribute(name) as InterleavedBufferAttribute).getX(0);
 }
 
+/** A uniform's array, one value for each leg, or undefined when the material holds no such array. */
+function legValues(material: ShaderMaterial, name: string): unknown[] | undefined {
+  const value: unknown = material.uniforms[name]?.value;
+  return Array.isArray(value) ? value : undefined;
+}
+
 describe('a line drawn in parts', () => {
   it('draws every segment once, in order, each part reading its own samples', () => {
     const { polyline, parts } = lineOf();
@@ -219,7 +225,7 @@ describe('a line drawn in parts', () => {
 describe("the line's shader, as segmentsDrawn reads it", () => {
   const { parts } = lineOf();
   const material = (parts[0] as Mesh).material as ShaderMaterial;
-  const shader = material.fragmentShader.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
+  const shader = material.fragmentShader.replaceAll(/\/\/[^\n]*/g, '').replaceAll(/\s+/g, ' ');
 
   it('reads only the values segmentsDrawn follows, or knows only dim or place the line', () => {
     const followed = [
@@ -366,7 +372,7 @@ describe('legs turned', () => {
 
     line.setTime(3000);
 
-    expect(material.uniforms.uLegTurn?.value.slice(0, 2)).toEqual([
+    expect(legValues(material, 'uLegTurn')?.slice(0, 2)).toEqual([
       legTurn(into, 3000),
       legTurn(away, 3000),
     ]);
@@ -383,7 +389,7 @@ describe('legs turned', () => {
 
     line.setTime(t);
 
-    expect(material.uniforms.uLegMerge?.value.slice(0, 2)).toEqual(shown);
+    expect(legValues(material, 'uLegMerge')?.slice(0, 2)).toEqual(shown);
   });
 
   it("keeps the legs turned for the time set while the line is lit to a stand-in's place", () => {
@@ -430,6 +436,6 @@ describe('legs turned', () => {
     line.setTime(3000);
 
     expect((parts[0] as Mesh).geometry.getAttribute('legStart')?.getX(0)).toBe(-1);
-    expect(material.uniforms.uLegTurn?.value.every((angle: number) => angle === 0)).toBe(true);
+    expect(legValues(material, 'uLegTurn')?.every((angle) => angle === 0)).toBe(true);
   });
 });

@@ -1,4 +1,3 @@
-import type { FlightPlan } from '../../../sim/types.ts';
 /**
  * The Apollo 8 flight plan: the published facts the flight path is built
  * from (see src/sim/types.ts for the format and units, and src/sim/ for how
@@ -28,6 +27,10 @@ import type { FlightPlan } from '../../../sim/types.ts';
  * Section 5.2), and the three midcourse corrections, whose changes of 1.4 to
  * 20.4 feet per second are too small to see at this scale.
  */
+
+import type { FlightPlan } from '../../../sim/types.ts';
+import { at, cite } from '../../cite.ts';
+import { earthFromMoon, horizons, moonFromEarth, sunFromEarth } from '../../horizons.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -40,16 +43,9 @@ const MISSION_REPORT =
 /** The Horizons query for each sky table, at the times below (printed by tools/sky.mjs). */
 const HORIZONS_TIMES =
   '&TLIST_TYPE=%27CAL%27&TLIST=%271968-12-21%2012:51:00.67%27,%271968-12-21%2015:47:05.51%27,%271968-12-27%2015:37:12.8%27,%271968-12-27%2015:51:42.0%27';
-const HORIZONS_QUERY = (command: string, center: string, quantities: string): string =>
-  `https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%27${command}%27&CENTER=%27${center}%27&QUANTITIES=%27${quantities}%27&OBJ_DATA=%27NO%27&CSV_FORMAT=%27YES%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27OBSERVER%27&ANG_FORMAT=%27DEG%27&TIME_TYPE=%27UT%27${HORIZONS_TIMES}`;
-
-function cite<T>(value: T, citation: Citation, ...more: Citation[]): Cited<T> {
-  return { value, citations: [citation, ...more] };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
-}
+const MOON_FROM_EARTH = moonFromEarth(HORIZONS_TIMES);
+const EARTH_FROM_MOON = earthFromMoon(HORIZONS_TIMES);
+const SUN_FROM_EARTH = sunFromEarth(HORIZONS_TIMES);
 
 const ascentTable = (row: string): Citation => ({
   source: 'apollo-by-the-numbers',
@@ -113,14 +109,6 @@ const reportText = (section: string, page: string, pdfPage: number, quote: strin
   locator: `Section ${section} (page ${page}, PDF page ${pdfPage}): ${quote}`,
   url: MISSION_REPORT,
 });
-const horizons = (target: string, quantity: string, time: string, url: string): Citation => ({
-  source: 'jpl-horizons',
-  locator: `Observer table, ${target}, ${quantity}, ${time} UT`,
-  url,
-});
-const MOON_FROM_EARTH = HORIZONS_QUERY('301', '500@399', '31');
-const EARTH_FROM_MOON = HORIZONS_QUERY('399', '500@301', '14');
-const SUN_FROM_EARTH = HORIZONS_QUERY('10', '500@399', '31');
 
 /** Lunar orbits run east to west (retrograde), as the burn positions show. */
 const RETROGRADE: Cited<'retrograde'> = cite('retrograde', {

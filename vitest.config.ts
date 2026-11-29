@@ -13,6 +13,16 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
+    // `npm run test:coverage` reports which lines of src/ these tests reach.
+    // The 3D scene (src/scene) is low here on purpose: the browser tests own
+    // it, and their runs are not counted.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/test/**', 'src/sim/test/**'],
+      reporter: ['text-summary', 'html', 'json-summary', 'lcovonly'],
+      reportsDirectory: 'coverage',
+    },
     projects: [
       {
         extends: true,

@@ -19,15 +19,21 @@
  * and the most stars on each level are remembered on this device.
  */
 import './landing.css';
-import type { Citation, ElapsedTime, Mission, MissionEvent } from '../../content/types.ts';
+import type { Citation, Mission, MissionEvent } from '../../content/types.ts';
 import { sourcesBlock } from '../../ui/citations.ts';
 import { button, el, setText } from '../../ui/dom.ts';
-import { formatDate, monthOf } from '../../ui/format.ts';
+import { formatDate } from '../../ui/format.ts';
+import { whenLine } from '../shared/elapsed.ts';
+import { fireLights } from '../shared/fire-light.ts';
+import { createFrameLoop } from '../shared/frame-loop.ts';
+import { onGameKeys } from '../shared/keys.ts';
 import { createLevelPicker } from '../shared/level-picker.ts';
 import type { Level } from '../shared/levels.ts';
+import { nextStep, type NextStepWords } from '../shared/next-step.ts';
 import { gameRecord } from '../shared/record.ts';
 import { createRunEnd, type Goal } from '../shared/run-end.ts';
-import type { Extra, ExtraContext, ExtraMount, UpNextOptions } from '../types.ts';
+import { arrowIcon } from '../shared/svg.ts';
+import type { Extra, ExtraContext, ExtraMount } from '../types.ts';
 import { BACK_TO_ORBIT, BOULDERS, DESCENT } from './facts.ts';
 import {
   LEVEL_RULES,
@@ -73,25 +79,6 @@ function landingEvent(mission: Mission): MissionEvent | undefined {
 /** The lunar module's radio name, as the mission's cited call signs give it: "Eagle". */
 function landerName(mission: Mission | undefined): string | undefined {
   return mission?.callSigns?.value.find((sign) => /\blunar module\b/i.test(sign.craft))?.name;
-}
-
-/**
- * "4 days 6 hours 45 minutes 39.9 seconds", keeping the precision the story
- * prints; no part that is zero. A flight to the Moon takes days, so whole
- * days come out of the hours (our arithmetic).
- */
-function elapsedInWords(elapsed: ElapsedTime): string {
-  const [h = '0', m = '0', s = '0'] = elapsed.replace('-', '').split(':');
-  const unit = (count: string, one: string): string =>
-    `${count} ${Number(count) === 1 ? one : `${one}s`}`;
-  const days = Math.floor(Number(h) / 24);
-  const hours = Number(h) % 24;
-  const parts: string[] = [];
-  if (days) parts.push(unit(String(days), 'day'));
-  if (hours) parts.push(unit(String(hours), 'hour'));
-  if (Number(m)) parts.push(unit(String(Number(m)), 'minute'));
-  if (Number(s)) parts.push(unit(s.replace(/^0(?=\d)/, ''), 'second'));
-  return parts.join(' ');
 }
 
 /** The landing the end of a run shows as the real one: its flight's story, and the landing in it. */
@@ -233,26 +220,25 @@ const TEXT = {
   // The line over the real landing: its flight and the day it happened.
   realLine: (mission: Mission, event: MissionEvent): string =>
     event.utc ? `${mission.name} · ${formatDate(new Date(event.utc))}` : mission.name,
-  when: (mission: Mission, event: MissionEvent): string =>
-    mission.launch
-      ? `${mission.name} lifted off on ${formatDate(new Date(mission.launch.value.utc))}. This came ${elapsedInWords(event.elapsed)} later.`
-      : `This came ${elapsedInWords(event.elapsed)} after liftoff.`,
   // What's next, from a flight: back to it, at the landing when that is where it was left.
   pickUp: (flight: string, atTheLanding: boolean): string =>
     atTheLanding ? `Pick up ${flight} after the landing` : `Pick up ${flight}`,
-  waiting: 'Your flight is waiting where you left it.',
-  back: (flight: string): string => `Back to ${flight}`,
   // What's next, from the list: the flight where the landing really happened.
   seeReal: 'See the real landing',
-  flightAndMonth: (name: string, month: string): string => (month ? `${name}, ${month}` : name),
   // A landing's title is a sentence ("The Eagle has landed"), not a name for the moment.
   opensAt: 'Opens at the landing.',
-  fly: (name: string): string => `Fly ${name}`,
   // The simplification, said once in plain words. The real descent and the
   // computer's help are cited in facts.ts (DESCENT).
   simplified:
     'A practice toy, not a simulator. The real descent took more than twelve minutes, and a computer helped the crew most of the way down. The distances and speeds here are not the real ones.',
 } as const;
+
+/** The words of what's next that are this game's own. */
+const NEXT_WORDS: NextStepWords = {
+  pickUp: TEXT.pickUp,
+  seeReal: TEXT.seeReal,
+  opensAt: () => TEXT.opensAt,
+};
 
 /** The key each button answers to, by its name. */
 const KEY_NAME: Readonly<Record<Thrust, string>> = {
@@ -288,6 +274,11 @@ const clearLabelAt = (level: Level) => ({
   x: (LEVEL_RULES[level].clearFrom + RULES.clearTo) / 2,
   height: -2.5,
 });
+/** The same place, worked out once for each level. */
+const CLEAR_LABEL_AT: Readonly<Record<Level, { x: number; height: number }>> = {
+  easy: clearLabelAt('easy'),
+  hard: clearLabelAt('hard'),
+};
 
 /** What the falling-speed read-out says. */
 function fallingWord(f: Flight): string {
@@ -340,40 +331,6 @@ function bumpWord({ tooFast, sliding, rocks }: Extract<Contact, { kind: 'bump' }
 /* ------------------------------------------------------------------ */
 /* Pieces of the screen.                                               */
 /* ------------------------------------------------------------------ */
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number>,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
-  return node;
-}
-
-/** An arrow on the 24-unit icon grid, pointing up, turned for the other ways. */
-function arrowIcon(thrust: Thrust): SVGSVGElement {
-  const turn = { up: 0, right: 90, down: 180, left: 270 }[thrust];
-  const icon = svg('svg', {
-    viewBox: '0 0 24 24',
-    'aria-hidden': 'true',
-    focusable: 'false',
-    class: 'landing__arrow',
-  });
-  icon.append(
-    svg('path', {
-      d: 'M12 19V5.5M6 11.5l6-6 6 6',
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': 1.75,
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-      transform: `rotate(${turn} 12 12)`,
-    }),
-  );
-  return icon;
-}
 
 /** A bar that fills from the left, and the part of it that fills. */
 interface FillBar {
@@ -460,7 +417,7 @@ function realStory({ mission, event }: RealLanding): HTMLDivElement {
     el('h3', 'extra-heading', event.title),
     // The longer text: for a landing it tells the fuel that was left and the crew's words.
     el('p', 'extra-text', event.text.more ?? event.text.short),
-    el('p', 'extra-note', TEXT.when(mission, event)),
+    el('p', 'extra-note', whenLine(mission, event, { days: true })),
     sourcesBlock(citations, event.discrepancy, mission.launch?.discrepancy),
   );
   return story;
@@ -520,54 +477,6 @@ function flatView(level: Level): FlatView {
       const high = Math.max(0, Math.min(1, flight.height / RULES.startHeight));
       heightFill.style.width = `${(high * 100).toFixed(1)}%`;
       acrossMarker.style.left = `${acrossPercent(flight.x).toFixed(2)}%`;
-    },
-  };
-}
-
-/** What's next: back to the flight waiting behind the sheet, or the flight where the landing really happened. */
-function nextStep(
-  context: ExtraContext,
-  params: URLSearchParams,
-  real: RealLanding | null,
-): UpNextOptions {
-  if (context.origin === 'flight') {
-    const flight =
-      context.summaries.find((summary) => summary.id === context.missionId)?.name ??
-      context.missionId;
-    // "After the landing" only when the flight was left at the landing shown here.
-    const atTheLanding =
-      real !== null &&
-      real.mission.id === context.missionId &&
-      params.get('event') === real.event.id;
-    return {
-      title: TEXT.pickUp(flight, atTheLanding),
-      line: TEXT.waiting,
-      primary: { label: TEXT.back(flight), run: () => context.close() },
-    };
-  }
-  if (real) {
-    const { mission, event } = real;
-    return {
-      title: TEXT.seeReal,
-      line: TEXT.flightAndMonth(mission.name, monthOf(mission.launch?.value.utc ?? '')),
-      sentence: TEXT.opensAt,
-      mission: mission.id,
-      primary: {
-        label: TEXT.fly(mission.name),
-        run: () => context.openMission(mission.id, { event: event.id }),
-      },
-    };
-  }
-  // The story of the first landing did not load: its flight can still be flown.
-  const first = context.summaries.find((summary) => summary.id === FIRST_LANDING);
-  const name = first?.name ?? FIRST_LANDING;
-  return {
-    title: TEXT.seeReal,
-    line: TEXT.flightAndMonth(name, monthOf(first?.date ?? '')),
-    mission: FIRST_LANDING,
-    primary: {
-      label: TEXT.fly(name),
-      run: () => context.openMission(FIRST_LANDING, { start: 'explore' }),
     },
   };
 }
@@ -671,7 +580,11 @@ async function mount(
     // The word is the button's name; the key hint is only for the eye.
     const key = el('kbd', 'landing__key', KEY_HINT[thrust]);
     key.setAttribute('aria-hidden', 'true');
-    control.append(arrowIcon(thrust), el('span', undefined, TEXT.thrust[thrust]), key);
+    control.append(
+      arrowIcon(thrust, 'landing__arrow'),
+      el('span', undefined, TEXT.thrust[thrust]),
+      key,
+    );
     control.addEventListener('click', () => fire(thrust), { signal });
     return control;
   };
@@ -707,7 +620,10 @@ async function mount(
   // is plain, as Play again is the amber one, and Play again is not repeated in it.
   let upNext: HTMLElement | null = null;
   const showUpNext = (): void => {
-    const block = context.upNext({ ...nextStep(context, params, real), plainPrimary: true });
+    const block = context.upNext({
+      ...nextStep(context, params, real, FIRST_LANDING, NEXT_WORDS),
+      plainPrimary: true,
+    });
     if (upNext) upNext.replaceWith(block);
     else after.append(block);
     upNext = block;
@@ -751,8 +667,17 @@ async function mount(
   let settleLeft = 0;
   let bumpMessage = '';
   let bumpLeft = 0;
+  // What the read-outs last showed, so each is written only when it changes; forgotten when they start afresh.
   let shownFalling = Number.NaN;
-  const timers = new Set<number>();
+  let shownSlide = '';
+  let shownEmpty: boolean | null = null;
+  const forgetShown = (): void => {
+    shownFalling = Number.NaN;
+    shownSlide = '';
+    shownEmpty = null;
+  };
+  // The brief light on a pushed button; its timers stop when the sheet closes.
+  const light = fireLights(signal);
 
   const coachWord = (f: Flight): string => {
     if (isOut(phase)) return TEXT.outOfFuel;
@@ -786,8 +711,12 @@ async function mount(
       fallPanel.classList.toggle('is-warn', !out && isTooFast(shown));
       setText(fallValue, fallingWord(shown));
     }
-    slideMarker.style.left = `${50 + shown.pushesX * SLIDE_STEP}%`;
-    slidePanel.classList.toggle('is-good', !out && isStill(shown));
+    const slide = `${out} ${shown.pushesX}`;
+    if (shownSlide !== slide) {
+      shownSlide = slide;
+      slideMarker.style.left = `${50 + shown.pushesX * SLIDE_STEP}%`;
+      slidePanel.classList.toggle('is-good', !out && isStill(shown));
+    }
     setText(slideValue, slideWord(shown));
     setText(coach, coachWord(shown));
     showGauges();
@@ -797,7 +726,10 @@ async function mount(
   const showGauges = (): void => {
     const left = fuelLeft(flight);
     fuelFill.style.width = `${(left * 100).toFixed(1)}%`;
-    fuelBar.classList.toggle('is-empty', left <= 0);
+    if (shownEmpty !== left <= 0) {
+      shownEmpty = left <= 0;
+      fuelBar.classList.toggle('is-empty', shownEmpty);
+    }
     setText(fuelValue, fuelWord(flight));
     flat?.show(flight);
   };
@@ -805,7 +737,7 @@ async function mount(
   /** The two labels over the picture: the clear ground while its marker shows, and the drift while it is drawn. */
   const placeLabels = (): void => {
     if (!scene || !labels) return;
-    const clearLabel = clearLabelAt(flight.level);
+    const clearLabel = CLEAR_LABEL_AT[flight.level];
     labels.clear.place(isDown(phase) ? null : scene.spot(clearLabel.x, clearLabel.height));
     const drift = ahead(flight);
     const drawn = (phase === 'intro' || phase === 'flying') && driftShows(flight, drift);
@@ -862,8 +794,7 @@ async function mount(
   };
 
   /* One loop runs while anything moves: the flight (and its fuel), a lean, the flame, the two halves. */
-  let stopLoop: (() => void) | null = null;
-  const onFrame = (seconds: number): void => {
+  function onFrame(seconds: number): void {
     if (phase === 'flying') {
       const contact = advance(flight, seconds);
       if (bumpLeft > 0) bumpLeft -= seconds;
@@ -885,49 +816,19 @@ async function mount(
     placeLabels();
     // The loop stops before a run, where a frame comes only from a resize, and at a run's end once the picture is still.
     const over = phase === 'landed' || phase === 'aborted';
-    if (phase === 'intro' || (over && !moving)) endLoop();
-  };
-  const startLoop = (): void => {
-    if (stopLoop) return;
-    if (scene) {
-      stopLoop = scene.view.addFrameCallback((seconds) => {
-        onFrame(seconds);
-        return true;
-      });
-      return;
-    }
-    // No 3D view: the same loop on plain animation frames.
-    let frame = 0;
-    let last: number | null = null;
-    const tick = (now: number): void => {
-      const seconds = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
-      last = now;
-      frame = requestAnimationFrame(tick);
-      onFrame(seconds);
-    };
-    frame = requestAnimationFrame(tick);
-    stopLoop = () => cancelAnimationFrame(frame);
-  };
-  function endLoop(): void {
-    stopLoop?.();
-    stopLoop = null;
+    if (phase === 'intro' || (over && !moving)) loop.stop();
   }
+  const loop = createFrameLoop(onFrame, scene?.view ?? null);
 
   /** A push from a button or a key, with a brief light on its button. */
   function fire(thrust: Thrust): void {
     if (phase !== 'flying') return;
     push(flight, thrust);
     scene?.puff(thrust, still);
-    const control = thrustButtons[thrust];
-    control.classList.add('is-firing');
-    const timer = window.setTimeout(() => {
-      control.classList.remove('is-firing');
-      timers.delete(timer);
-    }, 180);
-    timers.add(timer);
+    light(thrustButtons[thrust]);
     announceNews();
     showReadouts();
-    startLoop();
+    loop.start();
   }
 
   /** The footpads reached the ground (a landing or a bump), or the tank ran dry. */
@@ -956,7 +857,7 @@ async function mount(
           flight = startFlight(flight.level);
           bumpMessage = `${bumpMessage} ${TEXT.backToStart}`;
         }
-        shownFalling = Number.NaN;
+        forgetShown();
         // The bump's message says what happened; the read-outs' new words are not said over it.
         hearNothingNew();
         context.announce(bumpMessage);
@@ -983,20 +884,20 @@ async function mount(
     showPhase();
     context.announce(`${landedText} ${stars}`);
     landedLine.focus();
-    startLoop();
+    loop.start();
   }
 
   /** The tank is dry: the top half takes the crew back up, and the coach line says so over no stars. */
   function runOut(): void {
     scene?.abort(flight, still);
     phase = still || !scene ? 'aborted' : 'aborting';
-    shownFalling = Number.NaN;
+    forgetShown();
     const stars = showStars(runGoals(flight, { kind: 'empty' }), coach);
     showPhase();
     showReadouts();
     context.announce(`${TEXT.outOfFuel} ${stars}`);
     coach.focus();
-    startLoop();
+    loop.start();
   }
 
   /** A level's ground in the picture, from the start screen's choice or a new run's level. */
@@ -1010,7 +911,7 @@ async function mount(
     if (phase !== 'intro') return;
     flight = startFlight(level);
     showGround(level);
-    shownFalling = Number.NaN;
+    forgetShown();
     hearNothingNew();
     showReadouts();
     scene?.fly(flight, 0, still);
@@ -1025,7 +926,7 @@ async function mount(
     runEnd.hide();
     settleLeft = 0;
     bumpLeft = 0;
-    shownFalling = Number.NaN;
+    forgetShown();
     hearNothingNew();
     phase = 'flying';
     showPhase();
@@ -1033,31 +934,16 @@ async function mount(
     scene?.fly(flight, 0, still);
     if (focus) thrustButtons.up.focus();
     context.announce(TEXT.started);
-    startLoop();
+    loop.start();
   };
 
   startButton.addEventListener('click', () => begin(picker.level, true), { signal });
   startOver.addEventListener('click', () => begin(flight.level, false), { signal });
 
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (phase !== 'flying' || event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || target.closest('input, textarea, select'))
-      )
-        return;
-      const thrust = KEYS.get(event.key);
-      if (!thrust) return;
-      // The arrows would otherwise scroll the sheet.
-      event.preventDefault();
-      // Holding a key down is not needed: one press, one push.
-      if (event.repeat) return;
-      fire(thrust);
-    },
-    { signal },
+  // One press, one push: holding a key down is not needed.
+  onGameKeys(
+    [...KEYS].map(([key, thrust]) => ({ key, press: () => fire(thrust) })),
+    { signal, active: () => phase === 'flying' },
   );
 
   // The labels follow the camera, which the scene works out again for each
@@ -1065,7 +951,7 @@ async function mount(
   // once when it is first laid out), even while nothing else moves.
   let resizing: ResizeObserver | null = null;
   if (scene) {
-    resizing = new ResizeObserver(() => startLoop());
+    resizing = new ResizeObserver(() => loop.start());
     resizing.observe(canvas);
   }
 
@@ -1077,11 +963,9 @@ async function mount(
 
   return {
     dispose() {
-      endLoop();
+      loop.stop();
       resizing?.disconnect();
       resizing = null;
-      for (const timer of timers) window.clearTimeout(timer);
-      timers.clear();
       scene?.dispose();
       scene = null;
     },

@@ -47,7 +47,9 @@
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -134,16 +136,7 @@ function rendezvousPaper(locator: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/gemini-6a/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/gemini-6a/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('gemini-6a');
 
 /* ------------------------------------------------------------------ */
 /* The mission                                                         */

@@ -211,7 +211,9 @@ async function connect(endpoint) {
       const payload = { id, method, params };
       if (sessionId) payload.sessionId = sessionId;
       socket.send(JSON.stringify(payload));
-      return new Promise((done, fail) => pending.set(id, { resolve: done, reject: fail }));
+      return new Promise((done, fail) => {
+        pending.set(id, { resolve: done, reject: fail });
+      });
     },
     on(handler) {
       handlers.add(handler);
@@ -227,7 +229,10 @@ async function connect(endpoint) {
 /* Page helpers                                                        */
 /* ------------------------------------------------------------------ */
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms) =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
 
 const KEYS = {
   Tab: { code: 'Tab', keyCode: 9 },
@@ -452,7 +457,9 @@ async function main() {
   if (failed || (options.failOnError && errors.length)) process.exit(1);
 }
 
-main().catch((error) => {
+try {
+  await main();
+} catch (error) {
   console.error(error);
   process.exit(1);
-});
+}

@@ -563,7 +563,7 @@ async function main() {
   console.log(`done in ${((Date.now() - started) / 1000).toFixed(0)} s: ${options.out}`);
 }
 
-main().catch((error) => {
+main().catch((/** @type {unknown} */ error) => {
   console.error(`record.mjs: ${error.message}`);
   process.exit(1);
 });

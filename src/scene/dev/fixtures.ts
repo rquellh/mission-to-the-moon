@@ -10,7 +10,14 @@
 import { bundle as apollo11 } from '../../content/missions/apollo-11/index';
 import type { MissionBundle } from '../../content/missions/bundle';
 import { bundle as gemini8 } from '../../content/missions/gemini-8/index';
-import type { Citation, Cited, ElapsedTime, Mission, MissionEvent } from '../../content/types';
+import {
+  elapsedToSeconds,
+  type Citation,
+  type Cited,
+  type ElapsedTime,
+  type Mission,
+  type MissionEvent,
+} from '../../content/types';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../content/vehicle-types';
 import type { FlightPlan, Phase, ShipPlan } from '../../sim/types';
 
@@ -261,10 +268,10 @@ function apollo11WithRover(): MissionBundle {
 function apollo13Ending(): MissionBundle {
   const LM: readonly VehiclePart[] = ['lm-descent-stage', 'lm-ascent-stage'];
   const kept = apollo11.vehicle.filter(
-    (c) => c.ship !== 'csm' || elapsedSeconds(c.at.value) < 128 * 3600,
+    (c) => c.ship !== 'csm' || elapsedToSeconds(c.at.value) < 128 * 3600,
   );
   const tail = apollo11.vehicle.filter(
-    (c) => c.ship === 'csm' && elapsedSeconds(c.at.value) > 195 * 3600,
+    (c) => c.ship === 'csm' && elapsedToSeconds(c.at.value) > 195 * 3600,
   );
   const separation = apollo11.vehicle.find(
     (c) => c.ship === 'csm' && c.label.startsWith('Command module separates'),
@@ -297,11 +304,6 @@ function apollo13Ending(): MissionBundle {
     ...tail,
   ];
   return { ...apollo11, vehicle, leftBehind: [] };
-}
-
-function elapsedSeconds(value: ElapsedTime): number {
-  const [h = '0', m = '0', s = '0'] = value.replace('-', '').split(':');
-  return (value.startsWith('-') ? -1 : 1) * (Number(h) * 3600 + Number(m) * 60 + Number(s));
 }
 
 /**

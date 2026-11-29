@@ -26,7 +26,7 @@ export const EARTH_MOON_MEAN_DISTANCE_KM = 384_400;
 /** Earth's axial tilt (obliquity to orbit), in degrees (23.44 degrees). */
 // Source: NASA NSSDCA Earth Fact Sheet, "Obliquity to orbit (deg)"
 // https://nssdc.gsfc.nasa.gov/planetary/factsheet/earthfact.html
-export const EARTH_AXIAL_TILT_DEG = 23.44;
+const EARTH_AXIAL_TILT_DEG = 23.44;
 
 /** Earth's equatorial radius, in kilometers (6,378.137 km). */
 // Source: NASA NSSDCA Earth Fact Sheet, "Equatorial radius (km)"

@@ -109,18 +109,6 @@ export class Conic {
     return new Conic({ mu, p: conic.p, e, pHat, normal, t0, M0: conic.meanFromTrue(nu) });
   }
 
-  get isHyperbolic(): boolean {
-    return this.e > 1;
-  }
-
-  get periapsis(): number {
-    return this.p / (1 + this.e);
-  }
-
-  get apoapsis(): number {
-    return this.e < 1 ? this.p / (1 - this.e) : Infinity;
-  }
-
   /** Orbital period in seconds (Infinity for a hyperbola). */
   get period(): number {
     return this.e < 1 ? TWO_PI / this.n : Infinity;
@@ -184,7 +172,7 @@ export class Conic {
    */
   timeAtRadius(r: number, branch: -1 | 1): number {
     const cosNu = (this.p / r - 1) / this.e;
-    if (cosNu < -1 || cosNu > 1) return NaN;
+    if (cosNu < -1 || cosNu > 1) return Number.NaN;
     const nu = branch * Math.acos(cosNu);
     let M = this.meanFromTrue(nu);
     if (this.e < 1) {

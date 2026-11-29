@@ -359,7 +359,7 @@
    note and the practice-toy note are left out (the start screen shows the
    second). */
 @media (min-width: 600px) and (orientation: landscape) and (max-height: 500px) {
-  [data-extra='docking'] .docking:is([data-phase='flying'], [data-phase='latching']) {
+  [data-extra='docking'] .docking[data-phase='flying'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 172px auto;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -370,15 +370,11 @@
   }
 
   /* Their boxes step aside, so the read-outs, the coach line, and the thrusters sit in the grid. */
-  [data-extra='docking']
-    .docking:is([data-phase='flying'], [data-phase='latching'])
-    :is(.docking__side, .docking__fly) {
+  [data-extra='docking'] .docking[data-phase='flying'] :is(.docking__side, .docking__fly) {
     display: contents;
   }
 
-  [data-extra='docking']
-    .docking:is([data-phase='flying'], [data-phase='latching'])
-    .docking__view:not(.docking__view--flat) {
+  [data-extra='docking'] .docking[data-phase='flying'] .docking__view:not(.docking__view--flat) {
     position: relative;
     top: auto;
     align-self: stretch;
@@ -386,9 +382,7 @@
     min-height: 0;
   }
 
-  [data-extra='docking']
-    .docking:is([data-phase='flying'], [data-phase='latching'])
-    .docking__view {
+  [data-extra='docking'] .docking[data-phase='flying'] .docking__view {
     grid-area: view;
   }
 
@@ -415,10 +409,8 @@
     gap: 6px;
   }
 
-  [data-extra='docking'] .docking:is([data-phase='flying'], [data-phase='latching']) .docking__keys,
-  [data-extra='docking']
-    .docking:is([data-phase='flying'], [data-phase='latching'])
-    .docking__simple {
+  [data-extra='docking'] .docking[data-phase='flying'] .docking__keys,
+  [data-extra='docking'] .docking[data-phase='flying'] .docking__simple {
     display: none;
   }
 

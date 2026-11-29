@@ -32,7 +32,9 @@
  *   after it was let go.
  * - No turn rates are published, so no motion is drawn.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -61,10 +63,6 @@ function timeline(row: string): Citation {
     locator: `Apollo 9 Timeline, row "${row}"`,
     url: `${ABN}Apollo_09f_Timeline.htm`,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const PANELS_JETTISONED: Citation = {

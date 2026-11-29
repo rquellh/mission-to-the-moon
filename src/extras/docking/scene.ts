@@ -54,6 +54,46 @@ const PUFF_SECONDS = 0.35;
 /** Model +Y (a craft's way of travel) to world -Z, and model +Z (its top) to world +Y. */
 const LYING_DOWN = -Math.PI / 2;
 
+/** The camera's move out to the side view of the docked pair: how far along it is, and where it goes from and to. */
+interface PairMove {
+  t: number;
+  fromPosition: Vector3;
+  toPosition: Vector3;
+  fromLook: Vector3;
+  toLook: Vector3;
+}
+
+/**
+ * Where a push's puff of thruster light goes, put into `out`: beside the
+ * Gemini's middle (`center`) on the side opposite the push, behind its aft
+ * end (the model's `bottom`) for Forward, and just ahead of its nose (at
+ * `noseZ`) for Back.
+ */
+function puffAt(
+  thrust: Thrust,
+  out: Vector3,
+  center: Vector3,
+  bottom: number,
+  noseZ: number,
+): Vector3 {
+  switch (thrust) {
+    case 'left':
+      return out.set(center.x + 1.7, center.y, center.z);
+    case 'right':
+      return out.set(center.x - 1.7, center.y, center.z);
+    case 'up':
+      return out.set(center.x, center.y - 1.7, center.z);
+    case 'down':
+      return out.set(center.x, center.y + 1.7, center.z);
+    case 'forward':
+      // Behind the aft end.
+      return out.set(center.x, center.y, center.z - bottom + 0.4);
+    case 'back':
+      // Just ahead of the nose, off to one side so it is not hidden behind the cabin.
+      return out.set(center.x + 0.6, center.y + 0.3, noseZ - 0.2);
+  }
+}
+
 export function createDockingScene(canvas: HTMLCanvasElement, parts: DockingParts): DockingScene {
   const view = createMiniView(canvas, { stars: true, controls: false, fov: FOV });
   const { camera, scene } = view;
@@ -91,13 +131,7 @@ export function createDockingScene(canvas: HTMLCanvasElement, parts: DockingPart
   const look = new Vector3();
   let clock = 0;
   let puffLeft = 0;
-  let pair: {
-    t: number;
-    fromPosition: Vector3;
-    toPosition: Vector3;
-    fromLook: Vector3;
-    toLook: Vector3;
-  } | null = null;
+  let pair: PairMove | null = null;
 
   const placeGemini = (flight: Flight): void => {
     nose.set(flight.x, flight.y, flight.gap);
@@ -122,26 +156,6 @@ export function createDockingScene(canvas: HTMLCanvasElement, parts: DockingPart
     aim();
   };
 
-  const puffAt = (thrust: Thrust, out: Vector3): Vector3 => {
-    const center = gemini.object.position;
-    switch (thrust) {
-      case 'left':
-        return out.set(center.x + 1.7, center.y, center.z);
-      case 'right':
-        return out.set(center.x - 1.7, center.y, center.z);
-      case 'up':
-        return out.set(center.x, center.y - 1.7, center.z);
-      case 'down':
-        return out.set(center.x, center.y + 1.7, center.z);
-      case 'forward':
-        // Behind the aft end.
-        return out.set(center.x, center.y, center.z - gemini.bottom + 0.4);
-      case 'back':
-        // Just ahead of the nose, off to one side so it is not hidden behind the cabin.
-        return out.set(center.x + 0.6, center.y + 0.3, nose.z - 0.2);
-    }
-  };
-
   return {
     view,
     fly(flight, seconds, still) {
@@ -151,7 +165,7 @@ export function createDockingScene(canvas: HTMLCanvasElement, parts: DockingPart
       view.requestRender();
     },
     puff(thrust, still) {
-      puffAt(thrust, glow.position);
+      puffAt(thrust, glow.position, gemini.object.position, gemini.bottom, nose.z);
       glow.visible = true;
       glow.material.opacity = still ? 0.6 : 0.9;
       puffLeft = PUFF_SECONDS;

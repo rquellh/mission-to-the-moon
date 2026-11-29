@@ -2,9 +2,13 @@
  * "Dock two spacecraft" offers Easy and Hard above its Start button. Each
  * docking ends with its stars and three goals, Play again and the other
  * level, then the real docking and "Up next": back to the flight it was
- * opened from, or, opened from the list, the flight of the real docking. The
- * level last chosen and the best on each level are remembered on the
- * device. The real extra runs in the real sheet and is flown with its
+ * opened from, or, opened from the list, the flight of the real docking. A
+ * bump says why and backs the Gemini away (under reduced motion, straight
+ * back to the start, the bump still counted), the read-outs say which way
+ * to go, the arrow keys and F and B fly it as the buttons do, and Start
+ * over begins a clean run. The level last chosen and the best on each
+ * level are remembered on the device. The real extra runs in the real sheet
+ * and is flown with its
  * thruster buttons as the frames pass. jsdom draws no 3D view, so it flies
  * by its read-outs (and says so in the console, which these tests keep
  * quiet). The rules of a run, on both levels, are tested in game.test.ts,
@@ -13,6 +17,7 @@
  * src/ui/extra-sheet.test.ts.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { setScreen } from '../../test/browser.ts';
 import {
   mountMission,
   navigation,
@@ -160,6 +165,123 @@ describe('dock two spacecraft', () => {
     });
   });
 
+  describe('flying', () => {
+    it('flies with the arrow keys and F and B as with the buttons, one push for each press however long a key is held', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-11', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+
+      // Held down for five presses' worth, F still pushes once.
+      await user.keyboard('{f>5/}');
+      expect(within(theSheet()).getByText('Slow and steady')).toBeVisible();
+      await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowDown}');
+      frames.advance(10);
+      expect(within(theSheet()).getByText('Lined up')).toBeVisible();
+      await user.keyboard('{b}{B}');
+      expect(within(theSheet()).getByText('Stopped')).toBeVisible();
+
+      // With Control held, a key is the browser's, not the Gemini's; and Tab still moves along the thrusters.
+      await user.keyboard('{Control>}{f}{/Control}');
+      await user.tab();
+
+      expect(within(theSheet()).getByText('Stopped')).toBeVisible();
+      expect(within(theThrusters()).getByRole('button', { name: 'Back' })).toHaveFocus();
+    });
+
+    it('says to go left and up once the nose has drifted right of the cone and below it', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-11', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+      await push(user, 'Right', 4);
+      await push(user, 'Down', 2);
+
+      frames.advance(20);
+
+      expect(within(theSheet()).getByText('Go left and up')).toBeVisible();
+    });
+
+    it('begins a clean run with Start over after a bump, so a docking still earns the star for the first try', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-11', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+      await push(user, 'Forward', 4);
+      frames.advance(20);
+      expect(
+        within(theSheet()).getByText('Bump. Slow down and line up before you touch.'),
+      ).toBeVisible();
+      const startOver = within(theSheet()).getByRole('button', { name: 'Start over' });
+
+      await user.click(startOver);
+
+      expect(startOver).toHaveFocus();
+      expect(within(theSheet()).getByText('Line up the nose with the cone.')).toBeVisible();
+      expect(within(theSheet()).getByText('Go right and down')).toBeVisible();
+
+      await bringItIn(user, frames);
+
+      expect(goalWords('2 of 3 stars on Easy')).toEqual([
+        'Earned: Docked',
+        'Earned: On the first try',
+        'Not yet: A soft touch. Push Back to come in slower.',
+      ]);
+    });
+  });
+
+  describe('bumps', () => {
+    it('says to line up as it nears the cone off center, why it bumped, and to push Forward once that has passed', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-11', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+      await push(user, 'Forward', 2);
+
+      frames.advance(21);
+
+      expect(within(theSheet()).getByText('Line up before you touch.')).toBeVisible();
+
+      frames.advance(10);
+
+      expect(within(theSheet()).getByText('Bump. Line up before you touch.')).toBeVisible();
+      expect(within(theSheet()).getByText('Moving back')).toBeVisible();
+
+      frames.advance(5);
+
+      expect(within(theSheet()).getByText('Push Forward to close in.')).toBeVisible();
+    });
+
+    it('puts the Gemini straight back at the start after a bump once reduced motion is on, and still counts the bump', async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('apollo-11', { loadExtra });
+      await openFromTheList(user);
+      await start(user);
+      await push(user, 'Forward', 4);
+
+      setScreen({ reducedMotion: true });
+      frames.advance(20);
+
+      expect(
+        within(theSheet()).getByText(
+          'Bump. Slow down and line up before you touch. You are back at the start.',
+        ),
+      ).toBeVisible();
+      expect(within(theSheet()).getByText('Go right and down')).toBeVisible();
+
+      await bringItIn(user, frames);
+
+      expect(
+        within(theSheet()).getByText('Docked. The Gemini and the Agena are joined.'),
+      ).toHaveFocus();
+      expect(goalWords('1 of 3 stars on Easy')).toEqual([
+        'Earned: Docked',
+        'Not yet: First try. Line up and slow down before the nose reaches the cone.',
+        'Not yet: A soft touch. Push Back to come in slower.',
+      ]);
+    });
+  });
+
   describe('the end of a docking', () => {
     it('keeps focus on the docked line, counts its stars, and offers the way back to the flight it was opened from', async () => {
       withoutItsView();
@@ -188,6 +310,33 @@ describe('dock two spacecraft', () => {
 
       expect(screen.queryByRole('dialog', { name: 'Dock two spacecraft' })).not.toBeInTheDocument();
       expect(tryIt).toHaveFocus();
+    });
+
+    it("opened from another flight's docking, shows that flight's docking and offers the way back to it", async () => {
+      withoutItsView();
+      const { user, frames } = await mountMission('gemini-10', { event: 'docking', loadExtra });
+      await user.click(screen.getByRole('button', { name: 'Play: Dock two spacecraft' }));
+
+      const next = await dock(user, frames);
+
+      expect(
+        within(theSheet()).getByRole('heading', {
+          level: 3,
+          name: 'Gemini 10: Closing in and docking',
+        }),
+      ).toBeVisible();
+      expect(
+        within(theSheet()).getByText(
+          'Gemini 10 lifted off on July 18, 1966. This came 5 hours 52 minutes 37.1 seconds later.',
+        ),
+      ).toBeVisible();
+      expect(
+        within(next).getByRole('heading', {
+          level: 3,
+          name: 'Pick up Gemini 10 after the docking',
+        }),
+      ).toBeVisible();
+      expect(within(next).getByRole('button', { name: 'Back to Gemini 10' })).toBeVisible();
     });
 
     it("opened from the end of the flight, shows that flight's docking and goes back to its end, not to the docking", async () => {

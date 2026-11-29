@@ -22,7 +22,9 @@
  * The flight path itself (orbits, burns, landing and splashdown points) is
  * described in src/sim/, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -120,16 +122,7 @@ function transcript(place: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-11/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/apollo-11/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('apollo-11');
 
 const NMC_DIFFERS = "NSSDCA's Master Catalog page for the Apollo 11";
 

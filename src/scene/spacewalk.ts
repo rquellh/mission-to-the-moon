@@ -160,6 +160,37 @@ export interface CloseUpFrame {
  */
 export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: number): number {
   const wasHeld = closeUp.held;
+  const arriving = settleHold(closeUp, frame);
+
+  const target = frame.walking ? 1 : 0;
+  // A leap of the clock shows the close-up as it is then, at once; one that leaves a stop held
+  // close up eases out of it, as Next does.
+  const atOnce = !closeUp.primed || frame.reducedMotion || (frame.leapt && !wasHeld);
+  closeUp.primed = true;
+  const eased = atOnce
+    ? target
+    : closeUp.level + (target - closeUp.level) * (1 - Math.exp(-frame.dt / SPACEWALK_SECONDS));
+
+  const ramp = rampIn(closeUp, frame, leadSeconds, atOnce, eased);
+  let level = goOut(closeUp, frame, leadSeconds, atOnce, target, ramp.level);
+  // Held at a stop, or on the way to one on a spacewalk: never less close up than it is (an
+  // astronaut going back in, or the hatch shutting, is seen from it, and a spacewalk still under
+  // way has no move at all).
+  const holds = closeUp.held || arriving || (frame.stop?.walks === true && !atOnce && frame.shown);
+  if (holds) level = Math.max(level, closeUp.level);
+
+  closeUp.wanted = ramp.ramping ? 1 : holds ? Math.max(target, closeUp.level) : target;
+  if (Math.abs(level - closeUp.wanted) < 0.002) level = closeUp.wanted;
+  closeUp.level = Math.min(1, Math.max(0, level));
+  return closeUp.level;
+}
+
+/**
+ * Let go of a stop the close-up was held at, once the stop is left, and hold
+ * it at the stop a trip was heading for as the clock comes to rest there.
+ * Returns true while the clock is arriving at that stop, still close up.
+ */
+function settleHold(closeUp: CloseUp, frame: CloseUpFrame): boolean {
   // Left: the clock plays again (Next), leaps (Back, a seek), or the view changes.
   if (closeUp.held && (frame.playing || frame.leapt || !frame.shown)) {
     closeUp.held = false;
@@ -175,21 +206,32 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
     // Kept for a frame the clock reaches the stop still running, as it pauses there.
     if (!arriving || !frame.playing) closeUp.stopAt = Number.NaN;
   }
+  return arriving;
+}
 
-  const target = frame.walking ? 1 : 0;
-  // A leap of the clock shows the close-up as it is then, at once; one that leaves a stop held
-  // close up eases out of it, as Next does.
-  const atOnce = !closeUp.primed || frame.reducedMotion || (frame.leapt && !wasHeld);
-  closeUp.primed = true;
-  let level = atOnce
-    ? target
-    : closeUp.level + (target - closeUp.level) * (1 - Math.exp(-frame.dt / SPACEWALK_SECONDS));
+/** The close-up's level this frame after its ramp in, and whether that ramp is still under way. */
+interface Ramp {
+  level: number;
+  ramping: boolean;
+}
 
-  // On a trip to a stop on a spacewalk: all of it there as the clock stops. It comes in over the
-  // lead, or from when the spacewalk begins on the way if that is sooner (Gemini 4's did, with its
-  // pilot standing in the hatch, before its open hatch counted), done by the stop; one that begins a
-  // long way off brings it in over the lead from then.
+/**
+ * On a trip to a stop on a spacewalk: all of the close-up there as the clock
+ * stops. It comes in over the lead, or from when the spacewalk begins on the
+ * way if that is sooner (Gemini 4's did, with its pilot standing in the
+ * hatch, before its open hatch counted), done by the stop; one that begins a
+ * long way off brings it in over the lead from then. `level` is the level
+ * eased so far this frame; with no such trip it is kept and the ramp cleared.
+ */
+function rampIn(
+  closeUp: CloseUp,
+  frame: CloseUpFrame,
+  leadSeconds: number,
+  atOnce: boolean,
+  level: number,
+): Ramp {
   const stop = frame.stop;
+  let ramped = level;
   let ramping = false;
   if (stop && stop.walks && !atOnce && frame.shown) {
     const left = stop.readyMs - frame.nowMs;
@@ -203,14 +245,30 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
     if (!Number.isNaN(closeUp.rampMs)) {
       const span = closeUp.rampEndMs - closeUp.rampMs;
       const share = span > 0 ? Math.min(1, Math.max(0, (frame.nowMs - closeUp.rampMs) / span)) : 1;
-      level = closeUp.rampFrom + (1 - closeUp.rampFrom) * share;
+      ramped = closeUp.rampFrom + (1 - closeUp.rampFrom) * share;
       ramping = share < 1;
     }
   } else {
     closeUp.rampMs = Number.NaN;
   }
-  // On a tour's trip (to a stop of this craft's or another's), a spacewalk that ends on the way goes
-  // out as calmly as one left at a stop.
+  return { level: ramped, ramping };
+}
+
+/**
+ * On a tour's trip (to a stop of this craft's or another's), a spacewalk that
+ * ends on the way goes out as calmly as one left at a stop; going out, it is
+ * done by the time the clock is due at the stop ahead if that is sooner, but
+ * no faster than it came in. Returns the level this frame, from `level` so far.
+ */
+function goOut(
+  closeUp: CloseUp,
+  frame: CloseUpFrame,
+  leadSeconds: number,
+  atOnce: boolean,
+  target: number,
+  level: number,
+): number {
+  const stop = frame.stop;
   const tripReadyMs = stop ? stop.readyMs : (frame.tripReadyMs ?? Number.NaN);
   const ends =
     !Number.isNaN(tripReadyMs) &&
@@ -222,31 +280,17 @@ export function stepCloseUp(closeUp: CloseUp, frame: CloseUpFrame, leadSeconds: 
     !atOnce &&
     frame.shown;
   if (ends) startLeave(closeUp, frame);
-  // Going out: done by the time the clock is due at the stop ahead if that is sooner, but no faster
-  // than it came in.
-  if (!Number.isNaN(closeUp.leaveMs)) {
-    if (!Number.isNaN(tripReadyMs)) {
-      const soonest = closeUp.leaveMs + leadSeconds * 1000;
-      closeUp.leaveEndMs = Math.min(closeUp.leaveEndMs, Math.max(soonest, tripReadyMs));
-    }
-    const share = (frame.nowMs - closeUp.leaveMs) / (closeUp.leaveEndMs - closeUp.leaveMs);
-    if (share >= 1 || target >= 1 || frame.reducedMotion || !frame.shown) {
-      if (share >= 1 && target < 1) level = target;
-      closeUp.leaveMs = Number.NaN;
-    } else {
-      level = closeUp.leaveFrom * (1 - Math.max(0, share));
-    }
+  if (Number.isNaN(closeUp.leaveMs)) return level;
+  if (!Number.isNaN(tripReadyMs)) {
+    const soonest = closeUp.leaveMs + leadSeconds * 1000;
+    closeUp.leaveEndMs = Math.min(closeUp.leaveEndMs, Math.max(soonest, tripReadyMs));
   }
-  // Held at a stop, or on the way to one on a spacewalk: never less close up than it is (an
-  // astronaut going back in, or the hatch shutting, is seen from it, and a spacewalk still under
-  // way has no move at all).
-  const holds = closeUp.held || arriving || (stop?.walks === true && !atOnce && frame.shown);
-  if (holds) level = Math.max(level, closeUp.level);
-
-  closeUp.wanted = ramping ? 1 : holds ? Math.max(target, closeUp.level) : target;
-  if (Math.abs(level - closeUp.wanted) < 0.002) level = closeUp.wanted;
-  closeUp.level = Math.min(1, Math.max(0, level));
-  return closeUp.level;
+  const share = (frame.nowMs - closeUp.leaveMs) / (closeUp.leaveEndMs - closeUp.leaveMs);
+  if (share >= 1 || target >= 1 || frame.reducedMotion || !frame.shown) {
+    closeUp.leaveMs = Number.NaN;
+    return share >= 1 && target < 1 ? target : level;
+  }
+  return closeUp.leaveFrom * (1 - Math.max(0, share));
 }
 
 /**

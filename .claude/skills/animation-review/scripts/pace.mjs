@@ -686,7 +686,7 @@ async function run() {
   );
 }
 
-run().catch((error) => {
+run().catch((/** @type {unknown} */ error) => {
   console.error(`pace.mjs: ${error.message}`);
   process.exit(1);
 });

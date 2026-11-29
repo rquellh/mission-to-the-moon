@@ -13,7 +13,7 @@ import {
   EARTH_MOON_DISTANCE,
   NAUTICAL_MILE_KM,
 } from '../../content/physical-constants.ts';
-import { type Cited } from '../../content/types.ts';
+import type { Cited } from '../../content/types.ts';
 import { buildFlightPath } from '../build.ts';
 import type { AnchoredOrbit } from '../segments.ts';
 import type { FlightPlan, OrbitPhase, Phase } from '../types.ts';

@@ -9,6 +9,7 @@ import type {
   ExtraOrigin,
   OpenMissionOptions,
 } from '../extras/types';
+import { missionAddress } from './address.ts';
 import { extraStore } from './device-store';
 import { setUpDialog } from './dialogs';
 import { button, byId, el, find, reducedMotionQuery } from './dom';
@@ -53,17 +54,10 @@ export interface ExtraSheet {
   ): void;
 }
 
-/** The address of a mission, starting where `options` asks. */
-function missionAddress(id: string, options: OpenMissionOptions = {}): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('mission', id);
-  if (options.t !== undefined) url.searchParams.set('t', options.t);
-  if (options.event !== undefined) url.searchParams.set('event', options.event);
-  if (options.view !== undefined) url.searchParams.set('view', options.view);
-  if (options.start !== undefined) url.searchParams.set('start', options.start);
-  return url.href;
+/** The address of a mission, starting where `options` asks, its parameters always in this order. */
+function openingAddress(id: string, options: OpenMissionOptions = {}): string {
+  const { t, event, view, start } = options;
+  return missionAddress(id, { t, event, view, start });
 }
 
 /** The address that opens this extra again over this mission, for reloading after a failed load. */
@@ -182,7 +176,7 @@ export function setUpExtraSheet(options: ExtraSheetOptions): ExtraSheet {
         missionId: options.missionId,
         origin,
         loadBundle: options.loadBundle,
-        openMission: (mission, where) => window.location.assign(missionAddress(mission, where)),
+        openMission: (mission, where) => window.location.assign(openingAddress(mission, where)),
         close,
         openExtra,
         upNext(next) {
@@ -207,9 +201,9 @@ export function setUpExtraSheet(options: ExtraSheetOptions): ExtraSheet {
         },
         reducedMotion: () => motion.matches,
         onReducedMotionChange(listener) {
-          const changed = (): void => listener(motion.matches);
-          motion.addEventListener('change', changed, { signal: controller.signal });
-          return () => motion.removeEventListener('change', changed);
+          motion.addEventListener('change', () => listener(motion.matches), {
+            signal: controller.signal,
+          });
         },
         announce: options.announce,
         store: extraStore(id),

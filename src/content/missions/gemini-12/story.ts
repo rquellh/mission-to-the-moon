@@ -49,7 +49,9 @@
  * The flight path itself (orbits, burns, splashdown point) is described in
  * flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -199,16 +201,7 @@ function titans(chapter: string, page: number, quote: string): Citation {
 const CURTAIN = 'XV, "The Final Curtain"';
 
 /** A photo from the NASA Image and Video Library, saved under public/media/gemini-12/. */
-function nasaPhoto(nasaId: string, width: number, height: number, alt: string): Photo {
-  return {
-    src: `media/gemini-12/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit: 'NASA',
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('gemini-12');
 
 /* ------------------------------------------------------------------ */
 /* The mission                                                         */

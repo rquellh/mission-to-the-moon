@@ -33,7 +33,9 @@
  *
  * The flight path itself is described in flight.ts, not here.
  */
-import type { Citation, Mission, Photo } from '../../types.ts';
+
+import { photoFrom } from '../../photo.ts';
+import type { Citation, Mission } from '../../types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Source pages                                                        */
@@ -109,22 +111,7 @@ function airToGround(where: string): Citation {
 }
 
 /** A photo from the NASA Image and Video Library, saved under public/media/apollo-13/. */
-function nasaPhoto(
-  nasaId: string,
-  width: number,
-  height: number,
-  alt: string,
-  credit = 'NASA',
-): Photo {
-  return {
-    src: `media/apollo-13/${nasaId.toLowerCase()}.jpg`,
-    width,
-    height,
-    alt,
-    credit,
-    sourceUrl: `https://images.nasa.gov/details/${nasaId}`,
-  };
-}
+const nasaPhoto = photoFrom('apollo-13');
 
 const SEQUENCE_OF_EVENTS = 'Table 3-I, "Sequence of Events" (printed page 3-2, PDF page 13)';
 const MANEUVERS = 'Table 4-III, "Maneuver Summary" (printed page 4-5, PDF page 20)';

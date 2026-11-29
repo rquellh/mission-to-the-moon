@@ -22,7 +22,7 @@ import type { MissionBundle } from './bundle.ts';
 export type { MissionBundle } from './bundle.ts';
 
 /** The mission shown when the address does not name one, or names one we do not have. */
-export const DEFAULT_MISSION_ID = 'apollo-11';
+const DEFAULT_MISSION_ID = 'apollo-11';
 
 /** The folder a module path is in: "./apollo-11/summary.ts" is "apollo-11". */
 function folderOf(path: string): string {

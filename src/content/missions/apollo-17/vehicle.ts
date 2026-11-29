@@ -38,6 +38,8 @@
  *   illustration (it was parked about 158 meters away to televise the
  *   liftoff).
  */
+
+import { at } from '../../cite.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
@@ -67,10 +69,6 @@ function eventsTable(row: string): Citation {
     locator: `Table 3-I, "Sequence of Events" (printed page 3-2, PDF page 20), "${row}" row`,
     url: MISSION_REPORT,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 /** A Mission Report time that Apollo by the Numbers gives differently. */

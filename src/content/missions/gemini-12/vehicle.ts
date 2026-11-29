@@ -61,6 +61,9 @@
  * Sizes and shapes (src/scene/vehicles.ts) are approximate and for drawing
  * only; the site does not state any of them.
  */
+
+import { at } from '../../cite.ts';
+import { clockTime } from '../../clock.ts';
 import type { Citation, Cited, ElapsedTime } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
@@ -73,11 +76,6 @@ const MISSION_REPORT = 'https://www.ibiblio.org/apollo/Documents/Gemini12Mission
 function report(locator: string): Citation {
   return { source: 'gemini-12-mission-report', locator, url: MISSION_REPORT };
 }
-
-const at = (elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> => ({
-  value: elapsed,
-  citations: [citation, ...more],
-});
 
 /** A row of Table 4.2-I, the launch phase, actual time. */
 const launchEvent = (row: string): Citation =>
@@ -99,17 +97,6 @@ const AGENA_LEAD_SECONDS = 5914.731;
 const AGENA_LEAD = report(
   'Section 4.1, "Actual Mission" (page 4-1, PDF page 75): "One hour 38 minutes 34.731 seconds after the GAATV lift-off, the Gemini Space Vehicle was launched" (the Agena\'s times on the mission clock are its printed seconds minus 5914.731, our arithmetic)',
 );
-
-/** Seconds on the mission clock as "hhh:mm:ss.sss" (negative before lift-off). */
-function clockTime(seconds: number): ElapsedTime {
-  const sign = seconds < 0 ? '-' : '';
-  const total = Math.round(Math.abs(seconds) * 1000) / 1000;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total - hours * 3600) / 60);
-  const rest = (total - hours * 3600 - minutes * 60).toFixed(3).replace(/\.?0+$/, '');
-  const [whole = '0', fraction] = rest.split('.');
-  return `${sign}${String(hours).padStart(3, '0')}:${String(minutes).padStart(2, '0')}:${whole.padStart(2, '0')}${fraction ? `.${fraction}` : ''}` as ElapsedTime;
-}
 
 /** A Table 4.2-III time (seconds from the Agena's lift-off) on Gemini XII's clock. */
 function agenaAt(secondsFromAgenaLiftoff: number, row: string): Cited<ElapsedTime> {

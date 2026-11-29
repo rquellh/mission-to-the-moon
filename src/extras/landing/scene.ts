@@ -61,6 +61,7 @@ import {
   type MiniView,
   type VehiclePart,
 } from '../../scene/kit.ts';
+import { dashShape, flickerAt } from '../shared/flat-shapes.ts';
 import type { Level } from '../shared/levels.ts';
 import {
   LEVEL_RULES,
@@ -260,10 +261,6 @@ export const HARD_ONLY_BOULDERS: readonly Boulder[] = [
   [6, -6.8, 1.1, 0.75, 1, 0, 0],
 ];
 
-/** The boulders a level's ground shows. */
-export const bouldersOn = (level: Level): readonly Boulder[] =>
-  level === 'hard' ? [...BOULDERS, ...HARD_ONLY_BOULDERS] : BOULDERS;
-
 /** The engine's light, as stages draws it. */
 const FLAME = 0xffa64a;
 /** One glow of a flame: how far below the top of the flame it sits, its size, and its brightness. */
@@ -349,7 +346,7 @@ const DRIFT_DASHES = 32;
 const DRIFT_BELOW = 0.3;
 const DRIFT_GAP = 0.3;
 /** Widths on screen, CSS pixels, so the lines look the same at every canvas size. */
-export const LINE_PX = 2;
+const LINE_PX = 2;
 const TICK_PX = 10;
 const DRIFT_PX = 1.6;
 export const RING_PX = 6;
@@ -359,11 +356,6 @@ const SHADOW_ORDER = 1;
 const GLOW_ORDER = 2;
 const MARKER_ORDER = 4;
 const DRIFT_ORDER = 5;
-
-/** A flame's flicker at a moment: its length, as a share of its steady length, wavering a little. */
-function flickerAt(seconds: number): number {
-  return 1 + 0.07 * Math.sin(seconds * 31) + 0.04 * Math.sin(seconds * 19 + 1.3);
-}
 
 /** A number from -1 to 1 fixed by a point, so the same corner of a rock always moves the same way and the faces stay joined. */
 function wobble(x: number, y: number, z: number): number {
@@ -453,24 +445,6 @@ function shadowShape(): BufferGeometry {
     colors.push(1, 1, 1, 1 - MathUtils.smoothstep(r, 0.25, 1));
   }
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 4));
-  return geometry;
-}
-
-/** Dashes along +X in the XY plane, each `length` long and 1 tall (scale Y for the width), one every `period` from `from`. */
-function dashShape(count: number, length: number, period: number, from = 0): BufferGeometry {
-  const positions: number[] = [];
-  const index: number[] = [];
-  for (let k = 0; k < count; k += 1) {
-    const x0 = from + k * period;
-    const x1 = x0 + length;
-    const a = k * 4;
-    positions.push(x0, -0.5, 0, x1, -0.5, 0, x1, 0.5, 0, x0, 0.5, 0);
-    index.push(a, a + 1, a + 2, a, a + 2, a + 3);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setIndex(index);
-  geometry.computeBoundingSphere();
   return geometry;
 }
 
@@ -671,6 +645,93 @@ interface Split {
   restY: number;
 }
 
+/**
+ * The camera fitted to the canvas, for a lander `landerHeight` tall: `place`
+ * moves it where the play area fits, and `pixel` is then how many meters a
+ * CSS pixel is where the lander flies, which the guide lines' widths on
+ * screen are set from.
+ */
+function createCameraFit(
+  view: MiniView,
+  landerHeight: number,
+  lines: Pick<ReturnType<typeof createGuideLines>, 'markerLine' | 'ticks' | 'ring'>,
+) {
+  const { camera } = view;
+  const { markerLine, ticks, ring } = lines;
+  /** The points that must stay inside the sides, [x, height, z]: the ground's edge, a lander at the highest at the right edge (its footpads, then its top stage), and the marker's far tick, which is nearer the camera. */
+  const edges: ReadonlyArray<readonly [x: number, y: number, z: number]> = [
+    [HALF_WIDTH, 0, 0],
+    [RULES.maxSide + RULES.footHalfSpan, RULES.maxHeight, 0],
+    [RULES.maxSide + ASCENT_HALF_WIDTH, RULES.maxHeight + landerHeight, 0],
+    [RULES.clearTo + 0.3, 0, MARKER_Z],
+  ];
+  const look = new Vector3();
+  const size = new Vector2();
+  // What the camera was last fitted to: NaN before the first fitting, so that one always counts as a change.
+  let fittedFov = Number.NaN;
+  let fittedAspect = Number.NaN;
+  let fittedHeight = Number.NaN;
+
+  const fit = {
+    /** Meters per CSS pixel where the lander flies. */
+    pixel: 0.1,
+    /**
+     * Put the camera where the play area fits this canvas. With the camera at
+     * height `rise` and `distance` back, looking PITCH down, a point (x, y, z)
+     * is `(rise - y) sin + (distance - z) cos` in front of it; the clear
+     * ground's line lands on GROUND_LINE when rise / distance is
+     * tan(PITCH + atan(-GROUND_LINE * t)), and each side point and the top of
+     * the highest lander then give the least distance that keeps them in.
+     *
+     * Only the kit's field of view and aspect and the canvas's height go into
+     * it, so it does nothing, and says false, until one of them changes; true
+     * when it moved the camera. The interface ticks the view on the frame
+     * after the canvas changes size, once the kit has set the new field and
+     * aspect, so the camera follows the canvas without an observer here.
+     */
+    place(): boolean {
+      view.renderer.getSize(size);
+      if (camera.fov === fittedFov && camera.aspect === fittedAspect && size.y === fittedHeight)
+        return false;
+      fittedFov = camera.fov;
+      fittedAspect = camera.aspect;
+      fittedHeight = size.y;
+      const t = Math.tan(MathUtils.degToRad(camera.fov) / 2);
+      const across = t * camera.aspect * SIDE_LINE;
+      const sin = Math.sin(PITCH);
+      const cos = Math.cos(PITCH);
+      const slope = Math.tan(PITCH + Math.atan(-GROUND_LINE * t));
+      const topLine = MathUtils.clamp(
+        1 - (2 * TOP_ROOM_PX) / Math.max(1, size.y),
+        TOP_LINE_LOWEST,
+        TOP_LINE_HIGHEST,
+      );
+      let distance =
+        (RULES.maxHeight + landerHeight) / (slope + Math.tan(Math.atan(topLine * t) - PITCH));
+      for (const [x, y, z] of edges) {
+        distance = Math.max(distance, (x / across + y * sin + z * cos) / (slope * sin + cos));
+      }
+      const rise = slope * distance;
+      camera.position.set(0, rise, distance);
+      look.set(0, rise - distance * Math.tan(PITCH), 0);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(look);
+      // The kit's (switched off) controls still aim the camera at their target each frame.
+      view.controls.target.copy(look);
+      camera.updateMatrixWorld();
+      const pixel = (2 * distance * t) / Math.max(1, size.y);
+      fit.pixel = pixel;
+      // Line widths in pixels, whatever the canvas's size.
+      markerLine.scale.y = LINE_PX * pixel;
+      for (const tick of ticks) tick.scale.set(LINE_PX * pixel, TICK_PX * pixel, 1);
+      ring.scale.setScalar(RING_PX * pixel);
+      ring.quaternion.copy(camera.quaternion);
+      return true;
+    },
+  };
+  return fit;
+}
+
 /** The landing's 3D view, showing the ground of the level it opens on until `setLevel` shows another's. */
 export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): LandingScene {
   const view = createMiniView(canvas, { stars: true, controls: false, fov: FOV });
@@ -684,7 +745,6 @@ export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): L
   const ascent = vehicle.object.getObjectByName(ASCENT_STAGE) ?? new Group();
   const ascentParent = ascent.parent ?? vehicle.object;
   const ascentRest = ascent.position.clone();
-  const ascentTurn = ascent.quaternion.clone();
   const lander = new Group();
   // The flame hangs from the bell, inside the lander's group so it leans with it.
   const flame = new Group();
@@ -733,77 +793,10 @@ export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): L
 
   scene.add(terrain, lander, shadow, marker, drift, ring, ...ascentGlows.map(({ glow }) => glow));
 
-  /** The points that must stay inside the sides, [x, height, z]: the ground's edge, a lander at the highest at the right edge (its footpads, then its top stage), and the marker's far tick, which is nearer the camera. */
-  const landerHeight = vehicle.top - vehicle.bottom;
-  const edges: ReadonlyArray<readonly [x: number, y: number, z: number]> = [
-    [HALF_WIDTH, 0, 0],
-    [RULES.maxSide + RULES.footHalfSpan, RULES.maxHeight, 0],
-    [RULES.maxSide + ASCENT_HALF_WIDTH, RULES.maxHeight + landerHeight, 0],
-    [RULES.clearTo + 0.3, 0, MARKER_Z],
-  ];
-
-  const look = new Vector3();
-  const size = new Vector2();
+  // The camera, fitted to the canvas, and the size of a CSS pixel where the lander flies.
+  const fit = createCameraFit(view, vehicle.top - vehicle.bottom, { markerLine, ticks, ring });
+  const placeCamera = (): boolean => fit.place();
   const point = new Vector3();
-  // What the camera was last fitted to: NaN before the first fitting, so that one always counts as a change.
-  let fittedFov = Number.NaN;
-  let fittedAspect = Number.NaN;
-  let fittedHeight = Number.NaN;
-  /** Meters per CSS pixel where the lander flies. */
-  let pixel = 0.1;
-
-  /**
-   * Put the camera where the play area fits this canvas. With the camera at
-   * height `rise` and `distance` back, looking PITCH down, a point (x, y, z)
-   * is `(rise - y) sin + (distance - z) cos` in front of it; the clear
-   * ground's line lands on GROUND_LINE when rise / distance is
-   * tan(PITCH + atan(-GROUND_LINE * t)), and each side point and the top of
-   * the highest lander then give the least distance that keeps them in.
-   *
-   * Only the kit's field of view and aspect and the canvas's height go into
-   * it, so it does nothing, and says false, until one of them changes; true
-   * when it moved the camera. The interface ticks the view on the frame
-   * after the canvas changes size, once the kit has set the new field and
-   * aspect, so the camera follows the canvas without an observer here.
-   */
-  const placeCamera = (): boolean => {
-    view.renderer.getSize(size);
-    if (camera.fov === fittedFov && camera.aspect === fittedAspect && size.y === fittedHeight)
-      return false;
-    fittedFov = camera.fov;
-    fittedAspect = camera.aspect;
-    fittedHeight = size.y;
-    const t = Math.tan(MathUtils.degToRad(camera.fov) / 2);
-    const across = t * camera.aspect * SIDE_LINE;
-    const sin = Math.sin(PITCH);
-    const cos = Math.cos(PITCH);
-    const slope = Math.tan(PITCH + Math.atan(-GROUND_LINE * t));
-    const topLine = MathUtils.clamp(
-      1 - (2 * TOP_ROOM_PX) / Math.max(1, size.y),
-      TOP_LINE_LOWEST,
-      TOP_LINE_HIGHEST,
-    );
-    let distance =
-      (RULES.maxHeight + landerHeight) / (slope + Math.tan(Math.atan(topLine * t) - PITCH));
-    for (const [x, y, z] of edges) {
-      distance = Math.max(distance, (x / across + y * sin + z * cos) / (slope * sin + cos));
-    }
-    const rise = slope * distance;
-    camera.position.set(0, rise, distance);
-    look.set(0, rise - distance * Math.tan(PITCH), 0);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(look);
-    // The kit's (switched off) controls still aim the camera at their target each frame.
-    view.controls.target.copy(look);
-    camera.updateMatrixWorld();
-    pixel = (2 * distance * t) / Math.max(1, size.y);
-    // Line widths in pixels, whatever the canvas's size.
-    markerLine.scale.y = LINE_PX * pixel;
-    for (const tick of ticks) tick.scale.set(LINE_PX * pixel, TICK_PX * pixel, 1);
-    ring.scale.setScalar(RING_PX * pixel);
-    ring.quaternion.copy(camera.quaternion);
-    return true;
-  };
 
   // What the lander is doing.
   let phase: 'flying' | 'down' | 'split' = 'flying';
@@ -889,7 +882,7 @@ export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): L
     const dx = to.x - flight.x;
     const dy = to.height - fromY;
     const span = Math.hypot(dx, dy);
-    const room = span - DRIFT_GAP - (RING_PX * pixel + DRIFT_GAP);
+    const room = span - DRIFT_GAP - (RING_PX * fit.pixel + DRIFT_GAP);
     const count = Math.min(
       DRIFT_DASHES,
       Math.floor((room + DRIFT_PERIOD - DRIFT_DASH) / DRIFT_PERIOD),
@@ -900,7 +893,7 @@ export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): L
     }
     drift.position.set(flight.x + (dx / span) * DRIFT_GAP, fromY + (dy / span) * DRIFT_GAP, 0);
     drift.rotation.set(0, 0, Math.atan2(dy, dx));
-    drift.scale.set(1, DRIFT_PX * pixel, 1);
+    drift.scale.set(1, DRIFT_PX * fit.pixel, 1);
     drift.geometry.setDrawRange(0, count * 6);
     drift.visible = true;
   };
@@ -1031,8 +1024,6 @@ export function createLandingScene(canvas: HTMLCanvasElement, opensOn: Level): L
       phase = 'flying';
       split = null;
       ascent.position.copy(ascentRest);
-      ascent.quaternion.copy(ascentTurn);
-      vehicle.setPartVisible(ASCENT_STAGE, true);
       for (const { glow } of ascentGlows) glow.visible = false;
       lean.clear();
       swell.clear();

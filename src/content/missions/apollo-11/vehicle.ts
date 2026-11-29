@@ -30,7 +30,9 @@
  *   then "Aircraft reports visual with 3 full chutes." on a tape headed GET
  *   195:10 (tape 570/1), whose lines carry no time of their own.
  */
-import type { Citation, Cited, ElapsedTime } from '../../types.ts';
+
+import { at } from '../../cite.ts';
+import type { Citation } from '../../types.ts';
 import type { LeftBehind, VehicleChange, VehiclePart } from '../../vehicle-types.ts';
 
 /* ------------------------------------------------------------------ */
@@ -50,10 +52,6 @@ function timeline(row: string): Citation {
     locator: `Apollo 11 Timeline, row "${row}"`,
     url: `${ABN}Apollo_11i_Timeline.htm`,
   };
-}
-
-function at(elapsed: ElapsedTime, citation: Citation, ...more: Citation[]): Cited<ElapsedTime> {
-  return { value: elapsed, citations: [citation, ...more] };
 }
 
 const TURNED_AROUND: Citation = {
