@@ -1,5 +1,3 @@
-https://github.com/user-attachments/assets/fde6582f-0838-410c-85da-4f3f360636c6
-
 <h1 align="center">Mission to the Moon</h1>
 <h3 align="center">Ride along, from liftoff to splashdown</h3>
 <p align="center">
@@ -18,7 +16,7 @@ https://github.com/user-attachments/assets/fde6582f-0838-410c-85da-4f3f360636c6
   <a href="DEVELOPING.md">Developing</a>
 </p>
 
-<p align="center"><a href="https://moon.ryanquellhorst.com/?mission=apollo-11&amp;t=102:45:40&amp;view=spacecraft"><img src="docs/images/apollo-11-landing.jpg" alt="Apollo 11 at the moment of landing: the lunar module Eagle sits on the Moon at the end of its descent path, and the card at the bottom of the screen tells the moment, &quot;The Eagle has landed&quot;, with buttons to listen to the recording, to be told more, and to open the controls." width="888"></a></p>
+https://github.com/user-attachments/assets/fde6582f-0838-410c-85da-4f3f360636c6
 
 ## About
 
