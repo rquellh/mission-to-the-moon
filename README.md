@@ -16,7 +16,7 @@
   <a href="DEVELOPING.md">Developing</a>
 </p>
 
-https://github.com/user-attachments/assets/fde6582f-0838-410c-85da-4f3f360636c6
+https://github.com/user-attachments/assets/62b07020-c7a7-4222-a56c-20a9363dcee0
 
 ## About
 
