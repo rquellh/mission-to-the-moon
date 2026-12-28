@@ -188,6 +188,7 @@ Before recommending new tests, check what already exists:
 - `tests/e2e/` - Existing E2E tests
 - `src/ui/**/*.test.ts`, `src/extras/**/*.test.ts` - Existing interface tests
 - `src/sim/test/`, `src/app/*.test.ts`, `src/content/**/*.test.ts` - Existing content and flight tests (`src/sim/test/all-missions.test.ts` already enforces many rules for every mission)
+- `coverage/trophy/report.txt` - Which layer runs each part of `src/`, and the lines no test runs (`npm run coverage` writes it, so it may be missing or old). A line that runs is not proof that a test checks it
 
 Don't recommend tests that duplicate existing coverage.
 
