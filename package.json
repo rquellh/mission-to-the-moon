@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "coverage": "node tools/coverage.mjs",
     "dev": "vite",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

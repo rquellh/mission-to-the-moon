@@ -62,6 +62,8 @@ npm test                  # content, flight, and interface tests, once (Vitest)
 npm run test:watch        # the same, re-run as files change
 npm run test:coverage     # the same, once, with a report of the lines the tests reach
 npm run test:e2e          # browser tests against the dev server (Playwright)
+npm run coverage          # every layer, with one report of what each runs
+npm run coverage -- --quick   # the same, without the browser tests
 npm run test:e2e:preview  # build, then browser tests against the built site
 npm run test:e2e:ui       # Playwright's window for stepping through a test
 npm run test:e2e:report   # open the report of the last browser run
@@ -72,6 +74,8 @@ npm run test:e2e:codegen  # Playwright's recorder, opened on the dev server at h
 The browser tests drive the Google Chrome already installed on the machine, so there is no browser to download. They start the site themselves.
 
 `npm run test:coverage` prints a summary and writes the full report to `coverage/index.html`. It counts the Vitest tests only. The 3D scene (`src/scene/`) and `src/main.ts` score low there on purpose: the browser tests own them, and their runs are not counted. A low number anywhere else is a gap.
+
+`npm run coverage` counts every layer. For each part of `src/` it shows how much the layer that owns it runs, and how much any layer runs. Then it lists the lines your branch adds or changes that no test runs, and fails if there are any. It compares with `origin/main`; set `BASE` to compare with something else. Those lines are places to look, not a target: write a test, or decide not to. The full list of lines no test runs goes to `coverage/trophy/report.txt`. Which layer owns which folder is at the top of `tools/coverage.mjs`.
 
 Three skills in `.claude/skills/` say how tests are planned and written here: `test-planning` (which layer owns what), `vitest-testing`, and `e2e-testing`. Plan first, then write.
 
@@ -94,7 +98,7 @@ src/ui/                       Interface code: first screen, mission list, the mo
 src/test/                     What the interface tests share: the page setup and the stand-ins for the scene and the screen
 tests/                        Browser tests (Playwright): specs, page objects, helpers
 src/styles/                   CSS
-tools/                        Developer scripts (screenshots, Moon and Sun positions)
+tools/                        Developer scripts (screenshots, Moon and Sun positions, test coverage)
 .github/workflows/            Lint, format check, tests, and GitHub Pages deployment
 .claude/skills/               How tests are planned and written in this project
 assets-src/                   Original downloads and screenshots (not committed)

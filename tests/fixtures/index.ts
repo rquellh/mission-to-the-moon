@@ -6,6 +6,7 @@
  * Specs import `{ test, expect }` from here, never from @playwright/test.
  */
 import { test as base, expect, type Page } from '@playwright/test';
+import { watchCoverage } from './coverage';
 
 interface SiteFixtures {
   /** A page of the site that fails the test on any console error or uncaught error. */
@@ -22,7 +23,11 @@ export const test = base.extend<SiteFixtures>({
       problems.push(`uncaught error: ${error.message}`);
     });
 
+    const saveCoverage = await watchCoverage(page);
+
     await use(page);
+
+    await saveCoverage();
 
     expect(problems, 'The page logged errors').toEqual([]);
   },
